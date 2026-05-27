@@ -1,0 +1,112 @@
+# AI-Powered Paper Trading Web App
+
+A production-ready virtual stock trading platform focused on the Indian stock market (NSE/BSE). Practice trading with ₹10,00,000 of virtual money with real-time stock quotes, charts, and an AI Signal Engine (Random Forest classifier) predicting Buy/Hold/Sell signals.
+
+---
+
+## Folder Structure
+
+```
+/paper-trading-app
+  /backend         → FastAPI (Python) web server
+  /frontend        → React (Vite + Tailwind CSS + Recharts) client
+  supabase_schema.sql  → SQL schema for database tables, RLS policies, & trigger functions
+  README.md        → Deployment and running guide
+```
+
+---
+
+## Getting Started
+
+### 1. Database Setup (Supabase)
+1. Create a free account at [Supabase](https://supabase.com/).
+2. Create a new project.
+3. Once the database is ready, go to the **SQL Editor** tab in the Supabase Dashboard.
+4. Open the `supabase_schema.sql` file in this repository, copy its content, paste it into the Supabase SQL editor, and click **Run**.
+5. This creates the `profiles`, `portfolios`, `holdings`, and `trades` tables, secures them with RLS, and sets up a trigger that auto-allocates ₹10,00,000 cash when new users sign up.
+
+### 2. Backend Local Setup (FastAPI)
+1. Navigate to the backend directory:
+   ```bash
+   cd backend
+   ```
+2. Create a virtual environment and activate it:
+   ```bash
+   python -m venv venv
+   # On Windows:
+   .\venv\Scripts\activate
+   # On macOS/Linux:
+   source venv/bin/activate
+   ```
+3. Install dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+4. Configure environment variables. Copy `.env.example` to `.env`:
+   ```bash
+   copy .env.example .env
+   ```
+   Provide the credentials:
+   - `SUPABASE_URL`: Found in Supabase API settings.
+   - `SUPABASE_SERVICE_ROLE_KEY`: Service role API key (secure, bypasses RLS) from settings.
+   - `SUPABASE_JWT_SECRET`: JWT secret (found under API / Auth settings) used to verify client tokens.
+   - `PORT`: (Optional, defaults to 8000).
+5. Start the FastAPI development server:
+   ```bash
+   python main.py
+   ```
+   The backend will be running at `http://localhost:8000`.
+
+### 3. Frontend Local Setup (React)
+1. Navigate to the frontend directory:
+   ```bash
+   cd ../frontend
+   ```
+2. Install npm dependencies:
+   ```bash
+   npm install
+   ```
+3. Configure environment variables. Copy `.env.example` to `.env.local`:
+   ```bash
+   copy .env.example .env.local
+   ```
+   Provide the credentials:
+   - `VITE_SUPABASE_URL`: Your Supabase API URL.
+   - `VITE_SUPABASE_ANON_KEY`: Your Supabase public anonymous API key.
+   - `VITE_API_URL`: URL of your backend (locally `http://localhost:8000`).
+4. Start the frontend:
+   ```bash
+   npm run dev
+   ```
+   The app will open at `http://localhost:5173`.
+
+---
+
+## Deployment Guide
+
+### Backend Deployment (Render - Free Tier)
+1. Create a [Render](https://render.com/) account and select **New Web Service**.
+2. Connect your Git repository.
+3. Configure settings:
+   - **Environment**: `Python 3`
+   - **Build Command**: `pip install -r backend/requirements.txt`
+   - **Start Command**: `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT`
+4. In the **Environment Variables** tab, add:
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `SUPABASE_JWT_SECRET`
+5. Click **Deploy**. Copy the provided public URL (e.g. `https://xxx.onrender.com`).
+
+### Frontend Deployment (Vercel - Free Tier)
+1. Create a [Vercel](https://vercel.com/) account.
+2. Select **Add New** -> **Project** and import your repository.
+3. Configure project settings:
+   - **Framework Preset**: `Vite`
+   - **Root Directory**: `paper-trading-app/frontend` (or select `frontend` directory)
+   - **Build Command**: `npm run build`
+   - **Output Directory**: `dist`
+4. Add the following **Environment Variables**:
+   - `VITE_SUPABASE_URL`: Your Supabase project URL.
+   - `VITE_SUPABASE_ANON_KEY`: Your Supabase public anonymous API key.
+   - `VITE_API_URL`: The URL of your Render backend (e.g., `https://xxx.onrender.com`).
+5. Click **Deploy**. Your React client is now live!
