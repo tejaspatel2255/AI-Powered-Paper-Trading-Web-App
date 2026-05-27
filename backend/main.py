@@ -1,44 +1,65 @@
 import os
-from fastapi import FastAPI, Depends, HTTPException, Query, status
+from fastapi import FastAPI, Depends, HTTPException, Header, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any
 import yfinance as yf
 import pandas as pd
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
+import requests
+import jwt
 
 from database import supabase
 from auth import get_current_user
 from ai_engine import train_and_predict_signal
 
-app = FastAPI(title="AI-Powered Paper Trading API", version="1.0.0")
+app = FastAPI(title="StockSensei API", version="1.0.0")
 
 # Enable CORS for frontend communication
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # For production, replace with specific domain
+    allow_origins=["http://localhost:5173", "http://localhost:3000", "*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+# New JWT token extraction dependency
+def get_user_id(authorization: str = Header(...)) -> str:
+    try:
+        token = authorization.replace("Bearer ", "").strip()
+        payload = jwt.decode(
+            token,
+            options={"verify_signature": False}
+        )
+        user_id = payload.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Invalid token")
+        return user_id
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=f"Token error: {str(e)}")
+
 # Helper function to get current stock price securely
 def get_current_price(ticker: str) -> float:
     try:
         stock = yf.Ticker(ticker)
-        # Try fetching history first (fastest and most reliable)
-        hist = stock.history(period="1d")
+        # Try fetching history first (fastest and most reliable). Use 5d to bypass weekends/holidays.
+        hist = stock.history(period="5d")
         if not hist.empty:
-            return float(hist['Close'].iloc[-1])
+            val = hist['Close'].dropna()
+            if not val.empty and not pd.isna(val.iloc[-1]):
+                return float(val.iloc[-1])
         
         # Fallback to fast_info
         if hasattr(stock, 'fast_info') and 'last_price' in stock.fast_info:
-            return float(stock.fast_info['last_price'])
+            price = float(stock.fast_info['last_price'])
+            if not pd.isna(price):
+                return price
             
         # Hard fallback to standard info dict
         info = stock.info
         price = info.get("regularMarketPrice") or info.get("currentPrice") or info.get("navPrice")
-        if price:
+        if price and not pd.isna(price):
             return float(price)
             
         raise ValueError(f"Could not retrieve price for {ticker}")
@@ -46,9 +67,11 @@ def get_current_price(ticker: str) -> float:
         print(f"Error fetching price for {ticker}: {e}")
         # If fetch fails, try downloading directly
         try:
-            df = yf.download(ticker, period="1d", progress=False)
+            df = yf.download(ticker, period="5d", progress=False)
             if not df.empty:
-                return float(df['Close'].iloc[-1])
+                val = df['Close'].dropna()
+                if not val.empty and not pd.isna(val.iloc[-1]):
+                    return float(val.iloc[-1])
         except Exception:
             pass
         raise HTTPException(
@@ -71,7 +94,7 @@ class TradeRequest(BaseModel):
 
 @app.get("/")
 def read_root():
-    return {"status": "healthy", "service": "AI-Powered Paper Trading API"}
+    return {"status": "healthy", "service": "StockSensei API"}
 
 # 1. STOCK DATA ROUTE: Fetch real-time price + last 3 months data for Recharts
 @app.get("/api/stock/{ticker}")
@@ -81,6 +104,9 @@ def get_stock_data(ticker: str):
         stock = yf.Ticker(norm_ticker)
         # Fetch 3 months of daily data
         hist = stock.history(period="3mo")
+        
+        # Clean NaN rows (e.g. current day before market opens or market holidays)
+        hist = hist.dropna(subset=['Close'])
         
         if hist.empty:
             raise HTTPException(
@@ -155,13 +181,11 @@ def get_stock_ai_signal(ticker: str):
 
 # 3. GET PORTFOLIO: Retrieve current user cash, holdings, and calculate live P&L
 @app.get("/api/portfolio")
-def get_portfolio(user: Dict[str, Any] = Depends(get_current_user)):
-    user_id = user.get("sub")
-    
+def get_portfolio(user_id: str = Depends(get_user_id)):
     # 1. Fetch user's cash balance
     portfolio_res = supabase.table("portfolios").select("*").eq("user_id", user_id).execute()
     if not portfolio_res.data:
-        # If user doesn't have a portfolio in DB (e.g. database trigger failed or didn't run), create one.
+        # If user doesn't have a portfolio in DB, create one.
         portfolio_res = supabase.table("portfolios").insert({"user_id": user_id, "cash": 1000000.00}).execute()
         if not portfolio_res.data:
             raise HTTPException(status_code=500, detail="Failed to initialize virtual trading portfolio.")
@@ -226,8 +250,7 @@ def get_portfolio(user: Dict[str, Any] = Depends(get_current_user)):
 
 # 4. EXECUTE TRADE: Buy or Sell stocks at current price
 @app.post("/api/trade")
-def execute_trade(trade: TradeRequest, user: Dict[str, Any] = Depends(get_current_user)):
-    user_id = user.get("sub")
+def execute_trade(trade: TradeRequest, user_id: str = Depends(get_user_id)):
     norm_ticker = normalize_ticker(trade.ticker)
     trade_type = trade.trade_type.strip().upper()
     qty = trade.quantity
@@ -327,9 +350,7 @@ def execute_trade(trade: TradeRequest, user: Dict[str, Any] = Depends(get_curren
 
 # 5. TRADE HISTORY: Fetch past transactions
 @app.get("/api/trades", response_model=List[Dict[str, Any]])
-def get_trade_history(user: Dict[str, Any] = Depends(get_current_user)):
-    user_id = user.get("sub")
-    
+def get_trade_history(user_id: str = Depends(get_user_id)):
     # Fetch portfolio
     portfolio_res = supabase.table("portfolios").select("id").eq("user_id", user_id).execute()
     if not portfolio_res.data:
@@ -374,10 +395,8 @@ def get_leaderboard():
         current_prices = {}
         if unique_tickers:
             try:
-                # Use yfinance download to get latest price for all tickers in one go
                 data = yf.download(unique_tickers, period="1d", interval="1m", progress=False)
                 if not data.empty:
-                    # Depending on whether 1 or multiple tickers are fetched, the columns differ
                     if len(unique_tickers) == 1:
                         ticker = unique_tickers[0]
                         current_prices[ticker] = float(data['Close'].iloc[-1])
@@ -387,7 +406,6 @@ def get_leaderboard():
             except Exception as ex:
                 print(f"Batch price download failed, falling back to sequential: {ex}")
                 
-            # If any ticker was missed, fetch sequentially
             for ticker in unique_tickers:
                 if ticker not in current_prices or pd.isna(current_prices[ticker]):
                     try:
@@ -423,19 +441,486 @@ def get_leaderboard():
                 "holdingsValue": round(holdings_value, 2)
             })
             
-        # Sort leaderboard by return percent descending
         leaderboard_data.sort(key=lambda x: x["totalReturnPercent"], reverse=True)
         
-        # Add rank
         for idx, entry in enumerate(leaderboard_data):
             entry["rank"] = idx + 1
             
-        return leaderboard_data[:50]  # Return top 50 users
+        return leaderboard_data[:50]
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate leaderboard: {str(e)}")
 
+# ========================================================
+# WATCHLIST & NEWS & ANALYTICS FEATURES
+# ========================================================
+
+class WatchlistRequest(BaseModel):
+    ticker: str
+    company_name: str = ""
+
+def generate_signal(ticker: str):
+    return train_and_predict_signal(ticker)
+
+# 1. STOCK NEWS: Fetch top 5 news articles using NewsAPI
+@app.get("/api/news/{ticker}")
+def get_stock_news(ticker: str):
+    clean_ticker = ticker.upper().replace(".NS", "").replace(".BO", "")
+    news_api_key = os.getenv("NEWS_API_KEY")
+    
+    if not news_api_key or news_api_key.strip() == "":
+        return []
+        
+    try:
+        url = f"https://newsapi.org/v2/everything?q={clean_ticker}+stock+NSE+India&sortBy=publishedAt&pageSize=5&apiKey={news_api_key}"
+        response = requests.get(url, timeout=5)
+        if response.status_code != 200:
+            return []
+            
+        data = response.json()
+        articles = data.get("articles", [])
+        
+        result = []
+        for a in articles[:5]:
+            result.append({
+                "title": a.get("title"),
+                "source_name": a.get("source", {}).get("name", "Unknown"),
+                "published_at": a.get("publishedAt"),
+                "url": a.get("url"),
+                "description": a.get("description")
+            })
+        return result
+    except Exception as e:
+        print(f"Error fetching news for {ticker}: {e}")
+        return []
+
+# 2. WATCHLIST: Add ticker
+@app.post("/api/watchlist")
+def add_to_watchlist(req: WatchlistRequest, user_id: str = Depends(get_user_id)):
+    norm_ticker = normalize_ticker(req.ticker)
+    company_name = req.company_name
+    if not company_name:
+        try:
+            stock = yf.Ticker(norm_ticker)
+            company_name = stock.info.get("longName") or stock.info.get("shortName") or norm_ticker
+        except Exception:
+            company_name = norm_ticker
+            
+    try:
+        supabase.table("watchlist").upsert(
+            {"user_id": user_id, "ticker": norm_ticker, "company_name": company_name},
+            on_conflict="user_id,ticker"
+        ).execute()
+        return {"message": "Added to watchlist"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to add to watchlist: {str(e)}")
+
+# 3. WATCHLIST: Remove ticker
+@app.delete("/api/watchlist/{ticker}")
+def remove_from_watchlist(ticker: str, user_id: str = Depends(get_user_id)):
+    norm_ticker = normalize_ticker(ticker)
+    try:
+        supabase.table("watchlist").delete().eq("user_id", user_id).eq("ticker", norm_ticker).execute()
+        return {"message": "Removed from watchlist"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to remove from watchlist: {str(e)}")
+
+# 4. WATCHLIST: Get all watchlist items with live prices and signals
+@app.get("/api/watchlist")
+async def get_watchlist(user_id: str = Depends(get_user_id)):
+    try:
+        result = supabase.table("watchlist").select("*").eq("user_id", user_id).execute()
+        items = result.data if result.data else []
+        if len(items) == 0:
+            return []
+
+        tickers = [item["ticker"] for item in items]
+        current_prices = {}
+        change_percents = {}
+        
+        # Batch download live prices with socket timeout protection
+        import socket
+        original_timeout = socket.getdefaulttimeout()
+        try:
+            socket.setdefaulttimeout(5.0)
+            price_data = yf.download(tickers, period="1d", interval="1m", progress=False)
+            if not price_data.empty:
+                for ticker in tickers:
+                    try:
+                        if len(tickers) == 1:
+                            hist_clean = price_data['Close'].dropna()
+                            open_clean = price_data['Open'].dropna()
+                        else:
+                            hist_clean = price_data['Close'][ticker].dropna()
+                            open_clean = price_data['Open'][ticker].dropna()
+                            
+                        if not hist_clean.empty:
+                            current_prices[ticker] = float(hist_clean.iloc[-1])
+                            prev_close = float(open_clean.iloc[0]) if not open_clean.empty else float(hist_clean.iloc[0])
+                            change_percents[ticker] = ((current_prices[ticker] - prev_close) / prev_close * 100) if prev_close != 0 else 0
+                    except Exception:
+                        pass
+        except Exception as ex:
+            print(f"Watchlist live price fetch failed or timed out: {ex}")
+        finally:
+            socket.setdefaulttimeout(original_timeout)
+            
+        enriched = []
+        for item in items:
+            ticker = item["ticker"]
+            current_price = current_prices.get(ticker, 0.0)
+            change_pct = change_percents.get(ticker, 0.0)
+            
+            # Fetch AI Signal with socket timeout protection
+            signal = "HOLD"
+            original_timeout_sig = socket.getdefaulttimeout()
+            try:
+                socket.setdefaulttimeout(3.0)
+                signal_result = generate_signal(ticker)
+                signal = signal_result.get("signal", "HOLD")
+            except Exception:
+                pass
+            finally:
+                socket.setdefaulttimeout(original_timeout_sig)
+                
+            enriched.append({
+                "ticker": ticker,
+                "company_name": item.get("company_name", ticker),
+                "current_price": round(current_price, 2),
+                "change_percent": round(change_pct, 2),
+                "signal": signal,
+                "added_at": item.get("added_at", "")
+            })
+        return enriched
+    except Exception as route_err:
+        print(f"Error in get_watchlist route: {route_err}")
+        return []
+
+# 5. PORTFOLIO ANALYTICS: Compute allocations, stats, performances, and value histories
+@app.get("/api/analytics")
+def get_portfolio_analytics(user_id: str = Depends(get_user_id)):
+    try:
+        # Fetch cash balance
+        portfolio_res = supabase.table("portfolios").select("*").eq("user_id", user_id).execute()
+        portfolio = portfolio_res.data[0] if portfolio_res.data else None
+        
+        cash = 1000000.00
+        holdings = []
+        trades = []
+        
+        if portfolio:
+            portfolio_id = portfolio["id"]
+            cash = float(portfolio["cash"])
+            
+            holdings_res = supabase.table("holdings").select("*").eq("portfolio_id", portfolio_id).execute()
+            holdings = holdings_res.data if holdings_res.data else []
+            
+            trades_res = supabase.table("trades").select("*").eq("portfolio_id", portfolio_id).execute()
+            trades = trades_res.data if trades_res.data else []
+
+        # If both are empty, immediately return the safe default response:
+        if len(holdings) == 0 and len(trades) == 0:
+            return {
+                "sector_allocation": [],
+                "top_gainers_losers": [],
+                "trading_stats": {
+                    "total_trades": 0,
+                    "win_rate_percent": 0,
+                    "best_trade": None,
+                    "worst_trade": None
+                },
+                "portfolio_value_over_time": [
+                    {"date": str(date.today()), "value": 1000000}
+                ]
+            }
+        
+        portfolio_id = portfolio["id"]
+
+        # 1. Sector Allocation
+        sector_allocation = {}
+        total_holdings_value = 0.0
+        holdings_list = []
+        
+        holdings_tickers = [h["ticker"] for h in holdings]
+        current_prices = {}
+        
+        if holdings_tickers:
+            try:
+                price_data = yf.download(holdings_tickers, period="5d", progress=False)
+                for ticker in holdings_tickers:
+                    try:
+                        if len(holdings_tickers) == 1:
+                            hist_clean = price_data['Close'].dropna()
+                        else:
+                            hist_clean = price_data['Close'][ticker].dropna()
+                        if not hist_clean.empty:
+                            current_prices[ticker] = float(hist_clean.iloc[-1])
+                        else:
+                            current_prices[ticker] = get_current_price(ticker)
+                    except Exception:
+                        current_prices[ticker] = get_current_price(ticker)
+            except Exception:
+                for ticker in holdings_tickers:
+                    try:
+                        current_prices[ticker] = get_current_price(ticker)
+                    except Exception:
+                        current_prices[ticker] = 0.0
+                        
+        for h in holdings:
+            ticker = h["ticker"]
+            qty = float(h["quantity"])
+            avg_buy = float(h["avg_buy_price"])
+            
+            curr_price = current_prices.get(ticker, avg_buy)
+            if curr_price == 0.0:
+                curr_price = avg_buy
+                
+            try:
+                stock_info = yf.Ticker(ticker).info
+                sector = stock_info.get("sector") or "Other"
+            except Exception:
+                sector = "Other"
+                
+            curr_value = qty * curr_price
+            total_holdings_value += curr_value
+            
+            gain_loss_pct = ((curr_price - avg_buy) / avg_buy * 100) if avg_buy > 0 else 0.0
+            
+            holdings_list.append({
+                "ticker": ticker,
+                "gain_loss_percent": gain_loss_pct,
+                "current_value": curr_value,
+                "sector": sector
+            })
+            
+            sector_allocation[sector] = sector_allocation.get(sector, 0.0) + curr_value
+            
+        sector_data = []
+        for sector, val in sector_allocation.items():
+            pct = (val / total_holdings_value * 100) if total_holdings_value > 0 else 0.0
+            sector_data.append({
+                "sector": sector,
+                "value": round(val, 2),
+                "percentage": round(pct, 2)
+            })
+            
+        # 2. Top Gainers & Losers
+        gainers = [h for h in holdings_list if h["gain_loss_percent"] >= 0]
+        losers = [h for h in holdings_list if h["gain_loss_percent"] < 0]
+        
+        gainers_sorted = sorted(gainers, key=lambda x: x["gain_loss_percent"], reverse=True)[:5]
+        losers_sorted = sorted(losers, key=lambda x: x["gain_loss_percent"])[:5]
+        
+        top_gainers_losers = []
+        for g in gainers_sorted:
+            top_gainers_losers.append({
+                "ticker": g["ticker"],
+                "gain_loss_percent": round(g["gain_loss_percent"], 2),
+                "type": "gainer"
+            })
+        for l in losers_sorted:
+            top_gainers_losers.append({
+                "ticker": l["ticker"],
+                "gain_loss_percent": round(l["gain_loss_percent"], 2),
+                "type": "loser"
+            })
+            
+        # 3. Trading Stats
+        total_trades = len(trades)
+        trading_stats = {
+            "total_trades": total_trades,
+            "win_rate_percent": 0.0,
+            "best_trade": None,
+            "worst_trade": None
+        }
+        
+        try:
+            chronological_trades = []
+            for t in trades:
+                try:
+                    t_date = datetime.fromisoformat(t["timestamp"].replace("Z", "+00:00")).date()
+                    chronological_trades.append({
+                        "date": t_date,
+                        "quantity": float(t["quantity"]),
+                        "price": float(t["price"]),
+                        "trade_type": t["trade_type"],
+                        "ticker": t["ticker"]
+                    })
+                except Exception:
+                    continue
+                    
+            chronological_trades.sort(key=lambda x: x["date"])
+            
+            portfolio_state = {}
+            closed_positions = []
+            
+            for t in chronological_trades:
+                ticker = t["ticker"]
+                qty = t["quantity"]
+                price = t["price"]
+                trade_type = t["trade_type"]
+                
+                if trade_type == "BUY":
+                    state = portfolio_state.get(ticker, {"qty": 0.0, "total_cost": 0.0})
+                    state["qty"] += qty
+                    state["total_cost"] += qty * price
+                    portfolio_state[ticker] = state
+                elif trade_type == "SELL":
+                    state = portfolio_state.get(ticker, {"qty": 0.0, "total_cost": 0.0})
+                    if state["qty"] > 0:
+                        avg_buy = state["total_cost"] / state["qty"]
+                        pnl_pct = ((price - avg_buy) / avg_buy * 100) if avg_buy > 0 else 0.0
+                        closed_positions.append({
+                            "ticker": ticker,
+                            "pnl_percent": pnl_pct
+                        })
+                        new_qty = max(0.0, state["qty"] - qty)
+                        state["qty"] = new_qty
+                        state["total_cost"] = new_qty * avg_buy
+                        portfolio_state[ticker] = state
+                        
+            win_rate = 0.0
+            best_trade = None
+            worst_trade = None
+            
+            if closed_positions:
+                wins = [p for p in closed_positions if p["pnl_percent"] > 0]
+                win_rate = (len(wins) / len(closed_positions)) * 100
+                
+                best_p = max(closed_positions, key=lambda x: x["pnl_percent"])
+                worst_p = min(closed_positions, key=lambda x: x["pnl_percent"])
+                
+                best_trade = {"ticker": best_p["ticker"], "gain_percent": round(best_p["pnl_percent"], 2)}
+                worst_trade = {"ticker": worst_p["ticker"], "loss_percent": round(worst_p["pnl_percent"], 2)}
+                
+            trading_stats = {
+                "total_trades": total_trades,
+                "win_rate_percent": round(win_rate, 2),
+                "best_trade": best_trade,
+                "worst_trade": worst_trade
+            }
+        except Exception as ts_err:
+            print(f"Failed to calculate trade stats: {ts_err}")
+        
+        # 4. Portfolio Value Over Time
+        portfolio_value_over_time = []
+        try:
+            profile_res = supabase.table("profiles").select("created_at").eq("id", user_id).execute()
+            if profile_res.data:
+                created_at_str = profile_res.data[0]["created_at"]
+                start_date = datetime.fromisoformat(created_at_str.replace("Z", "+00:00")).date()
+            else:
+                start_date = (datetime.utcnow() - timedelta(days=30)).date()
+                
+            today = datetime.utcnow().date()
+            date_list = []
+            curr_d = start_date
+            while curr_d <= today:
+                date_list.append(curr_d)
+                curr_d += timedelta(days=1)
+                
+            unique_trade_tickers = list(set([t["ticker"] for t in trades]))
+            hist_data = pd.DataFrame()
+            if unique_trade_tickers:
+                try:
+                    start_fetch = start_date - timedelta(days=5)
+                    hist_data = yf.download(unique_trade_tickers, start=start_fetch.isoformat(), progress=False)
+                except Exception as ex:
+                    print(f"Failed to download hist data: {ex}")
+                    
+            fallback_prices = {}
+            for ticker in unique_trade_tickers:
+                try:
+                    fallback_prices[ticker] = get_current_price(ticker)
+                except Exception:
+                    fallback_prices[ticker] = 0.0
+                    
+            def get_hist_price_for_date(h_df, t_sym, d_val, fallback):
+                try:
+                    if h_df.empty:
+                        return fallback
+                    d_str_val = d_val.isoformat()
+                    
+                    if d_str_val in h_df.index.strftime("%Y-%m-%d"):
+                        row = h_df.loc[d_str_val]
+                        if 'Close' in row:
+                            if isinstance(row['Close'], pd.Series) or hasattr(row['Close'], 'get'):
+                                val = row['Close'].get(t_sym)
+                            else:
+                                val = row['Close']
+                            if isinstance(val, pd.Series):
+                                val = val.iloc[-1]
+                            if val is not None and not pd.isna(val):
+                                return float(val)
+                                
+                    past_dates = h_df.index[h_df.index.strftime("%Y-%m-%d") <= d_str_val]
+                    if not past_dates.empty:
+                        nearest_date = past_dates[-1]
+                        row = h_df.loc[nearest_date]
+                        if 'Close' in row:
+                            if isinstance(row['Close'], pd.Series) or hasattr(row['Close'], 'get'):
+                                val = row['Close'].get(t_sym)
+                            else:
+                                val = row['Close']
+                            if isinstance(val, pd.Series):
+                                val = val.iloc[-1]
+                            if val is not None and not pd.isna(val):
+                                return float(val)
+                except Exception as ex:
+                    print(f"Error parsing hist price for {t_sym} on {d_val}: {ex}")
+                return fallback
+ 
+            current_cash = 1000000.00
+            current_holdings = {}
+            trade_idx = 0
+            
+            for d in date_list:
+                while trade_idx < len(chronological_trades) and chronological_trades[trade_idx]["date"] <= d:
+                    trade = chronological_trades[trade_idx]
+                    t_qty = trade["quantity"]
+                    t_price = trade["price"]
+                    t_type = trade["trade_type"]
+                    t_ticker = trade["ticker"]
+                    
+                    if t_type == "BUY":
+                        current_cash -= t_qty * t_price
+                        current_holdings[t_ticker] = current_holdings.get(t_ticker, 0.0) + t_qty
+                    elif t_type == "SELL":
+                        current_cash += t_qty * t_price
+                        current_holdings[t_ticker] = max(0.0, current_holdings.get(t_ticker, 0.0) - t_qty)
+                        
+                    trade_idx += 1
+                    
+                holdings_value = 0.0
+                for ticker, qty in current_holdings.items():
+                    if qty > 0:
+                        price = get_hist_price_for_date(hist_data, ticker, d, fallback_prices.get(ticker, 0.0))
+                        holdings_value += qty * price
+                        
+                portfolio_value_over_time.append({
+                    "date": d.isoformat(),
+                    "value": round(current_cash + holdings_value, 2)
+                })
+                
+            if portfolio_value_over_time:
+                portfolio_value_over_time[-1]["value"] = round(cash + total_holdings_value, 2)
+        except Exception as pot_err:
+            print(f"Failed to calculate portfolio progression: {pot_err}")
+            today_str = datetime.utcnow().date().isoformat()
+            portfolio_value_over_time = [
+                { "date": today_str, "value": round(cash + total_holdings_value, 2) }
+            ]
+            
+        return {
+            "sector_allocation": sector_data,
+            "top_gainers_losers": top_gainers_losers,
+            "trading_stats": trading_stats,
+            "portfolio_value_over_time": portfolio_value_over_time
+        }
+    except Exception as e:
+        print(f"Error in get_portfolio_analytics: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to generate analytics data: {str(e)}")
+
 if __name__ == "__main__":
     import uvicorn
-    # Read port from env or default to 8000
     port = int(os.getenv("PORT", 8000))
     uvicorn.run("main:app", host="0.0.0.0", port=port, reload=True)

@@ -1,6 +1,6 @@
-# AI-Powered Paper Trading Web App
+# StockSensei — AI-Powered Paper Trading Web App
 
-A production-ready virtual stock trading platform focused on the Indian stock market (NSE/BSE). Practice trading with ₹10,00,000 of virtual money with real-time stock quotes, charts, and an AI Signal Engine (Random Forest classifier) predicting Buy/Hold/Sell signals.
+A production-ready virtual stock trading platform focused on the Indian stock market (NSE/BSE). Practice trading with ₹10,00,000 of virtual money with real-time stock quotes, charts, an AI Signal Engine (Random Forest classifier) predicting Buy/Hold/Sell signals, a personal Watchlist, and a Portfolio Analytics dashboard.
 
 ---
 

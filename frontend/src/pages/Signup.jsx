@@ -52,7 +52,7 @@ export default function Signup({ onNavigateToLogin }) {
           <div className="bg-gradient-to-tr from-emerald-500 to-teal-400 p-3 rounded-2xl text-slate-950 mb-3 shadow-lg glow-green/20">
             <TrendingUp size={28} className="stroke-[2.5]" />
           </div>
-          <h2 className="text-xl font-bold font-heading text-white m-0">Create Portfolio</h2>
+          <h2 className="text-xl font-bold font-heading text-white m-0">Join StockSensei</h2>
           <p className="text-xs text-slate-500 mt-1">Get ₹10,00,000 virtual cash instantly on signup</p>
         </div>
 

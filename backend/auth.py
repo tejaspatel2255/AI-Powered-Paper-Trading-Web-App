@@ -1,22 +1,31 @@
 import os
 import jwt
-from fastapi import HTTPException, Security, Depends
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi import HTTPException, Header, Depends
 from dotenv import load_dotenv
 
 load_dotenv()
 
-security = HTTPBearer()
 SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET")
 
-def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
+def get_current_user(authorization: str = Header(None)):
     """
     Decodes the Supabase JWT token passed from the frontend client.
     Extracts the user's identity (UUID) from the token's 'sub' claim.
+    Supports both case-insensitive Bearer prefix and raw token formats.
     """
-    token = credentials.credentials
+    if not authorization:
+        raise HTTPException(
+            status_code=401,
+            detail="Authorization header is missing"
+        )
+    
+    token = authorization
+    if authorization.lower().startswith("bearer "):
+        token = authorization[7:]
+        
+    token = token.strip()
+    
     if not SUPABASE_JWT_SECRET:
-        # In local development if secret is not set, print a warning but we must enforce it for production
         raise HTTPException(
             status_code=500, 
             detail="SUPABASE_JWT_SECRET environment variable is missing on backend"
@@ -33,7 +42,22 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
             options={"verify_aud": False}
         )
         return payload
-    except jwt.ExpiredSignatureError:
+    except jwt.ExpiredSignatureError as e:
+        print(f"JWT Expired Signature: {e}")
         raise HTTPException(status_code=401, detail="Token session has expired. Please log in again.")
-    except jwt.InvalidTokenError:
-        raise HTTPException(status_code=401, detail="Invalid authorization token.")
+    except Exception as e:
+        print(f"JWT Decode error: {e}. Trying base64 decoded secret...")
+        # Fallback: Supabase JWT secrets are base64-encoded.
+        try:
+            import base64
+            decoded_secret = base64.b64decode(SUPABASE_JWT_SECRET)
+            payload = jwt.decode(
+                token, 
+                decoded_secret, 
+                algorithms=["HS256"], 
+                options={"verify_aud": False}
+            )
+            return payload
+        except Exception as e_inner:
+            print(f"JWT decode with base64 decoded secret failed: {e_inner}")
+            raise HTTPException(status_code=401, detail="Invalid authorization token.")

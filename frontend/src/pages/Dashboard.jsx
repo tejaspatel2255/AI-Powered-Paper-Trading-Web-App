@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { Search, Loader2, TrendingUp, Sparkles, HelpCircle } from 'lucide-react'
+import { Search, Loader2, TrendingUp, Sparkles, HelpCircle, Star } from 'lucide-react'
 import PortfolioSummary from '../components/PortfolioSummary'
 import StockChart from '../components/StockChart'
 import TradePanel from '../components/TradePanel'
 import HoldingsTable from '../components/HoldingsTable'
 import TradeHistory from '../components/TradeHistory'
+import NewsSection from '../components/NewsSection'
 
-export default function Dashboard() {
+export default function Dashboard({ initialTicker }) {
   const { getToken } = useAuth()
   
   // Search state
@@ -19,12 +20,68 @@ export default function Dashboard() {
   const [aiSignal, setAiSignal] = useState(null)
   const [portfolio, setPortfolio] = useState(null)
   const [tradeHistory, setTradeHistory] = useState([])
+  const [watchlist, setWatchlist] = useState([])
   
   // Loading & error states
   const [loadingStock, setLoadingStock] = useState(false)
   const [loadingSignal, setLoadingSignal] = useState(false)
   const [loadingPortfolio, setLoadingPortfolio] = useState(true)
   const [stockError, setStockError] = useState(null)
+
+  // Fetch watchlist data
+  const fetchWatchlist = async () => {
+    try {
+      const token = await getToken()
+      if (!token) return
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/watchlist`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      })
+      if (response.ok) {
+        const data = await response.json()
+        setWatchlist(data)
+      }
+    } catch (err) {
+      console.error('Error fetching watchlist:', err)
+    }
+  }
+
+  // Toggle watchlist state
+  const toggleWatchlist = async () => {
+    try {
+      const token = await getToken()
+      if (!token) return
+      
+      const isWatched = watchlist.some(item => item.ticker === currentTicker)
+      
+      if (isWatched) {
+        const response = await fetch(`${import.meta.env.VITE_API_URL}/api/watchlist/${currentTicker}`, {
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        })
+        if (response.ok) {
+          setWatchlist(prev => prev.filter(item => item.ticker !== currentTicker))
+        }
+      } else {
+        const response = await fetch(`${import.meta.env.VITE_API_URL}/api/watchlist`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ ticker: currentTicker })
+        })
+        if (response.ok) {
+          fetchWatchlist()
+        }
+      }
+    } catch (err) {
+      console.error('Error toggling watchlist:', err)
+    }
+  }
 
   // Fetch portfolio data
   const fetchPortfolio = async () => {
@@ -123,16 +180,19 @@ export default function Dashboard() {
 
   // Select stock from holdings or search shortcuts
   const selectTicker = (ticker) => {
-    setSearchQuery(ticker)
+    setSearchQuery(ticker.replace('.NS', '').replace('.BO', ''))
     fetchStockData(ticker)
   }
 
-  // On mount, load initial stock (RELIANCE.NS) and portfolio data
+  // On mount or initialTicker change, load stock and portfolio data
   useEffect(() => {
-    fetchStockData('RELIANCE.NS')
+    const targetTicker = initialTicker || 'RELIANCE.NS'
+    setSearchQuery(targetTicker.replace('.NS', '').replace('.BO', ''))
+    fetchStockData(targetTicker)
     fetchPortfolio()
     fetchTradeHistory()
-  }, [])
+    fetchWatchlist()
+  }, [initialTicker])
 
   const handleTradeSuccess = () => {
     // Refresh portfolio and trades after a transaction
@@ -151,6 +211,8 @@ export default function Dashboard() {
     if (sig === 'SELL') return 'bg-rose-500 glow-red'
     return 'bg-amber-500 glow-yellow'
   }
+
+  const isWatched = watchlist.some(item => item.ticker === currentTicker)
 
   return (
     <div className="max-w-7xl mx-auto px-4 pb-12 space-y-6">
@@ -213,6 +275,19 @@ export default function Dashboard() {
                   <span className="text-[10px] text-slate-400 font-mono bg-slate-800 px-1.5 py-0.5 rounded border border-white/5">
                     {stockData.ticker}
                   </span>
+                  
+                  {/* Watchlist Toggle Button */}
+                  <button
+                    onClick={toggleWatchlist}
+                    className={`ml-2 px-2.5 py-1 rounded-lg text-[10px] font-extrabold tracking-wide uppercase transition-all border flex items-center gap-1 cursor-pointer ${
+                      isWatched 
+                        ? 'bg-yellow-500/10 text-yellow-400 border-yellow-500/30 hover:bg-yellow-500/20' 
+                        : 'bg-slate-800 border-white/5 text-slate-400 hover:text-white hover:border-white/10'
+                    }`}
+                  >
+                    <Star size={10} className={isWatched ? 'fill-yellow-400 text-yellow-400' : 'text-slate-400'} />
+                    {isWatched ? 'Watching' : 'Watch'}
+                  </button>
                 </div>
                 <p className="text-xs text-slate-500 font-semibold mt-1">
                   {stockData.sector} • {stockData.industry}
@@ -252,6 +327,9 @@ export default function Dashboard() {
 
             {/* Interactive Chart */}
             <StockChart chartData={stockData.chartData} isUp={stockData.change >= 0} />
+            
+            {/* News Feed Section */}
+            <NewsSection ticker={stockData.ticker} />
             
             {/* Business Summary */}
             <div className="mt-4 border-t border-white/5 pt-4">
@@ -308,3 +386,4 @@ export default function Dashboard() {
     </div>
   )
 }
+

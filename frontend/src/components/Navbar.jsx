@@ -1,6 +1,6 @@
 import React from 'react'
 import { useAuth } from '../context/AuthContext'
-import { TrendingUp, Award, LogOut, User } from 'lucide-react'
+import { TrendingUp, Award, LogOut, User, Star, BarChart3 } from 'lucide-react'
 
 export default function Navbar({ activeTab, setActiveTab }) {
   const { user, signOut } = useAuth()
@@ -18,7 +18,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
             <TrendingUp size={22} className="stroke-[2.5]" />
           </div>
           <span className="font-heading font-bold text-xl bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-teal-200 tracking-tight">
-            Antigravity Trade
+            StockSensei
           </span>
           <span className="text-[10px] uppercase font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">
             NSE/BSE
@@ -30,7 +30,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setActiveTab('dashboard')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
                 activeTab === 'dashboard'
                   ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-white/5 border border-transparent'
@@ -40,8 +40,30 @@ export default function Navbar({ activeTab, setActiveTab }) {
               Dashboard
             </button>
             <button
+              onClick={() => setActiveTab('watchlist')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
+                activeTab === 'watchlist'
+                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-white/5 border border-transparent'
+              }`}
+            >
+              <Star size={16} />
+              Watchlist
+            </button>
+            <button
+              onClick={() => setActiveTab('analytics')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
+                activeTab === 'analytics'
+                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-white/5 border border-transparent'
+              }`}
+            >
+              <BarChart3 size={16} />
+              Analytics
+            </button>
+            <button
               onClick={() => setActiveTab('leaderboard')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
                 activeTab === 'leaderboard'
                   ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-white/5 border border-transparent'
