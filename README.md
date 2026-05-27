@@ -2,16 +2,23 @@
 
 A production-ready virtual stock trading platform focused on the Indian stock market (NSE/BSE). Practice trading with ₹10,00,000 of virtual money with real-time stock quotes, charts, an AI Signal Engine (Random Forest classifier) predicting Buy/Hold/Sell signals, a personal Watchlist, and a Portfolio Analytics dashboard.
 
+### Phase 2 Features Added:
+- **🤖 AI Signal Explainer**: Explains predictions in plain English using technical indicators (RSI, MACD, Moving Averages, Volume, Momentum) analyzed by Groq's LLaMA 3.3 model.
+- **🔔 In-App Price Alerts**: Instant price alert triggers delivered directly to the user dashboard notification system.
+- **✍️ Trading Journal**: Log trade records combined with psychological state and emotional analysis charts (Confident, FOMO, Greedy, Fearful, Neutral, Excited, Anxious).
+
 ---
 
 ## Folder Structure
 
 ```
 /paper-trading-app
-  /backend         → FastAPI (Python) web server
-  /frontend        → React (Vite + Tailwind CSS + Recharts) client
+  /backend             → FastAPI (Python) web server
+  /frontend            → React (Vite + Tailwind CSS + Recharts) client
   supabase_schema.sql  → SQL schema for database tables, RLS policies, & trigger functions
-  README.md        → Deployment and running guide
+  phase2_schema.sql    → SQL schema for alert system and journal entries
+  notifications_schema.sql → SQL schema for the in-app notification bell system
+  README.md            → Deployment and running guide
 ```
 
 ---
@@ -22,8 +29,12 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
 1. Create a free account at [Supabase](https://supabase.com/).
 2. Create a new project.
 3. Once the database is ready, go to the **SQL Editor** tab in the Supabase Dashboard.
-4. Open the `supabase_schema.sql` file in this repository, copy its content, paste it into the Supabase SQL editor, and click **Run**.
-5. This creates the `profiles`, `portfolios`, `holdings`, and `trades` tables, secures them with RLS, and sets up a trigger that auto-allocates ₹10,00,000 cash when new users sign up.
+4. Run the SQL files in the following order:
+   1. **`supabase_schema.sql`** (Creates core user profile, portfolio, holdings, and trade logs).
+   2. **`phase2_schema.sql`** (Creates alert conditions and journal entries tables).
+   3. **`notifications_schema.sql`** (Creates the in-app notifications system).
+
+---
 
 ### 2. Backend Local Setup (FastAPI)
 1. Navigate to the backend directory:
@@ -48,14 +59,18 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
    ```
    Provide the credentials:
    - `SUPABASE_URL`: Found in Supabase API settings.
-   - `SUPABASE_SERVICE_ROLE_KEY`: Service role API key (secure, bypasses RLS) from settings.
-   - `SUPABASE_JWT_SECRET`: JWT secret (found under API / Auth settings) used to verify client tokens.
+   - `SUPABASE_SERVICE_ROLE_KEY`: Service role API key from settings.
+   - `SUPABASE_JWT_SECRET`: JWT secret used to verify client tokens.
+   - `NEWS_API_KEY`: NewsAPI key for company news feeds.
+   - `GROQ_API_KEY`: Groq API key for LLaMA 3.3 technical signal explanations.
    - `PORT`: (Optional, defaults to 8000).
-5. Start the FastAPI development server:
+5. Start the FastAPI dev server:
    ```bash
    python main.py
    ```
    The backend will be running at `http://localhost:8000`.
+
+---
 
 ### 3. Frontend Local Setup (React)
 1. Navigate to the frontend directory:
@@ -95,18 +110,20 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `SUPABASE_JWT_SECRET`
-5. Click **Deploy**. Copy the provided public URL (e.g. `https://xxx.onrender.com`).
+   - `NEWS_API_KEY`
+   - `GROQ_API_KEY`
+5. Click **Deploy**. Copy the public URL (e.g. `https://xxx.onrender.com`).
 
 ### Frontend Deployment (Vercel - Free Tier)
 1. Create a [Vercel](https://vercel.com/) account.
 2. Select **Add New** -> **Project** and import your repository.
 3. Configure project settings:
    - **Framework Preset**: `Vite`
-   - **Root Directory**: `paper-trading-app/frontend` (or select `frontend` directory)
+   - **Root Directory**: `paper-trading-app/frontend`
    - **Build Command**: `npm run build`
    - **Output Directory**: `dist`
 4. Add the following **Environment Variables**:
-   - `VITE_SUPABASE_URL`: Your Supabase project URL.
-   - `VITE_SUPABASE_ANON_KEY`: Your Supabase public anonymous API key.
-   - `VITE_API_URL`: The URL of your Render backend (e.g., `https://xxx.onrender.com`).
-5. Click **Deploy**. Your React client is now live!
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+   - `VITE_API_URL` (Set to your Render backend URL)
+5. Click **Deploy**.

@@ -23,8 +23,11 @@ backend/env/
 .env.local
 .env.*.local
 backend/.env
+frontend/.env
 frontend/.env.local
 frontend/.env.*.local
+*.log
+.secrets
 
 # IDEs and Editors
 .vscode/

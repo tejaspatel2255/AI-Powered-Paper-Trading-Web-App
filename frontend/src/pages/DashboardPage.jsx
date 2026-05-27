@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../supabaseClient'
-import { Search, Loader2, TrendingUp, Sparkles, Star } from 'lucide-react'
+import { Search, Loader2, TrendingUp, Sparkles, Star, Bell } from 'lucide-react'
 import PortfolioSummary from '../components/PortfolioSummary'
 import StockChart from '../components/StockChart'
 import TradePanel from '../components/TradePanel'
@@ -11,6 +12,7 @@ import NewsSection from '../components/NewsSection'
 
 export default function DashboardPage({ initialTicker }) {
   const { getToken } = useAuth()
+  const navigate = useNavigate()
   
   // Search state
   const [searchQuery, setSearchQuery] = useState('RELIANCE')
@@ -25,6 +27,17 @@ export default function DashboardPage({ initialTicker }) {
   const [toastMsg, setToastMsg] = useState("")
   const [showToastFlag, setShowToastFlag] = useState(false)
   
+  // Phase 2 states
+  const [explainData, setExplainData] = useState(null)
+  const [loadingExplain, setLoadingExplain] = useState(false)
+  const [isExplainExpanded, setIsExplainExpanded] = useState(false)
+  
+  const [showAlertPanel, setShowAlertPanel] = useState(false)
+  const [alertTargetPrice, setAlertTargetPrice] = useState("")
+  const [alertCondition, setAlertCondition] = useState("above") // 'above' or 'below'
+  
+  const [showJournalToast, setShowJournalToast] = useState(false)
+
   // Loading & error states
   const [loadingStock, setLoadingStock] = useState(false)
   const [loadingSignal, setLoadingSignal] = useState(false)
@@ -109,7 +122,7 @@ export default function DashboardPage({ initialTicker }) {
   const showToast = (msg) => {
     setToastMsg(msg)
     setShowToastFlag(true)
-    setTimeout(() => setShowToastFlag(false), 3000)
+    setTimeout(() => setShowToastFlag(false), 4000)
   }
 
   // Fetch portfolio data
@@ -157,6 +170,8 @@ export default function DashboardPage({ initialTicker }) {
     setLoadingStock(true)
     setStockError(null)
     setAiSignal(null)
+    setExplainData(null)
+    setShowAlertPanel(false)
     
     try {
       const response = await fetch(`${import.meta.env.VITE_API_URL}/api/stock/${tickerToFetch}`)
@@ -169,8 +184,9 @@ export default function DashboardPage({ initialTicker }) {
       setStockData(data)
       setCurrentTicker(data.ticker)
       
-      // Once stock is loaded, fetch AI Signal
+      // Parallel / sequence calls
       fetchAiSignal(data.ticker)
+      fetchExplainData(data.ticker)
     } catch (err) {
       setStockError(err.message)
       setStockData(null)
@@ -195,6 +211,65 @@ export default function DashboardPage({ initialTicker }) {
       })
     } finally {
       setLoadingSignal(false)
+    }
+  }
+
+  // Fetch AI Signal explanation
+  const fetchExplainData = async (tickerToFetch) => {
+    setLoadingExplain(true)
+    try {
+      const response = await fetch(`http://localhost:8000/api/signal/explain/${tickerToFetch}`)
+      if (response.ok) {
+        const data = await response.json()
+        setExplainData(data)
+      } else {
+        setExplainData(null)
+      }
+    } catch (err) {
+      console.error("Failed to fetch explanation:", err)
+      setExplainData(null)
+    } finally {
+      setLoadingExplain(false)
+    }
+  }
+
+  // Set Price Alert handler
+  const handleSetAlert = async () => {
+    if (!alertTargetPrice || isNaN(Number(alertTargetPrice))) {
+      showToast("Please enter a valid target price")
+      return
+    }
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const token = session?.access_token
+      if (!token) {
+        showToast("Please log in to set alerts")
+        return
+      }
+      const response = await fetch("http://localhost:8000/api/alerts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + token
+        },
+        body: JSON.stringify({
+          ticker: currentTicker,
+          company_name: stockData?.name || currentTicker,
+          target_price: Number(alertTargetPrice),
+          condition: alertCondition
+        })
+      })
+      if (response.ok) {
+        showToast(`✅ Alert set! You'll get an email when ${currentTicker} goes ${alertCondition} ₹${alertTargetPrice}`)
+        setShowAlertPanel(false)
+        setAlertTargetPrice("")
+      } else {
+        const err = await response.json()
+        showToast(err.detail || "Failed to set alert")
+      }
+    } catch (err) {
+      console.error(err)
+      showToast("Failed to set alert")
     }
   }
 
@@ -245,6 +320,7 @@ export default function DashboardPage({ initialTicker }) {
   const handleTradeSuccess = () => {
     fetchPortfolio()
     fetchTradeHistory()
+    setShowJournalToast(true)
   }
 
   const getSignalColor = (sig) => {
@@ -268,6 +344,33 @@ export default function DashboardPage({ initialTicker }) {
       {showToastFlag && (
         <div className="fixed bottom-6 right-6 bg-green-600 text-white px-5 py-3 rounded-xl shadow-2xl z-50 text-sm font-medium animate-fade-in">
           {toastMsg}
+        </div>
+      )}
+
+      {/* Journal Entry Toast Prompt */}
+      {showJournalToast && (
+        <div className="fixed bottom-24 right-6 bg-slate-900 border border-emerald-500/30 text-white px-5 py-4 rounded-xl shadow-2xl z-50 flex flex-col gap-3 min-w-[300px] animate-fade-in">
+          <p className="text-sm font-semibold flex items-center gap-1.5 text-white">
+            <span>Trade successful! ✍️</span>
+            <span className="text-gray-400">Write a journal entry?</span>
+          </p>
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                setShowJournalToast(false)
+                navigate('/journal')
+              }}
+              className="flex-1 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs cursor-pointer"
+            >
+              Write Entry
+            </button>
+            <button
+              onClick={() => setShowJournalToast(false)}
+              className="flex-1 py-1.5 bg-slate-800 hover:bg-slate-750 text-slate-350 font-semibold rounded-lg text-xs cursor-pointer border border-white/5"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 
@@ -334,13 +437,25 @@ export default function DashboardPage({ initialTicker }) {
                   <button
                     onClick={handleWatchToggle}
                     className={`flex items-center gap-1 px-3 py-1 rounded-lg border 
-                    text-sm font-medium transition-all duration-200
+                    text-sm font-medium transition-all duration-200 cursor-pointer
                     ${isWatched 
                       ? "bg-yellow-500 border-yellow-500 text-black" 
                       : "bg-transparent border-gray-500 text-gray-300 hover:border-yellow-400"
                     }`}
                   >
                     {isWatched ? "★ WATCHING" : "☆ WATCH"}
+                  </button>
+
+                  {/* Price Alert Toggle Button */}
+                  <button
+                    onClick={() => setShowAlertPanel(!showAlertPanel)}
+                    className={`flex items-center gap-1 px-3 py-1 rounded-lg border text-sm font-medium transition-all duration-200 cursor-pointer ${
+                      showAlertPanel
+                        ? "bg-emerald-500 border-emerald-500 text-black"
+                        : "bg-transparent border-gray-500 text-gray-300 hover:border-emerald-400"
+                    }`}
+                  >
+                    🔔 Alert
                   </button>
                 </div>
                 <p className="text-xs text-slate-500 font-semibold mt-1">
@@ -378,6 +493,121 @@ export default function DashboardPage({ initialTicker }) {
                 </div>
               </div>
             </div>
+
+            {/* Price Alert Form Panel */}
+            {showAlertPanel && (
+              <div className="mb-4 bg-slate-950/80 border border-emerald-500/20 rounded-xl p-4 flex flex-col gap-3 max-w-sm animate-fade-in">
+                <span className="text-xs font-bold text-slate-350">
+                  Set Price Alert for {currentTicker}
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-400">Target:</span>
+                  <input
+                    type="number"
+                    step="any"
+                    value={alertTargetPrice}
+                    onChange={(e) => setAlertTargetPrice(e.target.value)}
+                    placeholder="Enter target price in ₹"
+                    className="flex-1 bg-slate-900 border border-white/10 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAlertCondition("above")}
+                    className={`flex-1 py-1 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
+                      alertCondition === "above"
+                        ? "bg-emerald-500/20 border-emerald-500 text-emerald-400"
+                        : "border-gray-700 text-slate-400 hover:text-slate-350"
+                    }`}
+                  >
+                    Above
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAlertCondition("below")}
+                    className={`flex-1 py-1 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
+                      alertCondition === "below"
+                        ? "bg-emerald-500/20 border-emerald-500 text-emerald-400"
+                        : "border-gray-700 text-slate-400 hover:text-slate-350"
+                    }`}
+                  >
+                    Below
+                  </button>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSetAlert}
+                    className="flex-1 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs cursor-pointer"
+                  >
+                    Set Alert
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAlertPanel(false)}
+                    className="flex-1 py-1.5 bg-slate-800 hover:bg-slate-750 text-slate-300 font-semibold rounded-lg text-xs cursor-pointer border border-white/5"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* AI Signal Explainer Card */}
+            {(loadingExplain || explainData) && (
+              <div className="mb-4 bg-slate-950/60 border border-white/5 rounded-xl p-4 transition-all">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-350 flex items-center gap-1.5">
+                    <span>🤖</span> Why this signal?
+                  </span>
+                  <button
+                    onClick={() => setIsExplainExpanded(!isExplainExpanded)}
+                    className="text-slate-400 hover:text-white p-1 focus:outline-none cursor-pointer text-xs"
+                  >
+                    {isExplainExpanded ? "▲ Hide Details" : "▼ Explain Why"}
+                  </button>
+                </div>
+                
+                {isExplainExpanded && (
+                  <div className="mt-3 border-t border-white/5 pt-3 animate-fade-in">
+                    {loadingExplain ? (
+                      <div className="space-y-2 animate-pulse py-1">
+                        <div className="h-3.5 bg-slate-800 rounded w-5/6"></div>
+                        <div className="h-3.5 bg-slate-800 rounded w-4/5"></div>
+                        <div className="h-3.5 bg-slate-800 rounded w-2/3"></div>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-xs text-gray-300 italic mb-3 leading-relaxed">
+                          "{explainData.summary}"
+                        </p>
+                        <div className="space-y-1">
+                          {explainData.indicators?.map((ind, idx) => {
+                            let dotColor = "bg-yellow-400 rounded-full w-2 h-2 mt-2 flex-shrink-0"
+                            if (ind.sentiment === "bullish") {
+                              dotColor = "bg-green-400 rounded-full w-2 h-2 mt-2 flex-shrink-0"
+                            } else if (ind.sentiment === "bearish") {
+                              dotColor = "bg-red-400 rounded-full w-2 h-2 mt-2 flex-shrink-0"
+                            }
+                            return (
+                              <div key={idx} className="flex items-start gap-3 py-2 border-b border-gray-700 last:border-b-0">
+                                <span className={dotColor}></span>
+                                <div>
+                                  <span className="font-semibold text-white text-xs">{ind.name}</span>
+                                  <span className="text-gray-400 text-xs ml-2">{ind.value} — {ind.label}</span>
+                                  <p className="text-gray-500 text-[10px] mt-0.5 leading-normal">{ind.interpretation}</p>
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Interactive Chart */}
             <StockChart chartData={stockData.chartData} isUp={stockData.change >= 0} />

@@ -8,6 +8,9 @@ import pandas as pd
 from datetime import datetime, timedelta, date
 import requests
 import jwt
+from groq import Groq
+from threading import Thread
+import time
 
 from database import supabase
 from auth import get_current_user
@@ -23,6 +26,24 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Initialize Groq client
+groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+
+
+# Pydantic models for new features
+class AlertRequest(BaseModel):
+    ticker: str
+    company_name: str
+    target_price: float
+    condition: str
+
+class JournalRequest(BaseModel):
+    trade_id: str = None
+    ticker: str
+    trade_type: str
+    entry_text: str
+    emotion: str
 
 # New JWT token extraction dependency
 def get_user_id(authorization: str = Header(...)) -> str:
@@ -329,7 +350,7 @@ def execute_trade(trade: TradeRequest, user_id: str = Depends(get_user_id)):
     supabase.table("portfolios").update({"cash": new_cash}).eq("id", portfolio_id).execute()
     
     # 4. Record Trade Log
-    supabase.table("trades").insert({
+    trade_res = supabase.table("trades").insert({
         "portfolio_id": portfolio_id,
         "ticker": norm_ticker,
         "trade_type": trade_type,
@@ -337,9 +358,12 @@ def execute_trade(trade: TradeRequest, user_id: str = Depends(get_user_id)):
         "price": price
     }).execute()
     
+    trade_data = trade_res.data[0] if trade_res.data else {}
+    
     return {
         "success": True,
         "message": f"Successfully executed {trade_type} of {qty} shares of {norm_ticker} at ₹{price:,.2f}",
+        "trade_id": trade_data.get("id"),
         "ticker": norm_ticker,
         "tradeType": trade_type,
         "quantity": qty,
@@ -919,6 +943,388 @@ def get_portfolio_analytics(user_id: str = Depends(get_user_id)):
     except Exception as e:
         print(f"Error in get_portfolio_analytics: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to generate analytics data: {str(e)}")
+
+# ========================================================
+# PHASE 2 ADDED ENDPOINTS
+# ========================================================
+
+# 1. AI SIGNAL EXPLAINER
+@app.get("/api/signal/explain/{ticker}")
+def get_signal_explanation(ticker: str):
+    norm_ticker = normalize_ticker(ticker)
+    try:
+        # Step 1 — Calculate 5 technical indicators from yfinance data
+        # Fetch 6 months OHLCV
+        df = yf.download(norm_ticker, period="6mo", progress=False)
+        if df.empty:
+            raise HTTPException(status_code=404, detail="No stock data found for indicators")
+        
+        # Flatten MultiIndex columns if present
+        if isinstance(df.columns, pd.MultiIndex):
+            df.columns = df.columns.get_level_values(0)
+
+        # 1. RSI (14-day):
+        delta = df["Close"].diff()
+        gain = delta.clip(lower=0).rolling(14).mean()
+        loss = -delta.clip(upper=0).rolling(14).mean()
+        rs = gain / loss
+        rsi = 100 - (100 / (1 + rs))
+        rsi_value = round(float(rsi.iloc[-1]), 2)
+        rsi_label = ("Oversold" if rsi_value < 30 
+                     else "Overbought" if rsi_value > 70 
+                     else "Neutral")
+        rsi_sentiment = ("bullish" if rsi_value < 30 
+                         else "bearish" if rsi_value > 70 
+                         else "neutral")
+
+        # 2. MACD:
+        ema12 = df["Close"].ewm(span=12).mean()
+        ema26 = df["Close"].ewm(span=26).mean()
+        macd = ema12 - ema26
+        signal_line = macd.ewm(span=9).mean()
+        macd_value = round(float(macd.iloc[-1]), 2)
+        macd_signal_val = round(float(signal_line.iloc[-1]), 2)
+        macd_label = ("Bullish crossover" if macd_value > macd_signal_val 
+                      else "Bearish crossover")
+        macd_sentiment = ("bullish" if macd_value > macd_signal_val 
+                          else "bearish")
+
+        # 3. Moving Averages:
+        ma20 = round(float(df["Close"].rolling(20).mean().iloc[-1]), 2)
+        ma50 = round(float(df["Close"].rolling(50).mean().iloc[-1]), 2)
+        current_price = round(float(df["Close"].iloc[-1]), 2)
+        if current_price > ma20 and current_price > ma50:
+            ma_label = "Price above MA20 & MA50 (bullish)"
+            ma_sentiment = "bullish"
+        elif current_price < ma20 and current_price < ma50:
+            ma_label = "Price below MA20 & MA50 (bearish)"
+            ma_sentiment = "bearish"
+        else:
+            ma_label = "Mixed MA signals"
+            ma_sentiment = "neutral"
+
+        # 4. Volume Trend:
+        avg_vol = float(df["Volume"].rolling(20).mean().iloc[-1])
+        last_vol = float(df["Volume"].iloc[-1])
+        vol_ratio = round(last_vol / avg_vol, 2) if avg_vol > 0 else 1.0
+        vol_label = ("High volume (strong move)" if vol_ratio > 1.5 
+                     else "Normal volume")
+        vol_sentiment = "bullish" if vol_ratio > 1.5 else "neutral"
+
+        # 5. Price Momentum (5-day):
+        momentum = round(
+            float((df["Close"].iloc[-1] - df["Close"].iloc[-6]) 
+            / df["Close"].iloc[-6] * 100), 2
+        )
+        momentum_label = ("Positive momentum" if momentum > 0 
+                          else "Negative momentum")
+        momentum_sentiment = "bullish" if momentum > 0 else "bearish"
+
+        # Step 2 — Get existing AI signal:
+        result = generate_signal(norm_ticker)
+        signal = result.get("signal", "HOLD")
+        confidence = result.get("confidence", 50.0)
+
+        # Step 3 — Generate explanation using Groq:
+        groq_prompt = f"""You are a professional stock market analyst for Indian markets (NSE/BSE).
+A Random Forest AI model analyzed {norm_ticker} and gave a {signal} signal with {confidence}% confidence.
+
+Here are the technical indicators:
+- RSI (14): {rsi_value} — {rsi_label}
+- MACD: {macd_value} vs Signal {macd_signal_val} — {macd_label}
+- Moving Averages: Price ₹{current_price}, MA20 ₹{ma20}, MA50 ₹{ma50} — {ma_label}
+- Volume: {vol_ratio}x average — {vol_label}
+- 5-Day Momentum: {momentum}% — {momentum_label}
+
+Write a 2-3 sentence explanation in plain English (no jargon) that a beginner Indian investor can understand. Explain WHY the AI gave a {signal} signal based on these indicators. Be specific, mention the actual numbers. Keep it under 60 words. Do not use bullet points. Do not start with "The AI" — start directly with the insight."""
+
+        try:
+            groq_response = groq_client.chat.completions.create(
+                model="llama-3.3-70b-versatile",
+                messages=[{"role": "user", "content": groq_prompt}],
+                max_tokens=120,
+                temperature=0.4
+            )
+            summary = groq_response.choices[0].message.content.strip()
+        except Exception as groq_err:
+            print(f"Groq API call failed: {groq_err}")
+            summary = (f"The AI issued a {signal} signal with {confidence}% confidence "
+                       f"based on RSI at {rsi_value} ({rsi_label}), "
+                       f"MACD showing {macd_label.lower()}, and "
+                       f"price momentum of {momentum}% over 5 days.")
+
+        # Dynamically define interpretations based on values/sentiments
+        # RSI
+        if rsi_sentiment == "bullish":
+            rsi_interpretation = "RSI below 30 suggests the stock is oversold and may reverse upward soon"
+        elif rsi_sentiment == "bearish":
+            rsi_interpretation = "RSI above 70 suggests the stock is overbought and may reverse downward soon"
+        else:
+            rsi_interpretation = "RSI is in the neutral range, showing no extreme overbought or oversold conditions"
+
+        # MACD
+        if macd_sentiment == "bullish":
+            macd_interpretation = "MACD line crossed above signal line, indicating upward momentum is building"
+        else:
+            macd_interpretation = "MACD line crossed below signal line, indicating downward momentum is building"
+
+        # MAs
+        if ma_sentiment == "bullish":
+            ma_interpretation = "Stock is trading above both moving averages confirming an uptrend"
+        elif ma_sentiment == "bearish":
+            ma_interpretation = "Stock is trading below both moving averages confirming a downtrend"
+        else:
+            ma_interpretation = "Stock price is between its key moving averages, indicating consolidation"
+
+        # Volume
+        if vol_sentiment == "bullish":
+            vol_interpretation = "Above-average volume confirms the strength of the current price move"
+        else:
+            vol_interpretation = "Volume is in the normal range, indicating steady or quiet trading"
+
+        # Momentum
+        if momentum_sentiment == "bullish":
+            momentum_interpretation = f"Price has risen {momentum}% in the last 5 trading days showing short-term strength"
+        else:
+            momentum_interpretation = f"Price has fallen {abs(momentum)}% in the last 5 trading days showing short-term weakness"
+
+        # Step 4 — Return JSON
+        return {
+            "signal": signal,
+            "confidence": confidence,
+            "summary": summary,
+            "indicators": [
+                {
+                    "name": "RSI (14)",
+                    "value": str(rsi_value),
+                    "label": rsi_label,
+                    "interpretation": rsi_interpretation,
+                    "sentiment": rsi_sentiment
+                },
+                {
+                    "name": "MACD",
+                    "value": f"{macd_value} > {macd_signal_val}" if macd_value > macd_signal_val else f"{macd_value} <= {macd_signal_val}",
+                    "label": macd_label,
+                    "interpretation": macd_interpretation,
+                    "sentiment": macd_sentiment
+                },
+                {
+                    "name": "Moving Averages",
+                    "value": f"₹{current_price} > MA20 ₹{ma20} & MA50 ₹{ma50}" if current_price > ma20 and current_price > ma50 else (f"₹{current_price} < MA20 ₹{ma20} & MA50 ₹{ma50}" if current_price < ma20 and current_price < ma50 else f"₹{current_price} between MA20 ₹{ma20} & MA50 ₹{ma50}"),
+                    "label": "Price above MA20 & MA50" if current_price > ma20 and current_price > ma50 else ("Price below MA20 & MA50" if current_price < ma20 and current_price < ma50 else "Mixed MA signals"),
+                    "interpretation": ma_interpretation,
+                    "sentiment": ma_sentiment
+                },
+                {
+                    "name": "Volume",
+                    "value": f"{vol_ratio}x average",
+                    "label": vol_label,
+                    "interpretation": vol_interpretation,
+                    "sentiment": vol_sentiment
+                },
+                {
+                    "name": "5-Day Momentum",
+                    "value": f"+{momentum}%" if momentum >= 0 else f"{momentum}%",
+                    "label": momentum_label,
+                    "interpretation": momentum_interpretation,
+                    "sentiment": momentum_sentiment
+                }
+            ]
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate signal explanation: {str(e)}")
+
+# 2. PRICE ALERTS ROUTES
+@app.post("/api/alerts")
+def create_alert(req: AlertRequest, user_id: str = Depends(get_user_id)):
+    if req.condition not in ["above", "below"]:
+        raise HTTPException(status_code=400, detail="Condition must be 'above' or 'below'")
+    norm_ticker = normalize_ticker(req.ticker)
+    try:
+        res = supabase.table("price_alerts").insert({
+            "user_id": user_id,
+            "ticker": norm_ticker,
+            "company_name": req.company_name,
+            "target_price": req.target_price,
+            "condition": req.condition,
+            "is_triggered": False
+        }).execute()
+        if not res.data:
+            raise HTTPException(status_code=500, detail="Failed to create alert")
+        return {"message": "Alert created", "alert_id": res.data[0]["id"]}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+@app.get("/api/alerts")
+def get_alerts(user_id: str = Depends(get_user_id)):
+    try:
+        res = supabase.table("price_alerts")\
+            .select("id, ticker, company_name, target_price, condition, created_at")\
+            .eq("user_id", user_id)\
+            .eq("is_triggered", False)\
+            .execute()
+        return res.data or []
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+@app.delete("/api/alerts/{alert_id}")
+def delete_alert(alert_id: str, user_id: str = Depends(get_user_id)):
+    try:
+        res = supabase.table("price_alerts").delete().eq("id", alert_id).eq("user_id", user_id).execute()
+        return {"message": "Alert deleted"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+# 3. TRADING JOURNAL ROUTES
+@app.post("/api/journal")
+def create_journal_entry(req: JournalRequest, user_id: str = Depends(get_user_id)):
+    if req.trade_type not in ["BUY", "SELL"]:
+        raise HTTPException(status_code=400, detail="Trade type must be 'BUY' or 'SELL'")
+    if req.emotion not in ['Confident','FOMO','Greedy','Fearful','Neutral','Excited','Anxious']:
+        raise HTTPException(status_code=400, detail="Invalid emotion value")
+    norm_ticker = normalize_ticker(req.ticker)
+    try:
+        res = supabase.table("journal_entries").insert({
+            "user_id": user_id,
+            "trade_id": req.trade_id if req.trade_id else None,
+            "ticker": norm_ticker,
+            "trade_type": req.trade_type,
+            "entry_text": req.entry_text,
+            "emotion": req.emotion
+        }).execute()
+        if not res.data:
+            raise HTTPException(status_code=500, detail="Failed to save journal entry")
+        return {"message": "Saved", "entry_id": res.data[0]["id"]}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+@app.get("/api/journal")
+def get_journal_entries(user_id: str = Depends(get_user_id)):
+    try:
+        res = supabase.table("journal_entries")\
+            .select("id, ticker, trade_type, entry_text, emotion, created_at")\
+            .eq("user_id", user_id)\
+            .order("created_at", desc=True)\
+            .execute()
+        return res.data or []
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+@app.delete("/api/journal/{entry_id}")
+def delete_journal_entry(entry_id: str, user_id: str = Depends(get_user_id)):
+    try:
+        res = supabase.table("journal_entries").delete().eq("id", entry_id).eq("user_id", user_id).execute()
+        return {"message": "Deleted"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+# ========================================================
+# 4. IN-APP NOTIFICATIONS ROUTES
+# ========================================================
+
+@app.get("/api/notifications")
+def get_notifications(user_id: str = Depends(get_user_id)):
+    try:
+        res = supabase.table("notifications")\
+            .select("id, title, message, type, is_read, created_at")\
+            .eq("user_id", user_id)\
+            .order("created_at", desc=True)\
+            .limit(20)\
+            .execute()
+        return res.data or []
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+@app.patch("/api/notifications/read")
+def mark_all_notifications_as_read(user_id: str = Depends(get_user_id)):
+    try:
+        supabase.table("notifications")\
+            .update({"is_read": True})\
+            .eq("user_id", user_id)\
+            .eq("is_read", False)\
+            .execute()
+        return {"message": "All marked as read"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+@app.delete("/api/notifications/{notification_id}")
+def delete_notification(notification_id: str, user_id: str = Depends(get_user_id)):
+    try:
+        supabase.table("notifications")\
+            .delete()\
+            .eq("id", notification_id)\
+            .eq("user_id", user_id)\
+            .execute()
+        return {"message": "Deleted"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+# ========================================================
+# BACKGROUND ALERT CHECKER SERVICE
+# ========================================================
+
+def check_price_alerts():
+    try:
+        print(f"Running alert check at {datetime.now()}")
+        result = supabase.table("price_alerts")\
+            .select("*")\
+            .eq("is_triggered", False).execute()
+        alerts = result.data if result.data else []
+        if not alerts:
+            return
+        tickers = list(set([a["ticker"] for a in alerts]))
+        price_data = yf.download(tickers, period="1d", 
+                                 interval="1m", progress=False)
+        triggered_count = 0
+        for alert in alerts:
+            try:
+                ticker = alert["ticker"]
+                if len(tickers) == 1:
+                    current_price = float(
+                        price_data["Close"].iloc[-1])
+                else:
+                    current_price = float(
+                        price_data["Close"][ticker].iloc[-1])
+                target = float(alert["target_price"])
+                condition = alert["condition"]
+                triggered = (
+                    (condition == "above" and current_price >= target)
+                    or
+                    (condition == "below" and current_price <= target)
+                )
+                if triggered:
+                    # Update status to triggered
+                    supabase.table("price_alerts")\
+                        .update({
+                            "is_triggered": True,
+                            "triggered_at": datetime.now().isoformat()
+                        })\
+                        .eq("id", alert["id"]).execute()
+                    
+                    # Insert in-app notification
+                    supabase.table("notifications").insert({
+                        "user_id": alert["user_id"],
+                        "title": f"🔔 Price Alert: {ticker}",
+                        "message": f"{ticker} has gone {condition} your target of ₹{target}. Current price: ₹{current_price}",
+                        "type": "alert",
+                        "is_read": False
+                    }).execute()
+                    print(f"In-app notification saved for user {alert['user_id']}")
+                    triggered_count += 1
+            except Exception as e:
+                print(f"Alert check error for {alert.get('ticker')}: {e}")
+                continue
+        print(f"Alert check done. {triggered_count} triggered.")
+    except Exception as e:
+        print(f"Alert checker crashed: {e}")
+
+def run_alert_checker():
+    while True:
+        check_price_alerts()
+        time.sleep(900)
+
+# Start background alert checker thread
+Thread(target=run_alert_checker, daemon=True).start()
 
 if __name__ == "__main__":
     import uvicorn
