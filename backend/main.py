@@ -359,6 +359,140 @@ def execute_trade(trade: TradeRequest, user_id: str = Depends(get_user_id)):
     }).execute()
     
     trade_data = trade_res.data[0] if trade_res.data else {}
+
+    # ========================================================
+    # COPY TRADING EXECUTION
+    # ========================================================
+    try:
+        followers = supabase.table("copy_trading")\
+            .select("follower_id")\
+            .eq("leader_id", user_id)\
+            .eq("is_active", True)\
+            .execute().data or []
+            
+        for follower in followers:
+            try:
+                fid = follower["follower_id"]
+                # Get follower's portfolio
+                fp = supabase.table("portfolios")\
+                    .select("*").eq("user_id", fid).execute().data
+                if not fp:
+                    continue
+                f_portfolio = fp[0]
+                fpid = f_portfolio["id"]
+                follower_cash = float(f_portfolio["cash"])
+                
+                # Scale the trade proportionally
+                # Follower copies same number of shares if they can afford it
+                # If not, copy as many as they can afford
+                if trade_type == "BUY":
+                    cost = qty * price
+                    if follower_cash >= cost:
+                        copy_qty = qty
+                    elif follower_cash >= price:
+                        copy_qty = int(follower_cash // price)
+                    else:
+                        continue  # Can't afford even 1 share, skip
+                    
+                    # Execute copy buy trade
+                    new_cash = follower_cash - (copy_qty * price)
+                    supabase.table("portfolios")\
+                        .update({"cash": new_cash})\
+                        .eq("id", fpid).execute()
+                    
+                    # Upsert into holdings
+                    existing = supabase.table("holdings")\
+                        .select("*").eq("portfolio_id", fpid)\
+                        .eq("ticker", norm_ticker).execute().data
+                    if existing:
+                        old_qty = float(existing[0]["quantity"])
+                        old_avg = float(existing[0]["avg_buy_price"])
+                        new_qty = old_qty + copy_qty
+                        new_avg = ((old_qty * old_avg) + (copy_qty * price)) / new_qty
+                        supabase.table("holdings")\
+                            .update({
+                                "quantity": new_qty, 
+                                "avg_buy_price": new_avg,
+                                "updated_at": datetime.utcnow().isoformat()
+                            })\
+                            .eq("id", existing[0]["id"]).execute()
+                    else:
+                        supabase.table("holdings").insert({
+                            "portfolio_id": fpid,
+                            "ticker": norm_ticker,
+                            "quantity": copy_qty, 
+                            "avg_buy_price": price
+                        }).execute()
+                    
+                    # Log copy trade in trades table
+                    supabase.table("trades").insert({
+                        "portfolio_id": fpid,
+                        "ticker": norm_ticker,
+                        "trade_type": "BUY",
+                        "quantity": copy_qty,
+                        "price": price
+                    }).execute()
+                    
+                    # Send in-app notification to follower
+                    supabase.table("notifications").insert({
+                        "user_id": fid,
+                        "title": f"🔄 Copy Trade: BUY {norm_ticker}",
+                        "message": f"Auto-copied a BUY of {copy_qty} shares of {norm_ticker} at ₹{price} from a trader you follow",
+                        "type": "info",
+                        "is_read": False
+                    }).execute()
+                
+                elif trade_type == "SELL":
+                    existing = supabase.table("holdings")\
+                        .select("*").eq("portfolio_id", fpid)\
+                        .eq("ticker", norm_ticker).execute().data
+                    if not existing:
+                        continue
+                    hold_qty = float(existing[0]["quantity"])
+                    copy_qty = min(qty, hold_qty)
+                    if copy_qty <= 0:
+                        continue
+                    
+                    proceeds = copy_qty * price
+                    new_cash = follower_cash + proceeds
+                    supabase.table("portfolios")\
+                        .update({"cash": new_cash})\
+                        .eq("id", fpid).execute()
+                    
+                    new_qty = hold_qty - copy_qty
+                    if new_qty == 0:
+                        supabase.table("holdings")\
+                            .delete().eq("id", existing[0]["id"]).execute()
+                    else:
+                        supabase.table("holdings")\
+                            .update({
+                                "quantity": new_qty,
+                                "updated_at": datetime.utcnow().isoformat()
+                            })\
+                            .eq("id", existing[0]["id"]).execute()
+                    
+                    # Log copy trade
+                    supabase.table("trades").insert({
+                        "portfolio_id": fpid,
+                        "ticker": norm_ticker,
+                        "trade_type": "SELL",
+                        "quantity": copy_qty,
+                        "price": price
+                    }).execute()
+                    
+                    # Notify follower
+                    supabase.table("notifications").insert({
+                        "user_id": fid,
+                        "title": f"🔄 Copy Trade: SELL {norm_ticker}",
+                        "message": f"Auto-copied a SELL of {copy_qty} shares of {norm_ticker} at ₹{price} from a trader you follow",
+                        "type": "info",
+                        "is_read": False
+                    }).execute()
+            except Exception as follower_err:
+                print(f"Copy trade failed for follower: {follower_err}")
+                continue
+    except Exception as copy_err:
+        print(f"Copy trade lookup failed: {copy_err}")
     
     return {
         "success": True,
@@ -436,10 +570,21 @@ def get_leaderboard():
                         current_prices[ticker] = get_current_price(ticker)
                     except Exception:
                         current_prices[ticker] = 0.0
+
+        # Fetch active follower counts for leaderboard entries
+        followers_counts = {}
+        try:
+            followers_res = supabase.table("copy_trading").select("leader_id").eq("is_active", True).execute()
+            followers_data = followers_res.data or []
+            for f in followers_data:
+                l_id = f["leader_id"]
+                followers_counts[l_id] = followers_counts.get(l_id, 0) + 1
+        except Exception as e:
+            print(f"Warning: copy_trading table not initialized or query failed: {e}")
                         
         for portfolio in portfolios:
             p_id = portfolio["id"]
-            user_id = portfolio["user_id"]
+            u_id = portfolio["user_id"]
             cash = float(portfolio["cash"])
             
             # Calculate holdings value
@@ -455,14 +600,17 @@ def get_leaderboard():
             # Percentage return compared to the initial ₹10,00,000 virtual cash
             return_pct = ((total_value - 1000000.00) / 1000000.00) * 100
             
-            username = profiles.get(user_id) or "Anonymous Trader"
+            username = profiles.get(u_id) or "Anonymous Trader"
+            followers_cnt = followers_counts.get(u_id, 0)
             
             leaderboard_data.append({
+                "id": u_id,
                 "username": username,
                 "portfolioValue": round(total_value, 2),
                 "totalReturnPercent": round(return_pct, 2),
                 "cash": round(cash, 2),
-                "holdingsValue": round(holdings_value, 2)
+                "holdingsValue": round(holdings_value, 2),
+                "followersCount": followers_cnt
             })
             
         leaderboard_data.sort(key=lambda x: x["totalReturnPercent"], reverse=True)
@@ -1258,6 +1406,270 @@ def delete_notification(notification_id: str, user_id: str = Depends(get_user_id
         return {"message": "Deleted"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+# ========================================================
+# PHASE 3 ENDPOINTS
+# ========================================================
+
+# FEATURE 1: GET SHARE CARD DATA
+@app.get("/api/portfolio/sharecard")
+def get_portfolio_sharecard(user_id: str = Depends(get_user_id)):
+    try:
+        # Fetch profile
+        profile_res = supabase.table("profiles").select("*").eq("id", user_id).execute()
+        full_name = "Anonymous Trader"
+        if profile_res.data:
+            full_name = profile_res.data[0].get("full_name") or profile_res.data[0].get("username") or "Anonymous Trader"
+            
+        # Fetch portfolio
+        portfolio_res = supabase.table("portfolios").select("*").eq("user_id", user_id).execute()
+        if not portfolio_res.data:
+            return {
+                "full_name": full_name,
+                "total_value": 1000000.00,
+                "total_return_percent": 0.0,
+                "total_profit_loss": 0.0,
+                "best_holding": None,
+                "worst_holding": None,
+                "total_trades": 0,
+                "generated_at": datetime.utcnow().strftime("%d %b %Y")
+            }
+            
+        portfolio = portfolio_res.data[0]
+        portfolio_id = portfolio["id"]
+        cash = float(portfolio["cash"])
+        
+        # Fetch holdings
+        holdings_res = supabase.table("holdings").select("*").eq("portfolio_id", portfolio_id).execute()
+        holdings = holdings_res.data or []
+        
+        # Fetch trades count
+        trades_res = supabase.table("trades").select("id", count="exact").eq("portfolio_id", portfolio_id).execute()
+        total_trades = trades_res.count if hasattr(trades_res, 'count') and trades_res.count is not None else len(trades_res.data or [])
+        
+        best_holding = None
+        worst_holding = None
+        total_holdings_value = 0.0
+        
+        if holdings:
+            tickers = [h["ticker"] for h in holdings]
+            current_prices = {}
+            try:
+                # Batch fetch prices
+                price_data = yf.download(tickers, period="1d", interval="1m", progress=False)
+                if not price_data.empty:
+                    for ticker in tickers:
+                        try:
+                            if len(tickers) == 1:
+                                hist_clean = price_data['Close'].dropna()
+                            else:
+                                hist_clean = price_data['Close'][ticker].dropna()
+                            if not hist_clean.empty:
+                                current_prices[ticker] = float(hist_clean.iloc[-1])
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+                
+            holdings_gains = []
+            for h in holdings:
+                ticker = h["ticker"]
+                qty = float(h["quantity"])
+                avg_buy = float(h["avg_buy_price"])
+                
+                curr_price = current_prices.get(ticker)
+                if curr_price is None:
+                    try:
+                        curr_price = get_current_price(ticker)
+                    except Exception:
+                        curr_price = avg_buy
+                        
+                current_value = qty * curr_price
+                total_holdings_value += current_value
+                
+                gain_percent = ((curr_price - avg_buy) / avg_buy * 100) if avg_buy > 0 else 0.0
+                holdings_gains.append({
+                    "ticker": ticker,
+                    "gain_percent": round(gain_percent, 2)
+                })
+                
+            if holdings_gains:
+                holdings_gains.sort(key=lambda x: x["gain_percent"])
+                worst_holding = holdings_gains[0]
+                best_holding = holdings_gains[-1]
+                
+        total_value = cash + total_holdings_value
+        total_profit_loss = total_value - 1000000.00
+        total_return_percent = (total_profit_loss / 1000000.00) * 100
+        
+        return {
+            "full_name": full_name,
+            "total_value": round(total_value, 2),
+            "total_return_percent": round(total_return_percent, 2),
+            "total_profit_loss": round(total_profit_loss, 2),
+            "best_holding": best_holding,
+            "worst_holding": worst_holding,
+            "total_trades": total_trades,
+            "generated_at": datetime.utcnow().strftime("%d %b %Y")
+        }
+    except Exception as e:
+        print(f"Error in sharecard route: {e}")
+        return {
+            "full_name": "Trader",
+            "total_value": 1000000.00,
+            "total_return_percent": 0.0,
+            "total_profit_loss": 0.0,
+            "best_holding": None,
+            "worst_holding": None,
+            "total_trades": 0,
+            "generated_at": datetime.utcnow().strftime("%d %b %Y")
+        }
+
+# FEATURE 2: ONBOARDING ROUTES
+@app.get("/api/onboarding/status")
+def get_onboarding_status(user_id: str = Depends(get_user_id)):
+    try:
+        res = supabase.table("profiles").select("onboarding_completed").eq("id", user_id).execute()
+        if res.data:
+            completed = res.data[0].get("onboarding_completed", False)
+            return { "completed": bool(completed) }
+        return { "completed": False }
+    except Exception as e:
+        print(f"Error checking onboarding status: {e}")
+        return { "completed": False }
+
+@app.patch("/api/onboarding/complete")
+def complete_onboarding(user_id: str = Depends(get_user_id)):
+    try:
+        supabase.table("profiles").update({"onboarding_completed": True}).eq("id", user_id).execute()
+        return { "message": "Onboarding completed" }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to update onboarding status: {str(e)}")
+
+# FEATURE 3: COPY TRADING ROUTES
+@app.post("/api/copy-trading/follow/{leader_id}")
+def follow_leader(leader_id: str, user_id: str = Depends(get_user_id)):
+    if leader_id == user_id:
+        raise HTTPException(status_code=400, detail="You cannot follow yourself")
+    try:
+        supabase.table("copy_trading").upsert({
+            "follower_id": user_id,
+            "leader_id": leader_id,
+            "is_active": True
+        }, on_conflict="follower_id,leader_id").execute()
+        return { "message": "Now copying trades from this trader" }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+@app.delete("/api/copy-trading/unfollow/{leader_id}")
+def unfollow_leader(leader_id: str, user_id: str = Depends(get_user_id)):
+    try:
+        supabase.table("copy_trading").delete().eq("follower_id", user_id).eq("leader_id", leader_id).execute()
+        return { "message": "Stopped copying this trader" }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+@app.get("/api/copy-trading/following")
+def get_following(user_id: str = Depends(get_user_id)):
+    try:
+        res = supabase.table("copy_trading").select("*").eq("follower_id", user_id).execute()
+        records = res.data or []
+        if not records:
+            return []
+            
+        leader_ids = [r["leader_id"] for r in records]
+        
+        # Fetch leader profiles
+        profiles_res = supabase.table("profiles").select("id, full_name, username").in_("id", leader_ids).execute()
+        profiles_map = {p["id"]: (p.get("full_name") or p.get("username") or "Trader") for p in (profiles_res.data or [])}
+        
+        # Fetch leader portfolios
+        portfolios_res = supabase.table("portfolios").select("user_id, cash, id").in_("user_id", leader_ids).execute()
+        portfolios_map = {}
+        portfolio_ids = []
+        for p in (portfolios_res.data or []):
+            portfolios_map[p["user_id"]] = p
+            portfolio_ids.append(p["id"])
+            
+        # Fetch holdings of all leaders to calculate total value
+        holdings_map = {}
+        if portfolio_ids:
+            holdings_res = supabase.table("holdings").select("portfolio_id, ticker, quantity").in_("portfolio_id", portfolio_ids).execute()
+            for h in (holdings_res.data or []):
+                p_id = h["portfolio_id"]
+                if p_id not in holdings_map:
+                    holdings_map[p_id] = []
+                holdings_map[p_id].append(h)
+                
+        # Fetch prices of leader tickers in batch to get actual return percent
+        unique_tickers = list(set([h["ticker"] for holdings in holdings_map.values() for h in holdings]))
+        current_prices = {}
+        if unique_tickers:
+            try:
+                price_data = yf.download(unique_tickers, period="1d", interval="1m", progress=False)
+                if not price_data.empty:
+                    for ticker in unique_tickers:
+                        try:
+                            if len(unique_tickers) == 1:
+                                hist_clean = price_data['Close'].dropna()
+                            else:
+                                hist_clean = price_data['Close'][ticker].dropna()
+                            if not hist_clean.empty:
+                                current_prices[ticker] = float(hist_clean.iloc[-1])
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+            for ticker in unique_tickers:
+                if ticker not in current_prices:
+                    try:
+                        current_prices[ticker] = get_current_price(ticker)
+                    except Exception:
+                        current_prices[ticker] = 0.0
+                        
+        following_list = []
+        for r in records:
+            leader_id = r["leader_id"]
+            full_name = profiles_map.get(leader_id, "Anonymous Trader")
+            portfolio_info = portfolios_map.get(leader_id)
+            
+            total_value = 1000000.00
+            cash = 1000000.00
+            if portfolio_info:
+                cash = float(portfolio_info["cash"])
+                p_id = portfolio_info["id"]
+                holdings_val = 0.0
+                for h in holdings_map.get(p_id, []):
+                    ticker = h["ticker"]
+                    qty = float(h["quantity"])
+                    price = current_prices.get(ticker, 0.0)
+                    holdings_val += qty * price
+                total_value = cash + holdings_val
+                
+            return_percent = ((total_value - 1000000.00) / 1000000.00) * 100
+            
+            following_list.append({
+                "leader_id": leader_id,
+                "full_name": full_name,
+                "return_percent": round(return_percent, 2),
+                "total_value": round(total_value, 2),
+                "is_active": r.get("is_active", True),
+                "followed_since": r.get("created_at", "")
+            })
+        return following_list
+    except Exception as e:
+        print(f"Error in following list: {e}")
+        return []
+
+@app.get("/api/copy-trading/followers-count/{user_id}")
+def get_followers_count(user_id: str):
+    try:
+        res = supabase.table("copy_trading").select("id", count="exact").eq("leader_id", user_id).eq("is_active", True).execute()
+        count = res.count if hasattr(res, 'count') and res.count is not None else len(res.data or [])
+        return { "followers": count }
+    except Exception as e:
+        print(f"Error in followers count: {e}")
+        return { "followers": 0 }
 
 # ========================================================
 # BACKGROUND ALERT CHECKER SERVICE

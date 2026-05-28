@@ -3,14 +3,18 @@ import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-ro
 import { AuthProvider, useAuth } from './context/AuthContext'
 import Navbar from './components/Navbar'
 import DashboardPage from './pages/DashboardPage'
-import Leaderboard from './pages/Leaderboard'
+import LeaderboardPage from './pages/LeaderboardPage'
 import WatchlistPage from './pages/WatchlistPage'
 import AnalyticsPage from './pages/AnalyticsPage'
 import AlertsPage from './pages/AlertsPage'
 import JournalPage from './pages/JournalPage'
+import CopyTradingPage from './pages/CopyTradingPage'
+import PortfolioPage from './pages/PortfolioPage'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
+import OnboardingModal from './components/OnboardingModal'
 import { Loader2 } from 'lucide-react'
+import { supabase } from './supabaseClient'
 
 function AppContent() {
   const { user, loading } = useAuth()
@@ -25,11 +29,44 @@ function AppContent() {
     if (path === '/leaderboard') return 'leaderboard'
     if (path === '/alerts') return 'alerts'
     if (path === '/journal') return 'journal'
+    if (path === '/copy-trading') return 'copy-trading'
+    if (path === '/portfolio') return 'portfolio'
     return 'dashboard'
   })()
   
   const [authPage, setAuthPage] = useState('login')
   const [selectedTicker, setSelectedTicker] = useState('RELIANCE.NS')
+  const [showOnboarding, setShowOnboarding] = useState(false)
+
+  useEffect(() => {
+    const checkOnboarding = async () => {
+      if (!user) return
+      if (localStorage.getItem('onboarding_dismissed') === 'permanent') {
+        return // don't show modal
+      }
+      if (sessionStorage.getItem('onboarding_snoozed') === 'true') {
+        return // don't show modal
+      }
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        const token = session?.access_token
+        if (!token) return
+        
+        const res = await fetch("http://localhost:8000/api/onboarding/status", {
+          headers: { Authorization: "Bearer " + token }
+        })
+        if (res.ok) {
+          const data = await res.json()
+          if (data.completed === false) {
+            setShowOnboarding(true)
+          }
+        }
+      } catch (err) {
+        console.error("Error checking onboarding status:", err)
+      }
+    }
+    checkOnboarding()
+  }, [user])
 
   const handleTabChange = (tab) => {
     const targetPath = tab === 'dashboard' ? '/' : `/${tab}`
@@ -64,6 +101,10 @@ function AppContent() {
     <div className="min-h-screen bg-[#0b0f19]">
       <Navbar activeTab={activeTab} setActiveTab={handleTabChange} />
       
+      {showOnboarding && (
+        <OnboardingModal onClose={() => setShowOnboarding(false)} />
+      )}
+      
       <main className="container mx-auto">
         <Routes>
           <Route path="/" element={<DashboardPage initialTicker={selectedTicker} />} />
@@ -78,7 +119,16 @@ function AppContent() {
           <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/journal" element={<JournalPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
-          <Route path="/leaderboard" element={<Leaderboard />} />
+          <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route path="/copy-trading" element={<CopyTradingPage />} />
+          <Route path="/portfolio" element={
+            <PortfolioPage 
+              onSelectTicker={(ticker) => {
+                setSelectedTicker(ticker)
+                handleTabChange('dashboard')
+              }}
+            />
+          } />
           <Route path="*" element={<DashboardPage initialTicker={selectedTicker} />} />
         </Routes>
       </main>

@@ -13,11 +13,12 @@ import NewsSection from '../components/NewsSection'
 export default function DashboardPage({ initialTicker }) {
   const { getToken } = useAuth()
   const navigate = useNavigate()
-  
+
   // Search state
   const [searchQuery, setSearchQuery] = useState('RELIANCE')
   const [currentTicker, setCurrentTicker] = useState('RELIANCE.NS')
-  
+  const [chartPeriod, setChartPeriod] = useState('3M')
+
   // Data states
   const [stockData, setStockData] = useState(null)
   const [aiSignal, setAiSignal] = useState(null)
@@ -26,16 +27,16 @@ export default function DashboardPage({ initialTicker }) {
   const [watchedTickers, setWatchedTickers] = useState([])
   const [toastMsg, setToastMsg] = useState("")
   const [showToastFlag, setShowToastFlag] = useState(false)
-  
+
   // Phase 2 states
   const [explainData, setExplainData] = useState(null)
   const [loadingExplain, setLoadingExplain] = useState(false)
   const [isExplainExpanded, setIsExplainExpanded] = useState(false)
-  
+
   const [showAlertPanel, setShowAlertPanel] = useState(false)
   const [alertTargetPrice, setAlertTargetPrice] = useState("")
   const [alertCondition, setAlertCondition] = useState("above") // 'above' or 'below'
-  
+
   const [showJournalToast, setShowJournalToast] = useState(false)
 
   // Loading & error states
@@ -132,7 +133,7 @@ export default function DashboardPage({ initialTicker }) {
       if (token) {
         localStorage.setItem('sb-token', token)
       }
-      
+
       const response = await fetch(`${import.meta.env.VITE_API_URL}/api/portfolio`, {
         headers: {
           'Authorization': `Bearer ${token}`
@@ -166,24 +167,26 @@ export default function DashboardPage({ initialTicker }) {
   }
 
   // Fetch stock and AI data
-  const fetchStockData = async (tickerToFetch) => {
+  const fetchStockData = async (tickerToFetch, periodOverride) => {
     setLoadingStock(true)
     setStockError(null)
     setAiSignal(null)
     setExplainData(null)
     setShowAlertPanel(false)
-    
+
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/stock/${tickerToFetch}`)
+      const activePeriodParam = periodOverride || chartPeriod
+      const periodMap = { '1W':'1wk', '1M':'1mo', '3M':'3mo', '6M':'6mo' }
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/stock/${tickerToFetch}?period=${periodMap[activePeriodParam]}`)
       const data = await response.json()
-      
+
       if (!response.ok) {
         throw new Error(data.detail || 'Ticker not found')
       }
-      
+
       setStockData(data)
       setCurrentTicker(data.ticker)
-      
+
       // Parallel / sequence calls
       fetchAiSignal(data.ticker)
       fetchExplainData(data.ticker)
@@ -338,8 +341,8 @@ export default function DashboardPage({ initialTicker }) {
   const isWatched = watchedTickers.includes(currentTicker)
 
   return (
-    <div className="max-w-7xl mx-auto px-4 pb-12 space-y-6 relative">
-      
+    <div className="max-w-7xl mx-auto px-6 py-8 space-y-8 relative">
+
       {/* Toast Notification */}
       {showToastFlag && (
         <div className="fixed bottom-6 right-6 bg-green-600 text-white px-5 py-3 rounded-xl shadow-2xl z-50 text-sm font-medium animate-fade-in">
@@ -377,35 +380,41 @@ export default function DashboardPage({ initialTicker }) {
       {/* Top Search & Stock Header Row */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         {/* Search Bar */}
-        <form onSubmit={handleSearch} className="relative w-full md:max-w-md">
-          <input
-            type="text"
-            placeholder="Search stock ticker (e.g. RELIANCE, TCS, INFY)"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-slate-900 border border-white/5 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-semibold"
-          />
-          <Search className="absolute left-3.5 top-3.5 text-slate-500" size={16} />
+        <form onSubmit={handleSearch} className="flex gap-2 w-full md:max-w-xl">
+          <div className="relative flex-1">
+            <input
+              type="text"
+              placeholder="Search stock ticker (e.g. RELIANCE, TCS, INFY)"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-slate-900 border border-white/5 rounded-xl pl-12 pr-4 h-14 text-lg px-5 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-semibold"
+            />
+            <Search className="absolute left-4 top-4.5 text-slate-500" size={20} />
+          </div>
           <button
             type="submit"
-            className="absolute right-2 top-2 px-3 py-1.5 bg-emerald-500 text-slate-950 rounded-lg text-xs font-bold hover:bg-emerald-400 transition-all cursor-pointer"
+            className="px-8 py-3 text-base font-semibold h-14 bg-emerald-500 text-slate-950 rounded-xl hover:bg-emerald-400 transition-all cursor-pointer font-heading"
           >
             Search
           </button>
         </form>
 
         {/* Shortcuts */}
-        <div className="flex flex-wrap gap-2 items-center text-xs text-slate-400">
-          <span>Popular:</span>
-          {['RELIANCE.NS', 'TCS.NS', 'INFY.NS', 'HDFCBANK.NS', 'TATAMOTORS.NS'].map((shortcut) => (
-            <button
-              key={shortcut}
-              onClick={() => selectTicker(shortcut)}
-              className="px-2.5 py-1 bg-slate-900 border border-white/5 rounded-lg hover:border-emerald-500/30 text-slate-300 hover:text-emerald-400 font-semibold transition-all cursor-pointer"
-            >
-              {shortcut.replace('.NS', '')}
-            </button>
-          ))}
+        <div className="flex flex-col mt-4 gap-3">
+          <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">
+            Popular Stocks
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {['RELIANCE.NS', 'TCS.NS', 'INFY.NS', 'HDFCBANK.NS', 'TATAMOTORS.NS'].map((shortcut) => (
+              <button
+                key={shortcut}
+                onClick={() => selectTicker(shortcut)}
+                className="px-4 py-2 text-sm rounded-full font-medium bg-slate-900 border border-white/5 hover:border-emerald-500/30 text-slate-350 hover:text-emerald-400 font-semibold transition-all cursor-pointer"
+              >
+                {shortcut.replace('.NS', '')}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -421,27 +430,27 @@ export default function DashboardPage({ initialTicker }) {
         </div>
       ) : stockData ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          
+
           {/* Chart & Stock Info (Span 2) */}
-          <div className="lg:col-span-2 glass-panel p-6 bg-gradient-to-b from-slate-900/60 to-slate-950/60 flex flex-col justify-between">
+          <div className="lg:col-span-2 glass-panel p-6 bg-gradient-to-b from-slate-900/60 to-slate-950/60 flex flex-col justify-between rounded-2xl shadow-xl mb-8">
             {/* Header Details */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5 pb-4 mb-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-bold text-white tracking-tight font-heading m-0">{stockData.name}</h1>
-                  <span className="text-[10px] text-slate-400 font-mono bg-slate-800 px-1.5 py-0.5 rounded border border-white/5">
+                  <h1 className="text-2xl font-bold text-white tracking-tight font-heading m-0">{stockData.name}</h1>
+                  <span className="px-3 py-1 text-sm rounded-lg bg-gray-700 text-gray-300 font-mono">
                     {stockData.ticker}
                   </span>
-                  
+
                   {/* Watchlist Toggle Button */}
                   <button
                     onClick={handleWatchToggle}
-                    className={`flex items-center gap-1 px-3 py-1 rounded-lg border 
-                    text-sm font-medium transition-all duration-200 cursor-pointer
-                    ${isWatched 
-                      ? "bg-yellow-500 border-yellow-500 text-black" 
-                      : "bg-transparent border-gray-500 text-gray-300 hover:border-yellow-400"
-                    }`}
+                    className={`flex items-center gap-1 px-4 py-2 text-sm rounded-lg border
+                    font-medium transition-all duration-200 cursor-pointer
+                    ${isWatched
+                        ? "bg-yellow-500 border-yellow-500 text-black"
+                        : "bg-transparent border-gray-500 text-gray-300 hover:border-yellow-400"
+                      }`}
                   >
                     {isWatched ? "★ WATCHING" : "☆ WATCH"}
                   </button>
@@ -449,16 +458,15 @@ export default function DashboardPage({ initialTicker }) {
                   {/* Price Alert Toggle Button */}
                   <button
                     onClick={() => setShowAlertPanel(!showAlertPanel)}
-                    className={`flex items-center gap-1 px-3 py-1 rounded-lg border text-sm font-medium transition-all duration-200 cursor-pointer ${
-                      showAlertPanel
+                    className={`flex items-center gap-1 px-4 py-2 text-sm rounded-lg border font-medium transition-all duration-200 cursor-pointer ${showAlertPanel
                         ? "bg-emerald-500 border-emerald-500 text-black"
                         : "bg-transparent border-gray-500 text-gray-300 hover:border-emerald-400"
-                    }`}
+                      }`}
                   >
                     🔔 Alert
                   </button>
                 </div>
-                <p className="text-xs text-slate-500 font-semibold mt-1">
+                <p className="text-sm text-gray-400 mt-1">
                   {stockData.sector} • {stockData.industry}
                 </p>
               </div>
@@ -466,10 +474,10 @@ export default function DashboardPage({ initialTicker }) {
               {/* Price Details */}
               <div className="flex items-end gap-3">
                 <div className="text-right">
-                  <div className="text-2xl font-bold font-heading text-white">
+                  <div className="text-4xl font-bold text-white">
                     ₹{stockData.price.toFixed(2)}
                   </div>
-                  <div className={`text-xs font-bold flex items-center gap-1 ${stockData.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  <div className={`text-lg font-medium flex items-center gap-1 ${stockData.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                     <span>{stockData.change >= 0 ? '▲' : '▼'}</span>
                     <span>{Math.abs(stockData.change).toFixed(2)} ({stockData.changePercent.toFixed(2)}%)</span>
                   </div>
@@ -485,7 +493,7 @@ export default function DashboardPage({ initialTicker }) {
                       <Loader2 size={12} className="animate-spin text-emerald-400" /> Training...
                     </div>
                   ) : aiSignal ? (
-                    <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold ${getSignalColor(aiSignal.signal)}`}>
+                    <div className={`flex items-center gap-2 px-5 py-2 text-base font-bold rounded-full border ${getSignalColor(aiSignal.signal)}`}>
                       <span className={`w-1.5 h-1.5 rounded-full ${getSignalIndicatorColor(aiSignal.signal)}`} />
                       <span>{aiSignal.signal} ({aiSignal.confidence}%)</span>
                     </div>
@@ -515,22 +523,20 @@ export default function DashboardPage({ initialTicker }) {
                   <button
                     type="button"
                     onClick={() => setAlertCondition("above")}
-                    className={`flex-1 py-1 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
-                      alertCondition === "above"
+                    className={`flex-1 py-1 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${alertCondition === "above"
                         ? "bg-emerald-500/20 border-emerald-500 text-emerald-400"
                         : "border-gray-700 text-slate-400 hover:text-slate-350"
-                    }`}
+                      }`}
                   >
                     Above
                   </button>
                   <button
                     type="button"
                     onClick={() => setAlertCondition("below")}
-                    className={`flex-1 py-1 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
-                      alertCondition === "below"
+                    className={`flex-1 py-1 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${alertCondition === "below"
                         ? "bg-emerald-500/20 border-emerald-500 text-emerald-400"
                         : "border-gray-700 text-slate-400 hover:text-slate-350"
-                    }`}
+                      }`}
                   >
                     Below
                   </button>
@@ -556,7 +562,7 @@ export default function DashboardPage({ initialTicker }) {
 
             {/* AI Signal Explainer Card */}
             {(loadingExplain || explainData) && (
-              <div className="mb-4 bg-slate-950/60 border border-white/5 rounded-xl p-4 transition-all">
+              <div className="mb-4 bg-slate-950/60 border border-white/5 p-5 rounded-2xl transition-all shadow-xl">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-350 flex items-center gap-1.5">
                     <span>🤖</span> Why this signal?
@@ -568,7 +574,7 @@ export default function DashboardPage({ initialTicker }) {
                     {isExplainExpanded ? "▲ Hide Details" : "▼ Explain Why"}
                   </button>
                 </div>
-                
+
                 {isExplainExpanded && (
                   <div className="mt-3 border-t border-white/5 pt-3 animate-fade-in">
                     {loadingExplain ? (
@@ -584,19 +590,19 @@ export default function DashboardPage({ initialTicker }) {
                         </p>
                         <div className="space-y-1">
                           {explainData.indicators?.map((ind, idx) => {
-                            let dotColor = "bg-yellow-400 rounded-full w-2 h-2 mt-2 flex-shrink-0"
+                            let dotColor = "bg-yellow-400 rounded-full w-2 h-2 mt-1.5 flex-shrink-0"
                             if (ind.sentiment === "bullish") {
-                              dotColor = "bg-green-400 rounded-full w-2 h-2 mt-2 flex-shrink-0"
+                              dotColor = "bg-green-400 rounded-full w-2 h-2 mt-1.5 flex-shrink-0"
                             } else if (ind.sentiment === "bearish") {
-                              dotColor = "bg-red-400 rounded-full w-2 h-2 mt-2 flex-shrink-0"
+                              dotColor = "bg-red-400 rounded-full w-2 h-2 mt-1.5 flex-shrink-0"
                             }
                             return (
-                              <div key={idx} className="flex items-start gap-3 py-2 border-b border-gray-700 last:border-b-0">
+                              <div key={idx} className="flex items-start gap-3 py-3 border-b border-gray-700 last:border-b-0">
                                 <span className={dotColor}></span>
                                 <div>
-                                  <span className="font-semibold text-white text-xs">{ind.name}</span>
+                                  <span className="text-sm font-semibold text-white">{ind.name}</span>
                                   <span className="text-gray-400 text-xs ml-2">{ind.value} — {ind.label}</span>
-                                  <p className="text-gray-500 text-[10px] mt-0.5 leading-normal">{ind.interpretation}</p>
+                                  <p className="text-sm text-gray-400 mt-1 leading-normal">{ind.interpretation}</p>
                                 </div>
                               </div>
                             )
@@ -609,12 +615,35 @@ export default function DashboardPage({ initialTicker }) {
               </div>
             )}
 
+            {/* Chart Period Selector */}
+            <div className="flex gap-2 mb-4">
+              {['1W', '1M', '3M', '6M'].map(period => (
+                <button
+                  key={period}
+                  onClick={() => {
+                    setChartPeriod(period)
+                    fetchStockData(currentTicker, period)
+                  }}
+                  className={`px-3 py-1 rounded-lg text-sm font-medium 
+                  transition-colors ${
+                    chartPeriod === period
+                      ? 'bg-green-600 text-white'
+                      : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                  }`}
+                >
+                  {period}
+                </button>
+              ))}
+            </div>
+
             {/* Interactive Chart */}
-            <StockChart chartData={stockData.chartData} isUp={stockData.change >= 0} />
-            
+            <div className="min-h-96 p-6 rounded-2xl bg-slate-950/40 border border-white/5 shadow-xl mb-4">
+              <StockChart chartData={stockData.chartData} isUp={stockData.change >= 0} />
+            </div>
+
             {/* News Feed Section */}
             <NewsSection ticker={stockData.ticker} />
-            
+
             {/* Business Summary */}
             <div className="mt-4 border-t border-white/5 pt-4">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1">
@@ -628,10 +657,10 @@ export default function DashboardPage({ initialTicker }) {
 
           {/* Trade Order Panel (Span 1) */}
           <div className="lg:col-span-1">
-            <TradePanel 
-              stock={stockData} 
-              portfolio={portfolio} 
-              onTradeSuccess={handleTradeSuccess} 
+            <TradePanel
+              stock={stockData}
+              portfolio={portfolio}
+              onTradeSuccess={handleTradeSuccess}
             />
           </div>
 
@@ -649,12 +678,12 @@ export default function DashboardPage({ initialTicker }) {
 
           {/* Holdings & Trade Logs Split Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
+
             {/* Holdings Table (Span 2) */}
             <div className="lg:col-span-2">
-              <HoldingsTable 
-                holdings={portfolio.holdings} 
-                onSelectTicker={selectTicker} 
+              <HoldingsTable
+                holdings={portfolio.holdings}
+                onSelectTicker={selectTicker}
               />
             </div>
 

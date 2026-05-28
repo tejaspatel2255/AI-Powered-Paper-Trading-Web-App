@@ -7,6 +7,11 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
 - **🔔 In-App Price Alerts**: Instant price alert triggers delivered directly to the user dashboard notification system.
 - **✍️ Trading Journal**: Log trade records combined with psychological state and emotional analysis charts (Confident, FOMO, Greedy, Fearful, Neutral, Excited, Anxious).
 
+### Phase 3 Features Added:
+- **👥 Copy Trading Engine**: Follow and automatically mirror trades made by top leaderboard traders in real-time, scaled proportionally to your current cash balance.
+- **🔰 Guided Onboarding**: A 5-step interactive tour for new users detailing initial virtual capital, chart navigation, and AI signals.
+- **📤 Performance Share Cards**: Export high-resolution PNG performance summary cards of your profile statistics using `html2canvas` with built-in instant sharing links.
+
 ---
 
 ## Folder Structure
@@ -18,6 +23,7 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
   supabase_schema.sql  → SQL schema for database tables, RLS policies, & trigger functions
   phase2_schema.sql    → SQL schema for alert system and journal entries
   notifications_schema.sql → SQL schema for the in-app notification bell system
+  phase3_schema.sql    → SQL schema for copy trading and onboarding flags
   README.md            → Deployment and running guide
 ```
 
@@ -33,6 +39,7 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
    1. **`supabase_schema.sql`** (Creates core user profile, portfolio, holdings, and trade logs).
    2. **`phase2_schema.sql`** (Creates alert conditions and journal entries tables).
    3. **`notifications_schema.sql`** (Creates the in-app notifications system).
+   4. **`phase3_schema.sql`** (Creates copy trading tracking and profiles onboarding column).
 
 ---
 

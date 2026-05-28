@@ -87,18 +87,18 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess }) {
   }
 
   return (
-    <div className="glass-panel p-5 bg-gradient-to-br from-slate-900 to-slate-950 flex flex-col h-full justify-between">
+    <div className="glass-panel p-6 rounded-2xl shadow-xl bg-gradient-to-br from-slate-900 to-slate-950 flex flex-col h-full justify-between">
       <div>
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-4">
+        <h3 className="text-xl font-bold text-white mb-6">
           Order Window
         </h3>
 
         {/* Tab Selection */}
-        <div className="flex bg-slate-950/80 p-1 rounded-lg mb-5 border border-white/5">
+        <div className="flex bg-slate-950/80 p-1 rounded-xl mb-5 border border-white/5">
           <button
             type="button"
             onClick={() => { setTradeType('BUY'); setMessage(null); }}
-            className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${
+            className={`flex-1 h-12 text-base font-bold rounded-xl transition-all ${
               isBuy 
                 ? 'bg-emerald-500 text-slate-950 shadow-lg glow-green/20' 
                 : 'text-slate-400 hover:text-slate-200'
@@ -109,7 +109,7 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess }) {
           <button
             type="button"
             onClick={() => { setTradeType('SELL'); setMessage(null); }}
-            className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${
+            className={`flex-1 h-12 text-base font-bold rounded-xl transition-all ${
               !isBuy 
                 ? 'bg-rose-500 text-white shadow-lg glow-red/20' 
                 : 'text-slate-400 hover:text-slate-200'
@@ -121,21 +121,21 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess }) {
 
         {/* Live Market Price Info */}
         <div className="flex justify-between items-center mb-4 bg-slate-900/60 p-3 rounded-lg border border-white/5">
-          <span className="text-xs text-slate-400">Market Price</span>
-          <span className="text-sm font-bold text-white">{formatCurrency(currentPrice)}</span>
+          <span className="text-sm font-medium text-gray-300">Market Price</span>
+          <span className="text-base font-semibold text-white">{formatCurrency(currentPrice)}</span>
         </div>
 
         {/* Trade Limits Indicators */}
-        <div className="space-y-1.5 mb-5 text-[11px]">
+        <div className="space-y-1.5 mb-5">
           {isBuy ? (
             <div className="flex justify-between text-slate-400">
-              <span className="flex items-center gap-1"><Wallet size={12} /> Available Cash</span>
-              <span className="font-semibold text-emerald-400">{formatCurrency(availableCash)}</span>
+              <span className="flex items-center gap-1 text-sm font-medium text-gray-300"><Wallet size={12} /> Available Cash</span>
+              <span className="text-base font-semibold text-green-400">{formatCurrency(availableCash)}</span>
             </div>
           ) : (
             <div className="flex justify-between text-slate-400">
-              <span className="flex items-center gap-1"><Info size={12} /> Owned Quantity</span>
-              <span className="font-semibold text-rose-400">{ownedQuantity} Shares</span>
+              <span className="flex items-center gap-1 text-sm font-medium text-gray-300"><Info size={12} /> Owned Quantity</span>
+              <span className="text-base font-semibold text-rose-400">{ownedQuantity} Shares</span>
             </div>
           )}
         </div>
@@ -143,28 +143,45 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess }) {
         {/* Order Form */}
         <form onSubmit={handleTrade} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1.5">
+            <label className="block text-sm font-medium text-gray-300 mb-1.5">
               Quantity (Shares)
             </label>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={quantity}
-              onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 0))}
-              className="w-full bg-slate-950/80 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 transition-all font-bold"
-              required
-            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setQuantity(q => Math.max(1, q - 1))}
+                className="w-10 h-12 bg-gray-700 hover:bg-gray-600 
+                text-white text-xl rounded-lg transition-colors flex 
+                items-center justify-center font-bold"
+              >−</button>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={quantity}
+                onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 0))}
+                className="flex-1 h-12 text-lg text-center bg-gray-700 
+                border border-gray-600 rounded-xl text-white font-bold"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setQuantity(q => q + 1)}
+                className="w-10 h-12 bg-gray-700 hover:bg-gray-600 
+                text-white text-xl rounded-lg transition-colors flex 
+                items-center justify-center font-bold"
+              >+</button>
+            </div>
           </div>
 
           <div className="border-t border-white/5 pt-4 space-y-2">
-            <div className="flex justify-between text-xs text-slate-400">
+            <div className="flex justify-between py-3 border-t border-gray-700 text-sm font-medium text-gray-300">
               <span>Order Value</span>
-              <span>{formatCurrency(totalCost)}</span>
+              <span className="font-semibold text-white">{formatCurrency(totalCost)}</span>
             </div>
-            <div className="flex justify-between text-sm font-bold text-white border-t border-white/5 pt-2">
+            <div className="flex justify-between py-3 border-t border-gray-700 text-sm font-bold text-white">
               <span>Estimated Total</span>
-              <span>{formatCurrency(totalCost)}</span>
+              <span className="text-base font-bold text-white">{formatCurrency(totalCost)}</span>
             </div>
           </div>
 
@@ -184,12 +201,12 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess }) {
           <button
             type="submit"
             disabled={!canSubmit || loading}
-            className={`w-full py-3 rounded-lg text-xs font-bold tracking-wider transition-all cursor-pointer ${
+            className={`w-full h-14 text-lg font-bold rounded-xl transition-all cursor-pointer ${
               !canSubmit 
                 ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-white/5' 
                 : isBuy
-                  ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 font-bold glow-green/20'
-                  : 'bg-rose-500 text-white hover:bg-rose-400 font-bold glow-red/20'
+                  ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 font-bold'
+                  : 'bg-rose-500 text-white hover:bg-rose-400 font-bold'
             }`}
           >
             {loading 

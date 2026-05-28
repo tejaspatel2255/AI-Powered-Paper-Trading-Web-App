@@ -56,7 +56,7 @@ export default function NewsSection({ ticker }) {
   };
 
   const SkeletonCard = () => (
-    <div className="bg-slate-900/60 border border-white/5 rounded-2xl p-5 animate-pulse flex flex-col justify-between h-48">
+    <div className="bg-slate-900/60 border border-white/5 rounded-xl p-5 animate-pulse flex flex-col justify-between h-64 w-full md:w-[360px] flex-shrink-0">
       <div className="space-y-3">
         <div className="flex justify-between items-center">
           <div className="h-3 w-16 bg-slate-800 rounded"></div>
@@ -72,14 +72,14 @@ export default function NewsSection({ ticker }) {
   );
 
   return (
-    <div className="glass-panel p-5 bg-gradient-to-br from-slate-900 to-slate-950 mt-6 border border-white/5 rounded-2xl">
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
+    <div className="glass-panel p-6 bg-gradient-to-br from-slate-900 to-slate-950 mt-6 border border-white/5 rounded-2xl shadow-xl">
+      <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
         <Newspaper size={16} className="text-emerald-400" />
         Latest Market Intelligence
       </h3>
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="flex gap-4 overflow-hidden pb-2">
           <SkeletonCard />
           <SkeletonCard />
           <SkeletonCard />
@@ -90,21 +90,21 @@ export default function NewsSection({ ticker }) {
           <span className="font-semibold text-slate-400">No recent news found for this stock</span>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+        <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
           {articles.map((article, idx) => (
             <div 
               key={idx} 
-              className="flex flex-col justify-between p-5 bg-slate-950/40 rounded-2xl border border-white/5 hover:border-emerald-500/20 transition-all hover:bg-slate-950/80 hover:-translate-y-1 hover:shadow-lg group duration-300 h-64"
+              className="w-full md:w-[360px] p-5 rounded-xl bg-slate-900/40 border border-white/5 flex-shrink-0 hover:border-emerald-500/30 transition-all duration-300 flex flex-col justify-between h-64 shadow-lg hover:-translate-y-1"
             >
               <div>
-                <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 font-semibold mb-2">
-                  <span className="truncate max-w-[80px]" title={article.source_name}>{article.source_name}</span>
+                <div className="flex items-center justify-between gap-2 text-xs text-gray-500 mt-2 mb-2 font-semibold">
+                  <span className="truncate max-w-[120px]" title={article.source_name}>{article.source_name}</span>
                   <span className="shrink-0">{timeAgo(article.published_at)}</span>
                 </div>
-                <h4 className="text-xs font-bold text-slate-200 line-clamp-2 leading-snug group-hover:text-white transition-colors mb-2">
+                <h4 className="text-sm font-semibold text-white line-clamp-2 mb-2">
                   {article.title}
                 </h4>
-                <p className="text-[11px] text-slate-400 line-clamp-3 leading-relaxed">
+                <p className="text-xs text-gray-400 mt-2 line-clamp-3 leading-relaxed">
                   {article.description}
                 </p>
               </div>
@@ -113,9 +113,9 @@ export default function NewsSection({ ticker }) {
                   href={article.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 hover:text-emerald-300 transition-colors uppercase cursor-pointer"
+                  className="text-green-400 text-xs mt-3 font-medium hover:text-green-300 block cursor-pointer"
                 >
-                  Read More <ExternalLink size={10} />
+                  Read More
                 </a>
               </div>
             </div>
