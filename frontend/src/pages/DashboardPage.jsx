@@ -176,7 +176,14 @@ export default function DashboardPage({ initialTicker }) {
 
     try {
       const activePeriodParam = periodOverride || chartPeriod
-      const periodMap = { '1W':'1wk', '1M':'1mo', '3M':'3mo', '6M':'6mo' }
+      const periodMap = {
+        'Current Day': 'current_day',
+        '1D': '1d',
+        '1W': '1wk',
+        '1M': '1mo',
+        '3M': '3mo',
+        '6M': '6mo'
+      }
       const response = await fetch(`${import.meta.env.VITE_API_URL}/api/stock/${tickerToFetch}?period=${periodMap[activePeriodParam]}`)
       const data = await response.json()
 
@@ -617,18 +624,18 @@ export default function DashboardPage({ initialTicker }) {
 
             {/* Chart Period Selector */}
             <div className="flex gap-2 mb-4">
-              {['1W', '1M', '3M', '6M'].map(period => (
+              {['Current Day', '1D', '1W', '1M', '3M', '6M'].map(period => (
                 <button
                   key={period}
                   onClick={() => {
                     setChartPeriod(period)
                     fetchStockData(currentTicker, period)
                   }}
-                  className={`px-3 py-1 rounded-lg text-sm font-medium 
-                  transition-colors ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold 
+                  transition-colors cursor-pointer ${
                     chartPeriod === period
-                      ? 'bg-green-600 text-white'
-                      : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                      ? 'bg-emerald-500 text-slate-950 font-bold'
+                      : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
                   }`}
                 >
                   {period}
@@ -645,11 +652,11 @@ export default function DashboardPage({ initialTicker }) {
             <NewsSection ticker={stockData.ticker} />
 
             {/* Business Summary */}
-            <div className="mt-4 border-t border-white/5 pt-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1">
-                <Sparkles size={12} className="text-emerald-400" /> Company Profile
+            <div className="mt-6 border-t border-white/5 pt-4">
+              <h4 className="text-sm font-bold uppercase tracking-wider text-slate-350 mb-3 flex items-center gap-1.5">
+                <Sparkles size={14} className="text-emerald-400" /> Company Profile
               </h4>
-              <p className="text-[11px] text-slate-400 leading-relaxed max-h-[60px] overflow-y-auto pr-1">
+              <p className="text-sm text-slate-300 leading-relaxed max-h-[220px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-slate-800">
                 {stockData.summary}
               </p>
             </div>

@@ -117,18 +117,48 @@ class TradeRequest(BaseModel):
 def read_root():
     return {"status": "healthy", "service": "StockSensei API"}
 
-# 1. STOCK DATA ROUTE: Fetch real-time price + last 3 months data for Recharts
+# 1. STOCK DATA ROUTE: Fetch real-time price + historical chart data based on period
 @app.get("/api/stock/{ticker}")
-def get_stock_data(ticker: str):
+def get_stock_data(ticker: str, period: str = "3mo"):
     norm_ticker = normalize_ticker(ticker)
     try:
         stock = yf.Ticker(norm_ticker)
-        # Fetch 3 months of daily data
-        hist = stock.history(period="3mo")
         
-        # Clean NaN rows (e.g. current day before market opens or market holidays)
+        # Map incoming period parameter to yfinance period and interval
+        yf_period = "3mo"
+        yf_interval = "1d"
+        
+        p = period.lower().strip()
+        if p in ["current_day", "today", "current day"]:
+            yf_period = "1d"
+            yf_interval = "1m"
+        elif p in ["1d", "1day", "1 day"]:
+            yf_period = "1d"
+            yf_interval = "5m"
+        elif p in ["1wk", "1w", "1week", "1 week"]:
+            yf_period = "5d"
+            yf_interval = "15m"
+        elif p in ["1mo", "1m", "1month", "1 month"]:
+            yf_period = "1mo"
+            yf_interval = "1d"
+        elif p in ["3mo", "3m", "3month", "3 month"]:
+            yf_period = "3mo"
+            yf_interval = "1d"
+        elif p in ["6mo", "6m", "6month", "6 month"]:
+            yf_period = "6mo"
+            yf_interval = "1d"
+
+        # Fetch chart data
+        hist = stock.history(period=yf_period, interval=yf_interval)
         hist = hist.dropna(subset=['Close'])
         
+        # Defensive fallback if the requested period/interval returns no data (e.g. weekend/holiday)
+        if hist.empty and yf_period == "1d":
+            yf_period = "5d"
+            yf_interval = "15m"
+            hist = stock.history(period=yf_period, interval=yf_interval)
+            hist = hist.dropna(subset=['Close'])
+            
         if hist.empty:
             raise HTTPException(
                 status_code=404, 
@@ -149,12 +179,24 @@ def get_stock_data(ticker: str):
             info["industry"] = "N/A"
             info["summary"] = "Stock details loaded directly from market feed."
 
-        current_price = float(hist['Close'].iloc[-1])
-        prev_close = float(hist['Close'].iloc[-2]) if len(hist) > 1 else current_price
-        day_open = float(hist['Open'].iloc[-1])
-        day_high = float(hist['High'].iloc[-1])
-        day_low = float(hist['Low'].iloc[-1])
-        day_volume = int(hist['Volume'].iloc[-1])
+        # Fetch daily stats independently (so they represent daily figures correctly)
+        daily_hist = stock.history(period="5d", interval="1d")
+        daily_hist = daily_hist.dropna(subset=['Close'])
+        
+        if not daily_hist.empty:
+            current_price = float(daily_hist['Close'].iloc[-1])
+            prev_close = float(daily_hist['Close'].iloc[-2]) if len(daily_hist) > 1 else current_price
+            day_open = float(daily_hist['Open'].iloc[-1])
+            day_high = float(daily_hist['High'].iloc[-1])
+            day_low = float(daily_hist['Low'].iloc[-1])
+            day_volume = int(daily_hist['Volume'].iloc[-1])
+        else:
+            current_price = float(hist['Close'].iloc[-1])
+            prev_close = float(hist['Close'].iloc[-2]) if len(hist) > 1 else current_price
+            day_open = float(hist['Open'].iloc[-1])
+            day_high = float(hist['High'].iloc[-1])
+            day_low = float(hist['Low'].iloc[-1])
+            day_volume = int(hist['Volume'].iloc[-1])
         
         price_change = current_price - prev_close
         percent_change = (price_change / prev_close) * 100
@@ -163,7 +205,7 @@ def get_stock_data(ticker: str):
         chart_data = []
         for index, row in hist.iterrows():
             chart_data.append({
-                "date": index.strftime("%Y-%m-%d"),
+                "date": index.strftime("%Y-%m-%d %H:%M:%S"),
                 "open": round(float(row["Open"]), 2),
                 "high": round(float(row["High"]), 2),
                 "low": round(float(row["Low"]), 2),

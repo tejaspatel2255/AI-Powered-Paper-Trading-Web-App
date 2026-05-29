@@ -22,6 +22,11 @@ export default function StockChart({ chartData, isUp }) {
     )
   }
 
+  // Detect if the dataset is intraday (span of less than 2 days)
+  const firstDate = chartData[0]?.date ? new Date(chartData[0].date) : null
+  const lastDate = chartData[chartData.length - 1]?.date ? new Date(chartData[chartData.length - 1].date) : null
+  const isIntraday = firstDate && lastDate && (lastDate - firstDate < 2 * 24 * 60 * 60 * 1000)
+
   // Determine colors based on price change
   const colorPrimary = isUp ? '#10b981' : '#f43f5e'
   const gradientId = isUp ? 'colorUp' : 'colorDown'
@@ -34,9 +39,14 @@ export default function StockChart({ chartData, isUp }) {
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload
+      const date = new Date(data.date)
+      const formattedLabel = isIntraday 
+        ? date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }) + ' ' + date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
+        : date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' })
+
       return (
-        <div className="glass-panel p-3 border border-white/10 text-xs shadow-2xl">
-          <p className="text-slate-400 font-semibold mb-1">{label}</p>
+        <div className="glass-panel p-3 border border-white/10 text-xs shadow-2xl bg-slate-950/90 rounded-lg">
+          <p className="text-emerald-400 font-semibold mb-2">{formattedLabel}</p>
           <div className="space-y-1">
             <p className="text-slate-200">
               Close: <span className="font-bold text-white">₹{data.close.toFixed(2)}</span>
@@ -86,6 +96,9 @@ export default function StockChart({ chartData, isUp }) {
               dy={10}
               tickFormatter={(dateStr) => {
                 const date = new Date(dateStr)
+                if (isIntraday) {
+                  return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
+                }
                 return date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })
               }}
             />

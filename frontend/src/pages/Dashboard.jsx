@@ -332,11 +332,11 @@ export default function Dashboard({ initialTicker }) {
             <NewsSection ticker={stockData.ticker} />
             
             {/* Business Summary */}
-            <div className="mt-4 border-t border-white/5 pt-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1">
-                <Sparkles size={12} className="text-emerald-400" /> Company Profile
+            <div className="mt-6 border-t border-white/5 pt-4">
+              <h4 className="text-sm font-bold uppercase tracking-wider text-slate-350 mb-3 flex items-center gap-1.5">
+                <Sparkles size={14} className="text-emerald-400" /> Company Profile
               </h4>
-              <p className="text-[11px] text-slate-400 leading-relaxed max-h-[60px] overflow-y-auto pr-1">
+              <p className="text-sm text-slate-300 leading-relaxed max-h-[220px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-slate-800">
                 {stockData.summary}
               </p>
             </div>
