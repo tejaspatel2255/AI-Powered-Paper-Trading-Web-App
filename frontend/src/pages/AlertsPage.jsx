@@ -140,7 +140,7 @@ export default function AlertsPage() {
       {/* Toast Notification */}
       {toast && (
         <div className={`fixed bottom-6 right-6 px-5 py-3 rounded-xl shadow-2xl z-50 text-sm font-semibold animate-fade-in text-white ${
-          toast.type === 'error' ? 'bg-rose-600' : 'bg-green-600'
+          toast.type === 'error' ? 'bg-[#ff4757]' : 'bg-[#00c896]'
         }`}>
           {toast.message}
         </div>
@@ -148,24 +148,24 @@ export default function AlertsPage() {
 
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-heading font-bold text-white flex items-center gap-3">
-          <Bell className="text-emerald-400 stroke-[2]" />
+        <h1 className="text-3xl font-heading font-bold text-[#f1f5f9] flex items-center gap-3">
+          <Bell className="text-[#00d4a8] stroke-[2]" />
           Price Alerts
         </h1>
-        <p className="text-sm text-slate-400 mt-1.5 font-medium">
+        <p className="text-sm text-[#94a3b8] mt-1.5 font-medium">
           Get notified instantly when stocks hit your target price
         </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Create Alert Form */}
-        <div className="md:col-span-1 glass-panel p-5 bg-gradient-to-br from-slate-900 to-slate-950 h-fit">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-4">
+        <div className="md:col-span-1 bg-[#111827] border border-[#1e2d45] rounded-2xl p-5 h-fit shadow-xl">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-[#94a3b8] mb-4">
             Create Alert
           </h3>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+              <label className="block text-xs font-semibold text-[#94a3b8] mb-1.5">
                 Stock Ticker
               </label>
               <input
@@ -173,13 +173,13 @@ export default function AlertsPage() {
                 placeholder="e.g. RELIANCE.NS"
                 value={ticker}
                 onChange={(e) => setTicker(e.target.value)}
-                className="w-full bg-slate-950 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 transition-all font-bold"
+                className="w-full bg-[#1a2234] border border-[#1e2d45] rounded-lg px-3 py-2 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] transition-all font-bold"
                 required
               />
             </div>
             
             <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+              <label className="block text-xs font-semibold text-[#94a3b8] mb-1.5">
                 Target Price (₹)
               </label>
               <input
@@ -188,13 +188,13 @@ export default function AlertsPage() {
                 placeholder="Enter target price in ₹"
                 value={targetPrice}
                 onChange={(e) => setTargetPrice(e.target.value)}
-                className="w-full bg-slate-950 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 transition-all font-bold"
+                className="w-full bg-[#1a2234] border border-[#1e2d45] rounded-lg px-3 py-2 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] transition-all font-bold"
                 required
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-2">
+              <label className="block text-xs font-semibold text-[#94a3b8] mb-2">
                 Trigger Condition
               </label>
               <div className="flex gap-2">
@@ -203,8 +203,8 @@ export default function AlertsPage() {
                   onClick={() => setCondition('above')}
                   className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer border ${
                     condition === 'above'
-                      ? 'bg-emerald-500 text-slate-950 border-emerald-500 font-bold'
-                      : 'text-slate-400 hover:text-slate-200 border-white/5 bg-slate-950/60'
+                      ? 'bg-[#00d4a8] text-[#0a0f1e] border-[#00d4a8] font-bold'
+                      : 'text-[#94a3b8] hover:text-[#f1f5f9] border-[#1e2d45] bg-[#1a2234]'
                   }`}
                 >
                   Above
@@ -214,8 +214,8 @@ export default function AlertsPage() {
                   onClick={() => setCondition('below')}
                   className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer border ${
                     condition === 'below'
-                      ? 'bg-emerald-500 text-slate-950 border-emerald-500 font-bold'
-                      : 'text-slate-400 hover:text-slate-200 border-white/5 bg-slate-950/60'
+                      ? 'bg-[#00d4a8] text-[#0a0f1e] border-[#00d4a8] font-bold'
+                      : 'text-[#94a3b8] hover:text-[#f1f5f9] border-[#1e2d45] bg-[#1a2234]'
                   }`}
                 >
                   Below
@@ -226,7 +226,7 @@ export default function AlertsPage() {
             <button
               type="submit"
               disabled={submitLoading}
-              className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg text-xs font-bold tracking-wider transition-all cursor-pointer glow-green/10"
+              className="w-full py-2.5 bg-[#00d4a8] hover:bg-[#00c896] text-[#0a0f1e] rounded-lg text-xs font-bold tracking-wider transition-all cursor-pointer"
             >
               {submitLoading ? "SETTING ALERT..." : "SET ALERT"}
             </button>
@@ -235,55 +235,55 @@ export default function AlertsPage() {
 
         {/* Active Alerts List */}
         <div className="md:col-span-2 space-y-4">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-1">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-[#94a3b8] mb-1">
             Active Alerts
           </h3>
           
-          <div className="bg-blue-900/30 border border-blue-700 rounded-lg p-3 text-blue-300 text-sm mb-4">
+          <div className="bg-[#3b82f6]/10 border border-[#3b82f6]/20 rounded-lg p-3 text-[#3b82f6] text-sm mb-4">
             🔔 Alerts are checked every 15 minutes. You'll see a notification 
             in the bell icon above when your target is hit.
           </div>
           
           {loading ? (
             <div className="h-40 flex items-center justify-center">
-              <Loader2 className="animate-spin text-emerald-400" size={28} />
+              <Loader2 className="animate-spin text-[#00d4a8]" size={28} />
             </div>
           ) : alerts.length === 0 ? (
-            <div className="glass-panel p-8 text-center text-slate-550 text-sm font-medium">
+            <div className="p-8 text-center bg-[#111827] border border-[#1e2d45] text-[#475569] rounded-2xl text-sm font-medium">
               No active alerts. Use the form above to set your first one.
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {alerts.map((alert) => (
-                <div key={alert.id} className="glass-panel p-4 flex flex-col justify-between bg-gradient-to-tr from-slate-900/60 to-slate-950/60 border border-white/5 relative">
+                <div key={alert.id} className="p-4 flex flex-col justify-between bg-[#111827] border border-[#1e2d45] rounded-2xl relative hover:border-[#00d4a8]/30 transition-all duration-300 shadow-xl">
                   <div className="flex justify-between items-start">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                        <span className="text-xs font-bold text-[#00d4a8] bg-[#00d4a8]/10 px-2 py-0.5 rounded border border-[#00d4a8]/20 font-mono">
                           {alert.ticker}
                         </span>
-                        <span className="text-xs text-slate-400 font-semibold truncate max-w-[120px]">
+                        <span className="text-xs text-[#94a3b8] font-semibold truncate max-w-[120px]">
                           {alert.company_name}
                         </span>
                       </div>
                       
-                      <p className="text-xs text-slate-300 font-semibold mt-3">
+                      <p className="text-xs text-[#f1f5f9] font-semibold mt-3">
                         Notify when price goes{" "}
-                        <span className="text-white font-bold uppercase">{alert.condition}</span>{" "}
-                        <span className="text-emerald-400 font-bold">₹{alert.target_price}</span>
+                        <span className="text-[#f1f5f9] font-bold uppercase">{alert.condition}</span>{" "}
+                        <span className="text-[#00d4a8] font-bold price">₹{alert.target_price}</span>
                       </p>
                     </div>
 
                     <button
                       onClick={() => handleDelete(alert.id)}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-all cursor-pointer animate-fade-in"
+                      className="p-1.5 rounded-lg text-[#475569] hover:text-[#ff4757] hover:bg-[#ff4757]/10 border border-transparent hover:border-[#ff4757]/20 transition-all cursor-pointer animate-fade-in"
                       title="Delete Alert"
                     >
                       <Trash2 size={14} />
                     </button>
                   </div>
 
-                  <div className="text-[10px] text-slate-500 font-semibold mt-4 border-t border-white/5 pt-2">
+                  <div className="text-[10px] text-[#475569] font-semibold mt-4 border-t border-[#1e2d45]/50 pt-2 font-mono">
                     Created: {formatDate(alert.created_at)}
                   </div>
                 </div>

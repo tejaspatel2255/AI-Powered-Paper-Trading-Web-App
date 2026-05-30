@@ -172,12 +172,29 @@ def get_stock_data(ticker: str, period: str = "3mo"):
             info["longName"] = stock.info.get("longName") or stock.info.get("shortName") or norm_ticker
             info["sector"] = stock.info.get("sector") or "N/A"
             info["industry"] = stock.info.get("industry") or "N/A"
-            info["summary"] = stock.info.get("longBusinessSummary") or "No business summary available."
+            info["summary"] = stock.info.get("longBusinessSummary")
         except Exception:
             info["longName"] = norm_ticker
             info["sector"] = "N/A"
             info["industry"] = "N/A"
-            info["summary"] = "Stock details loaded directly from market feed."
+            info["summary"] = None
+
+        # Fallback descriptions for popular Indian tickers
+        fallback_summaries = {
+            "RELIANCE.NS": "Reliance Industries Limited is an Indian multinational conglomerate headquartered in Mumbai. Its businesses include hydrocarbon exploration and production, petroleum refining and marketing, petrochemicals, advanced materials and composites, renewables (solar and hydrogen), retail, telecommunications, and digital services.",
+            "TCS.NS": "Tata Consultancy Services Limited (TCS) is an Indian multinational information technology (IT) services and consulting company headquartered in Mumbai. A part of the Tata Group, TCS is one of the largest IT services brands worldwide, offering cognitive business operations, consulting, and digital transformation services.",
+            "INFY.NS": "Infosys Limited is an Indian multinational information technology company that provides business consulting, information technology, and outsourcing services. Headquartered in Bengaluru, Infosys helps enterprises navigate their digital transformation journeys through AI-powered core solutions.",
+            "HDFCBANK.NS": "HDFC Bank Limited is India's leading private sector bank and was among the first to receive an 'in principle' approval from the Reserve Bank of India (RBI) to set up a private sector bank. Headquartered in Mumbai, it offers a diverse range of financial products and services including retail banking, wholesale banking, and treasury operations.",
+            "TATAMOTORS.NS": "Tata Motors Limited is a leading global automobile manufacturer of cars, utility vehicles, buses, trucks, and defense vehicles. As part of the Tata Group, the company is pioneering electric mobility solutions in India and owns the iconic Jaguar Land Rover (JLR) business."
+        }
+
+        # Apply fallback if summary is empty or default error string
+        clean_ticker_key = norm_ticker.upper()
+        if not info.get("summary") or info["summary"] == "No business summary available." or info["summary"] == "Stock details loaded directly from market feed.":
+            if clean_ticker_key in fallback_summaries:
+                info["summary"] = fallback_summaries[clean_ticker_key]
+            else:
+                info["summary"] = f"{info.get('longName', norm_ticker)} is a publicly traded entity listed on the market. Company profile, detailed operations, and historical management records are fetched dynamically from financial data feeds. Standard business profile description will populate here when yfinance feed updates."
 
         # Fetch daily stats independently (so they represent daily figures correctly)
         daily_hist = stock.history(period="5d", interval="1d")

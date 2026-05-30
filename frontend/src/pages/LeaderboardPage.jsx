@@ -107,10 +107,10 @@ export default function LeaderboardPage() {
   }
 
   const getRankBadge = (rank) => {
-    if (rank === 1) return <span className="flex items-center justify-center w-6 h-6 rounded-full bg-amber-400 text-slate-950 font-bold text-xs shadow-lg shadow-amber-500/20">1</span>
-    if (rank === 2) return <span className="flex items-center justify-center w-6 h-6 rounded-full bg-slate-300 text-slate-950 font-bold text-xs shadow-lg shadow-slate-400/20">2</span>
-    if (rank === 3) return <span className="flex items-center justify-center w-6 h-6 rounded-full bg-amber-600 text-white font-bold text-xs shadow-lg shadow-amber-700/20">3</span>
-    return <span className="text-slate-400 font-semibold">{rank}</span>
+    if (rank === 1) return <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#ffa502] text-[#0a0f1e] font-bold text-xs shadow-lg">1</span>
+    if (rank === 2) return <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#94a3b8] text-[#0a0f1e] font-bold text-xs shadow-lg">2</span>
+    if (rank === 3) return <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#a0522d] text-white font-bold text-xs shadow-lg font-mono">3</span>
+    return <span className="text-[#475569] font-semibold font-mono">{rank}</span>
   }
 
   return (
@@ -119,14 +119,14 @@ export default function LeaderboardPage() {
       {/* Title Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-amber-400/10 rounded-xl text-amber-400">
+          <div className="p-2.5 bg-[#ffa502]/10 rounded-xl text-[#ffa502]">
             <Trophy size={24} className="stroke-[2]" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold font-heading text-white tracking-tight m-0">
+            <h1 className="text-2xl font-bold font-heading text-[#f1f5f9] tracking-tight m-0">
               Global Leaderboard
             </h1>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-[#94a3b8] mt-1">
               Top performing traders ranked by percentage return on virtual assets
             </p>
           </div>
@@ -135,90 +135,90 @@ export default function LeaderboardPage() {
         <button
           onClick={fetchLeaderboard}
           disabled={loading}
-          className="p-2 bg-slate-900 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white border border-white/5 transition-all cursor-pointer flex items-center justify-center"
+          className="p-2 bg-[#1a2234] hover:bg-[#1e2d45] rounded-lg text-[#94a3b8] hover:text-[#f1f5f9] border border-[#1e2d45] transition-colors cursor-pointer flex items-center justify-center"
           title="Refresh rankings"
         >
-          <RefreshCw size={16} className={loading ? 'animate-spin text-emerald-400' : ''} />
+          <RefreshCw size={16} className={loading ? 'animate-spin text-[#00d4a8]' : ''} />
         </button>
       </div>
 
       {/* Main Leaderboard Table */}
       {loading ? (
-        <div className="h-[300px] flex flex-col items-center justify-center gap-3 glass-panel">
-          <Loader2 className="animate-spin text-emerald-400" size={32} />
-          <span className="text-sm text-slate-400 font-medium">Computing returns and ranking traders...</span>
+        <div className="h-[300px] flex flex-col items-center justify-center gap-3 bg-[#111827] border border-[#1e2d45] rounded-2xl">
+          <Loader2 className="animate-spin text-[#00d4a8]" size={32} />
+          <span className="text-sm text-[#94a3b8] font-medium">Computing returns and ranking traders...</span>
         </div>
       ) : error ? (
-        <div className="p-8 text-center glass-panel border-rose-500/10 text-rose-400 text-sm font-semibold">
+        <div className="p-8 text-center bg-[#111827] border border-[#ff4757]/20 text-[#ff4757] text-sm font-semibold rounded-2xl">
           ⚠️ {error}
         </div>
       ) : data.length === 0 ? (
-        <div className="text-center py-12 glass-panel text-slate-500 text-xs">
+        <div className="text-center py-12 bg-[#111827] border border-[#1e2d45] text-[#475569] text-xs rounded-2xl">
           No registered traders found.
         </div>
       ) : (
-        <div className="glass-panel p-5 bg-gradient-to-br from-slate-900 to-slate-950 overflow-hidden">
+        <div className="p-5 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-white/5 text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-                  <th className="pb-3 text-center w-12">Rank</th>
-                  <th className="pb-3 pl-4">Trader</th>
-                  <th className="pb-3 text-right">Net Worth</th>
-                  <th className="pb-3 text-right">Cash</th>
-                  <th className="pb-3 text-right">Holdings</th>
-                  <th className="pb-3 text-right">Total Return %</th>
-                  <th className="pb-3 text-center w-36">Actions</th>
+                <tr className="border-b border-[#1e2d45] text-[10px] uppercase font-bold text-[#94a3b8] tracking-wider font-heading bg-[#1a2234]">
+                  <th className="pb-3 text-center w-12 pt-3">Rank</th>
+                  <th className="pb-3 pl-4 pt-3">Trader</th>
+                  <th className="pb-3 text-right pt-3">Net Worth</th>
+                  <th className="pb-3 text-right pt-3">Cash</th>
+                  <th className="pb-3 text-right pt-3">Holdings</th>
+                  <th className="pb-3 text-right pt-3">Total Return %</th>
+                  <th className="pb-3 text-center w-36 pt-3">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5 text-xs">
+              <tbody className="divide-y divide-[#1e2d45]/50 text-xs">
                 {data.map((user) => {
                   const isProfit = user.totalReturnPercent >= 0
                   const isCurrent = currentUser?.id === user.id
                   const isCopying = following.includes(user.id)
                   
                   return (
-                    <tr key={user.id} className="hover:bg-white/2.5 transition-colors">
+                    <tr key={user.id} className="hover:bg-[#1a2234]/40 transition-colors">
                       <td className="py-4 text-center font-bold">
                         <div className="flex justify-center">{getRankBadge(user.rank)}</div>
                       </td>
                       <td className="py-4 pl-4 font-bold text-white flex flex-col justify-center">
                         <div className="flex items-center gap-2">
-                          {user.rank <= 3 && <Award size={14} className="text-amber-400 shrink-0" />}
-                          <span>{user.username} {isCurrent && <span className="text-[9px] bg-slate-800 text-slate-400 border border-white/5 px-1 rounded-sm">You</span>}</span>
+                          {user.rank <= 3 && <Award size={14} className="text-[#ffa502] shrink-0" />}
+                          <span>{user.username} {isCurrent && <span className="text-[9px] bg-[#1a2234] text-[#94a3b8] border border-[#1e2d45] px-1.5 py-0.5 rounded">You</span>}</span>
                         </div>
                         {user.followersCount > 0 && (
-                          <div className="text-[10px] text-gray-500 flex items-center gap-1 mt-0.5 font-medium">
+                          <div className="text-[10px] text-[#475569] flex items-center gap-1 mt-0.5 font-medium font-mono">
                             <Users size={10} /> {user.followersCount} follower{user.followersCount !== 1 ? 's' : ''}
                           </div>
                         )}
                       </td>
-                      <td className="py-4 text-right font-semibold text-white">
+                      <td className="py-4 text-right font-semibold text-[#f1f5f9] price font-mono">
                         {formatCurrency(user.portfolioValue)}
                       </td>
-                      <td className="py-4 text-right text-slate-400">
+                      <td className="py-4 text-right text-[#94a3b8] price font-mono">
                         {formatCurrency(user.cash)}
                       </td>
-                      <td className="py-4 text-right text-slate-400">
+                      <td className="py-4 text-right text-[#94a3b8] price font-mono">
                         {formatCurrency(user.holdingsValue)}
                       </td>
-                      <td className={`py-4 text-right font-bold ${isProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      <td className={`py-4 text-right font-bold font-mono ${isProfit ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
                         {isProfit ? '▲ +' : '▼ '}{user.totalReturnPercent.toFixed(2)}%
                       </td>
                       <td className="py-4 text-center">
                         {!isCurrent ? (
                           <button
                             onClick={() => handleCopyToggle(user.id, user.username)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                               isCopying
-                                ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 shadow-md shadow-emerald-500/10'
-                                : 'bg-slate-800 hover:bg-slate-750 text-slate-300 border border-white/5'
+                                ? 'bg-[#00d4a8] text-[#0a0f1e] hover:bg-[#00c896]'
+                                : 'bg-[#1a2234] border border-[#1e2d45] text-[#f1f5f9] hover:bg-[#1e2d45] hover:border-[#00d4a8]/30'
                             }`}
                           >
                             {isCopying ? '✓ Copying' : '👥 Copy Trades'}
                           </button>
                         ) : (
-                          <span className="text-[10px] text-slate-500 italic font-medium">Self</span>
+                          <span className="text-[10px] text-[#475569] italic font-medium">Self</span>
                         )}
                       </td>
                     </tr>

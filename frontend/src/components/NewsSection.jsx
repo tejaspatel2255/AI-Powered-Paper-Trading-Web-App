@@ -56,25 +56,25 @@ export default function NewsSection({ ticker }) {
   };
 
   const SkeletonCard = () => (
-    <div className="bg-slate-900/60 border border-white/5 rounded-xl p-5 animate-pulse flex flex-col justify-between h-64 w-full md:w-[360px] flex-shrink-0">
+    <div className="bg-[#1a2234]/60 border border-[#1e2d45] rounded-xl p-5 animate-pulse flex flex-col justify-between h-64 w-full md:w-[360px] flex-shrink-0">
       <div className="space-y-3">
         <div className="flex justify-between items-center">
-          <div className="h-3 w-16 bg-slate-800 rounded"></div>
-          <div className="h-3 w-12 bg-slate-800 rounded"></div>
+          <div className="h-3 w-16 bg-[#1e2d45] rounded"></div>
+          <div className="h-3 w-12 bg-[#1e2d45] rounded"></div>
         </div>
-        <div className="h-4 w-full bg-slate-800 rounded"></div>
-        <div className="h-4 w-3/4 bg-slate-800 rounded"></div>
-        <div className="h-3 w-full bg-slate-800/40 rounded mt-4"></div>
-        <div className="h-3 w-5/6 bg-slate-800/40 rounded"></div>
+        <div className="h-4 w-full bg-[#1e2d45] rounded"></div>
+        <div className="h-4 w-3/4 bg-[#1e2d45] rounded"></div>
+        <div className="h-3 w-full bg-[#1e2d45]/40 rounded mt-4"></div>
+        <div className="h-3 w-5/6 bg-[#1e2d45]/40 rounded"></div>
       </div>
-      <div className="h-3 w-20 bg-slate-800 rounded mt-2"></div>
+      <div className="h-3 w-20 bg-[#1e2d45] rounded mt-2"></div>
     </div>
   );
 
   return (
-    <div className="glass-panel p-6 bg-gradient-to-br from-slate-900 to-slate-950 mt-6 border border-white/5 rounded-2xl shadow-xl">
-      <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-        <Newspaper size={16} className="text-emerald-400" />
+    <div className="p-6 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl hover:border-[#00d4a8]/30 transition-all duration-300">
+      <h3 className="text-lg font-bold text-[#f1f5f9] mb-4 flex items-center gap-2 font-heading">
+        <Newspaper size={16} className="text-[#00d4a8]" />
         Latest Market Intelligence
       </h3>
 
@@ -85,26 +85,26 @@ export default function NewsSection({ ticker }) {
           <SkeletonCard />
         </div>
       ) : articles.length === 0 ? (
-        <div className="text-center py-10 text-slate-500 text-sm flex flex-col items-center justify-center gap-2">
+        <div className="text-center py-10 text-[#475569] text-sm flex flex-col items-center justify-center gap-2">
           <span className="text-3xl">📰</span>
-          <span className="font-semibold text-slate-400">No recent news found for this stock</span>
+          <span className="font-semibold text-[#94a3b8]">No recent news found for this stock</span>
         </div>
       ) : (
         <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
           {articles.map((article, idx) => (
             <div 
               key={idx} 
-              className="w-full md:w-[360px] p-5 rounded-xl bg-slate-900/40 border border-white/5 flex-shrink-0 hover:border-emerald-500/30 transition-all duration-300 flex flex-col justify-between h-64 shadow-lg hover:-translate-y-1"
+              className="w-full md:w-[360px] p-5 rounded-2xl bg-[#1a2234]/40 border border-[#1e2d45] flex-shrink-0 hover:border-[#00d4a8]/30 transition-all duration-300 flex flex-col justify-between h-64 shadow-xl hover:-translate-y-1"
             >
               <div>
-                <div className="flex items-center justify-between gap-2 text-xs text-gray-500 mt-2 mb-2 font-semibold">
+                <div className="flex items-center justify-between gap-2 text-xs text-[#475569] mt-2 mb-2 font-bold font-mono">
                   <span className="truncate max-w-[120px]" title={article.source_name}>{article.source_name}</span>
                   <span className="shrink-0">{timeAgo(article.published_at)}</span>
                 </div>
-                <h4 className="text-sm font-semibold text-white line-clamp-2 mb-2">
+                <h4 className="text-sm font-bold text-[#f1f5f9] line-clamp-2 mb-2">
                   {article.title}
                 </h4>
-                <p className="text-xs text-gray-400 mt-2 line-clamp-3 leading-relaxed">
+                <p className="text-xs text-[#94a3b8] mt-2 line-clamp-3 leading-relaxed">
                   {article.description}
                 </p>
               </div>
@@ -113,7 +113,7 @@ export default function NewsSection({ ticker }) {
                   href={article.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-green-400 text-xs mt-3 font-medium hover:text-green-300 block cursor-pointer"
+                  className="text-[#00d4a8] text-xs mt-3 font-bold hover:text-[#00c896] block cursor-pointer"
                 >
                   Read More
                 </a>

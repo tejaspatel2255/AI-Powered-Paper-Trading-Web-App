@@ -3,11 +3,11 @@ import { supabase } from '../supabaseClient'
 import { BookOpen, Loader2, Sparkles } from 'lucide-react'
 
 const EMOTIONS = [
-  { name: 'Confident', emoji: '💪', color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' },
+  { name: 'Confident', emoji: '💪', color: 'text-[#00d4a8] bg-[#00d4a8]/10 border-[#00d4a8]/20' },
   { name: 'FOMO', emoji: '😰', color: 'text-orange-400 bg-orange-500/10 border-orange-500/20' },
-  { name: 'Greedy', emoji: '🤑', color: 'text-yellow-400 bg-yellow-500/10 border-yellow-500/20' },
+  { name: 'Greedy', emoji: '🤑', color: 'text-[#ffa502] bg-[#ffa502]/10 border-[#ffa502]/20' },
   { name: 'Fearful', emoji: '😨', color: 'text-purple-400 bg-purple-500/10 border-purple-500/20' },
-  { name: 'Neutral', emoji: '😐', color: 'text-slate-400 bg-slate-500/10 border-slate-500/20' },
+  { name: 'Neutral', emoji: '😐', color: 'text-[#94a3b8] bg-[#1a2234] border-[#1e2d45]' },
   { name: 'Excited', emoji: '🎉', color: 'text-pink-400 bg-pink-500/10 border-pink-500/20' },
   { name: 'Anxious', emoji: '😟', color: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20' }
 ]
@@ -151,7 +151,7 @@ export default function JournalPage() {
   }
 
   const getEmotionStyle = (name) => {
-    return EMOTIONS.find(e => e.name === name)?.color || 'text-slate-400 bg-slate-500/10 border-slate-500/20'
+    return EMOTIONS.find(e => e.name === name)?.color || 'text-[#94a3b8] bg-[#1a2234] border-[#1e2d45]'
   }
 
   const formatDate = (dateStr) => {
@@ -165,7 +165,7 @@ export default function JournalPage() {
       {/* Toast Notification */}
       {toast && (
         <div className={`fixed bottom-6 right-6 px-5 py-3 rounded-xl shadow-2xl z-50 text-sm font-semibold animate-fade-in text-white ${
-          toast.type === 'error' ? 'bg-rose-600' : 'bg-green-600'
+          toast.type === 'error' ? 'bg-[#ff4757]' : 'bg-[#00c896]'
         }`}>
           {toast.message}
         </div>
@@ -173,19 +173,19 @@ export default function JournalPage() {
 
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-heading font-bold text-white flex items-center gap-3">
-          <BookOpen className="text-emerald-400 stroke-[2]" />
+        <h1 className="text-3xl font-heading font-bold text-[#f1f5f9] flex items-center gap-3">
+          <BookOpen className="text-[#00d4a8] stroke-[2]" />
           Trading Journal
         </h1>
-        <p className="text-sm text-slate-400 mt-1.5 font-medium">
+        <p className="text-sm text-[#94a3b8] mt-1.5 font-medium">
           Reflect on your trades. Track your trading psychology.
         </p>
       </div>
 
       {/* Emotion Stats Section */}
-      <div className="glass-panel p-4 bg-gradient-to-r from-slate-900 to-slate-950 border border-white/5">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-1.5">
-          <Sparkles size={14} className="text-emerald-400" /> Psychology & Emotion Distribution
+      <div className="p-4 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-[#94a3b8] mb-3 flex items-center gap-1.5">
+          <Sparkles size={14} className="text-[#00d4a8]" /> Psychology & Emotion Distribution
         </h3>
         <div className="flex flex-wrap gap-2">
           {EMOTIONS.map((emo) => {
@@ -197,13 +197,13 @@ export default function JournalPage() {
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
                   isActive
                     ? emo.color
-                    : 'text-slate-650 bg-slate-900/20 border-slate-900'
+                    : 'text-[#475569] bg-[#1a2234]/20 border-[#1e2d45]'
                 }`}
               >
                 <span>{emo.emoji}</span>
-                <span className={isActive ? 'text-white' : 'text-slate-500'}>{emo.name}</span>
+                <span className={isActive ? 'text-[#f1f5f9]' : 'text-[#475569]'}>{emo.name}</span>
                 <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                  isActive ? 'bg-white/10 text-white' : 'bg-slate-950 text-slate-600'
+                  isActive ? 'bg-white/10 text-[#f1f5f9]' : 'bg-[#1a2234] text-[#475569]'
                 }`}>
                   {count}
                 </span>
@@ -215,13 +215,13 @@ export default function JournalPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Write New Entry Form */}
-        <div className="md:col-span-1 glass-panel p-5 bg-gradient-to-br from-slate-900 to-slate-950 h-fit">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-4">
+        <div className="md:col-span-1 bg-[#111827] border border-[#1e2d45] rounded-2xl p-5 h-fit shadow-xl">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-[#94a3b8] mb-4">
             New Journal Entry
           </h3>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+              <label className="block text-xs font-semibold text-[#94a3b8] mb-1.5">
                 Stock Ticker
               </label>
               <input
@@ -229,23 +229,23 @@ export default function JournalPage() {
                 placeholder="e.g. RELIANCE.NS"
                 value={ticker}
                 onChange={(e) => setTicker(e.target.value)}
-                className="w-full bg-slate-950 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 transition-all font-bold"
+                className="w-full bg-[#1a2234] border border-[#1e2d45] rounded-lg px-3 py-2 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] transition-all font-bold"
                 required
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-2">
+              <label className="block text-xs font-semibold text-[#94a3b8] mb-2">
                 Trade Type
               </label>
-              <div className="flex bg-slate-950 p-1 rounded-lg border border-white/5">
+              <div className="flex bg-[#1a2234] p-1 rounded-lg border border-[#1e2d45]">
                 <button
                   type="button"
                   onClick={() => setTradeType('BUY')}
                   className={`flex-1 py-1.5 text-xs font-bold rounded-md transition-all cursor-pointer ${
                     tradeType === 'BUY'
-                      ? 'bg-emerald-500 text-slate-950 shadow-lg'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-[#00d4a8] text-[#0a0f1e] shadow-lg'
+                      : 'text-[#94a3b8] hover:text-[#f1f5f9]'
                   }`}
                 >
                   BUY
@@ -255,8 +255,8 @@ export default function JournalPage() {
                   onClick={() => setTradeType('SELL')}
                   className={`flex-1 py-1.5 text-xs font-bold rounded-md transition-all cursor-pointer ${
                     tradeType === 'SELL'
-                      ? 'bg-rose-500 text-white shadow-lg'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-[#ff4757] text-white shadow-lg'
+                      : 'text-[#94a3b8] hover:text-[#f1f5f9]'
                   }`}
                 >
                   SELL
@@ -265,13 +265,13 @@ export default function JournalPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+              <label className="block text-xs font-semibold text-[#94a3b8] mb-1.5">
                 Dominant Emotion
               </label>
               <select
                 value={emotion}
                 onChange={(e) => setEmotion(e.target.value)}
-                className="w-full bg-slate-950 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 transition-all font-semibold"
+                className="w-full bg-[#1a2234] border border-[#1e2d45] rounded-lg px-3 py-2 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] transition-all font-semibold"
               >
                 {EMOTIONS.map((emo) => (
                   <option key={emo.name} value={emo.name}>
@@ -282,7 +282,7 @@ export default function JournalPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+              <label className="block text-xs font-semibold text-[#94a3b8] mb-1.5">
                 Trading Reasoning & Psychology
               </label>
               <textarea
@@ -290,7 +290,7 @@ export default function JournalPage() {
                 rows="4"
                 value={entryText}
                 onChange={(e) => setEntryText(e.target.value)}
-                className="w-full bg-slate-950 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 transition-all font-medium resize-y"
+                className="w-full bg-[#1a2234] border border-[#1e2d45] rounded-lg px-3 py-2 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] transition-all font-medium resize-y"
                 required
               />
             </div>
@@ -298,7 +298,7 @@ export default function JournalPage() {
             <button
               type="submit"
               disabled={saveLoading}
-              className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg text-xs font-bold tracking-wider transition-all cursor-pointer"
+              className="w-full py-2.5 bg-[#00d4a8] hover:bg-[#00c896] text-[#0a0f1e] rounded-lg text-xs font-bold tracking-wider transition-all cursor-pointer"
             >
               {saveLoading ? "SAVING ENTRY..." : "SAVE ENTRY ✍️"}
             </button>
@@ -307,16 +307,16 @@ export default function JournalPage() {
 
         {/* Journal Entries Feed */}
         <div className="md:col-span-2 space-y-4">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-1">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-[#94a3b8] mb-1">
             Journal Feed
           </h3>
 
           {loading ? (
             <div className="h-40 flex items-center justify-center">
-              <Loader2 className="animate-spin text-emerald-400" size={28} />
+              <Loader2 className="animate-spin text-[#00d4a8]" size={28} />
             </div>
           ) : entries.length === 0 ? (
-            <div className="glass-panel p-8 text-center text-slate-500 text-sm font-medium">
+            <div className="p-8 text-center bg-[#111827] border border-[#1e2d45] text-[#475569] rounded-2xl text-sm font-medium">
               No entries yet. Make a trade and come here to reflect.
             </div>
           ) : (
@@ -324,21 +324,21 @@ export default function JournalPage() {
               {entries.map((entry) => (
                 <div
                   key={entry.id}
-                  className={`glass-panel p-5 bg-gradient-to-r from-slate-900/60 to-slate-950/60 border border-white/5 border-l-4 transition-all duration-250 ${
+                  className={`p-5 bg-[#111827] border border-[#1e2d45] border-l-4 rounded-r-2xl shadow-xl transition-all duration-250 ${
                     entry.trade_type === 'BUY'
-                      ? 'border-l-emerald-500'
-                      : 'border-l-rose-500'
+                      ? 'border-l-[#00d4a8]'
+                      : 'border-l-[#ff4757]'
                   }`}
                 >
                   <div className="flex justify-between items-start mb-3">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 uppercase">
+                      <span className="text-xs font-bold text-[#00d4a8] bg-[#00d4a8]/10 px-2 py-0.5 rounded border border-[#00d4a8]/20 uppercase font-mono">
                         {entry.ticker}
                       </span>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded font-mono ${
                         entry.trade_type === 'BUY' 
-                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' 
-                          : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                          ? 'bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/20' 
+                          : 'bg-[#ff4757]/10 text-[#ff4757] border border-[#ff4757]/20'
                       }`}>
                         {entry.trade_type}
                       </span>
@@ -348,12 +348,12 @@ export default function JournalPage() {
                       <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${getEmotionStyle(entry.emotion)}`}>
                         {getEmotionEmoji(entry.emotion)} {entry.emotion}
                       </span>
-                      <span className="text-[10px] text-slate-500 font-semibold">
+                      <span className="text-[10px] text-[#475569] font-semibold font-mono">
                         {formatDate(entry.created_at)}
                       </span>
                       <button
                         onClick={() => handleDelete(entry.id)}
-                        className="text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 p-1 rounded transition-all cursor-pointer font-bold text-xs"
+                        className="text-[#475569] hover:text-[#ff4757] hover:bg-[#ff4757]/10 p-1 rounded transition-all cursor-pointer font-bold text-xs"
                         title="Delete Entry"
                       >
                         ✕
@@ -361,7 +361,7 @@ export default function JournalPage() {
                     </div>
                   </div>
 
-                  <p className="text-sm text-slate-350 leading-relaxed whitespace-pre-wrap font-medium">
+                  <p className="text-sm text-[#94a3b8] leading-relaxed whitespace-pre-wrap font-medium">
                     {entry.entry_text}
                   </p>
                 </div>

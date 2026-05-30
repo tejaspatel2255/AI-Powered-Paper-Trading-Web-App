@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { Wallet, Info, CheckCircle2, AlertTriangle } from 'lucide-react'
 
-export default function TradePanel({ stock, portfolio, onTradeSuccess }) {
-  const [tradeType, setTradeType] = useState('BUY') // 'BUY' or 'SELL'
+export default function TradePanel({ stock, portfolio, onTradeSuccess, initialType = 'BUY' }) {
+  const [tradeType, setTradeType] = useState(initialType) // 'BUY' or 'SELL'
   const [quantity, setQuantity] = useState(1)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState(null) // { type: 'success' | 'error', text: string }
@@ -11,7 +11,8 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess }) {
   useEffect(() => {
     setQuantity(1)
     setMessage(null)
-  }, [stock?.ticker])
+    setTradeType(initialType)
+  }, [stock?.ticker, initialType])
 
   if (!stock || !portfolio) return null
 
@@ -87,21 +88,21 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess }) {
   }
 
   return (
-    <div className="glass-panel p-6 rounded-2xl shadow-xl bg-gradient-to-br from-slate-900 to-slate-950 flex flex-col h-full justify-between">
+    <div className="bg-[#111827] border border-[#1e2d45] p-6 rounded-2xl shadow-xl flex flex-col self-start">
       <div>
-        <h3 className="text-xl font-bold text-white mb-6">
+        <h3 className="text-lg font-bold text-[#f1f5f9] mb-5">
           Order Window
         </h3>
-
+ 
         {/* Tab Selection */}
-        <div className="flex bg-slate-950/80 p-1 rounded-xl mb-5 border border-white/5">
+        <div className="flex gap-2 mb-5 bg-[#1a2234] border border-[#1e2d45] p-1 rounded-xl">
           <button
             type="button"
             onClick={() => { setTradeType('BUY'); setMessage(null); }}
-            className={`flex-1 h-12 text-base font-bold rounded-xl transition-all ${
+            className={`flex-1 h-11 text-sm font-bold rounded-xl transition-colors cursor-pointer ${
               isBuy 
-                ? 'bg-emerald-500 text-slate-950 shadow-lg glow-green/20' 
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#00d4a8] text-[#0a0f1e] shadow-lg shadow-[#00d4a8]/10' 
+                : 'bg-transparent text-[#94a3b8] hover:text-[#f1f5f9] hover:bg-[#1e2d45]/50'
             }`}
           >
             BUY
@@ -109,50 +110,48 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess }) {
           <button
             type="button"
             onClick={() => { setTradeType('SELL'); setMessage(null); }}
-            className={`flex-1 h-12 text-base font-bold rounded-xl transition-all ${
+            className={`flex-1 h-11 text-sm font-bold rounded-xl transition-colors cursor-pointer ${
               !isBuy 
-                ? 'bg-rose-500 text-white shadow-lg glow-red/20' 
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#ff4757] text-white shadow-lg shadow-[#ff4757]/10' 
+                : 'bg-transparent text-[#94a3b8] hover:text-[#f1f5f9] hover:bg-[#1e2d45]/50'
             }`}
           >
             SELL
           </button>
         </div>
-
+ 
         {/* Live Market Price Info */}
-        <div className="flex justify-between items-center mb-4 bg-slate-900/60 p-3 rounded-lg border border-white/5">
-          <span className="text-sm font-medium text-gray-300">Market Price</span>
-          <span className="text-base font-semibold text-white">{formatCurrency(currentPrice)}</span>
+        <div className="flex justify-between items-center mb-4 bg-[#1a2234] p-3 rounded-lg border border-[#1e2d45]">
+          <span className="text-xs text-[#94a3b8] font-medium">Market Price</span>
+          <span className="text-sm font-semibold text-[#f1f5f9] price">{formatCurrency(currentPrice)}</span>
         </div>
-
+ 
         {/* Trade Limits Indicators */}
         <div className="space-y-1.5 mb-5">
           {isBuy ? (
-            <div className="flex justify-between text-slate-400">
-              <span className="flex items-center gap-1 text-sm font-medium text-gray-300"><Wallet size={12} /> Available Cash</span>
-              <span className="text-base font-semibold text-green-400">{formatCurrency(availableCash)}</span>
+            <div className="flex justify-between text-[#94a3b8]">
+              <span className="flex items-center gap-1 text-xs text-[#94a3b8] font-medium"><Wallet size={12} /> Available Cash</span>
+              <span className="text-sm font-semibold text-[#00d4a8] price">{formatCurrency(availableCash)}</span>
             </div>
           ) : (
-            <div className="flex justify-between text-slate-400">
-              <span className="flex items-center gap-1 text-sm font-medium text-gray-300"><Info size={12} /> Owned Quantity</span>
-              <span className="text-base font-semibold text-rose-400">{ownedQuantity} Shares</span>
+            <div className="flex justify-between text-[#94a3b8]">
+              <span className="flex items-center gap-1 text-xs text-[#94a3b8] font-medium"><Info size={12} /> Owned Quantity</span>
+              <span className="text-sm font-semibold text-[#ff4757] value">{ownedQuantity} Shares</span>
             </div>
           )}
         </div>
-
+ 
         {/* Order Form */}
         <form onSubmit={handleTrade} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-1.5">
+            <label className="block text-xs text-[#94a3b8] font-medium mb-2">
               Quantity (Shares)
             </label>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setQuantity(q => Math.max(1, q - 1))}
-                className="w-10 h-12 bg-gray-700 hover:bg-gray-600 
-                text-white text-xl rounded-lg transition-colors flex 
-                items-center justify-center font-bold"
+                className="w-9 h-10 bg-[#1a2234] border border-[#1e2d45] hover:bg-[#1e2d45] text-[#f1f5f9] text-lg rounded-lg transition-colors flex items-center justify-center font-bold flex-shrink-0 cursor-pointer"
               >−</button>
               <input
                 type="number"
@@ -160,53 +159,50 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess }) {
                 step="1"
                 value={quantity}
                 onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 0))}
-                className="flex-1 h-12 text-lg text-center bg-gray-700 
-                border border-gray-600 rounded-xl text-white font-bold"
+                className="flex-1 h-10 text-base text-center bg-[#1a2234] border border-[#1e2d45] rounded-lg text-[#f1f5f9] font-semibold focus:outline-none focus:border-[#00d4a8] focus:ring-1 focus:ring-[#00d4a8]"
                 required
               />
               <button
                 type="button"
                 onClick={() => setQuantity(q => q + 1)}
-                className="w-10 h-12 bg-gray-700 hover:bg-gray-600 
-                text-white text-xl rounded-lg transition-colors flex 
-                items-center justify-center font-bold"
+                className="w-9 h-10 bg-[#1a2234] border border-[#1e2d45] hover:bg-[#1e2d45] text-[#f1f5f9] text-lg rounded-lg transition-colors flex items-center justify-center font-bold flex-shrink-0 cursor-pointer"
               >+</button>
             </div>
           </div>
-
-          <div className="border-t border-white/5 pt-4 space-y-2">
-            <div className="flex justify-between py-3 border-t border-gray-700 text-sm font-medium text-gray-300">
-              <span>Order Value</span>
-              <span className="font-semibold text-white">{formatCurrency(totalCost)}</span>
+ 
+          <div className="border-t border-[#1e2d45] pt-4 space-y-2">
+            <div className="flex justify-between items-center py-2 border-t border-[#1e2d45]">
+              <span className="text-xs text-[#94a3b8]">Order Value</span>
+              <span className="text-sm font-semibold text-[#f1f5f9] price">{formatCurrency(totalCost)}</span>
             </div>
-            <div className="flex justify-between py-3 border-t border-gray-700 text-sm font-bold text-white">
-              <span>Estimated Total</span>
-              <span className="text-base font-bold text-white">{formatCurrency(totalCost)}</span>
+            <div className="flex justify-between items-center py-2 border-t border-[#1e2d45]">
+              <span className="text-xs font-medium text-[#f1f5f9]">Estimated Total</span>
+              <span className="text-sm font-bold text-[#f1f5f9] price">{formatCurrency(totalCost)}</span>
             </div>
           </div>
-
+ 
           {/* Feedback Messages */}
           {message && (
             <div className={`p-3 rounded-lg flex items-start gap-2 text-xs border ${
               message.type === 'success' 
-                ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' 
-                : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
+                ? 'bg-[#00c896]/10 border-[#00c896]/20 text-[#00c896]' 
+                : 'bg-[#ff4757]/10 border-[#ff4757]/20 text-[#ff4757]'
             }`}>
               {message.type === 'success' ? <CheckCircle2 size={16} className="shrink-0" /> : <AlertTriangle size={16} className="shrink-0" />}
               <span>{message.text}</span>
             </div>
           )}
-
+ 
           {/* Action Button */}
           <button
             type="submit"
             disabled={!canSubmit || loading}
-            className={`w-full h-14 text-lg font-bold rounded-xl transition-all cursor-pointer ${
+            className={`w-full h-12 text-base font-bold rounded-xl mt-4 transition-colors cursor-pointer ${
               !canSubmit 
-                ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-white/5' 
+                ? 'bg-[#1a2234] text-[#475569] cursor-not-allowed border border-[#1e2d45]' 
                 : isBuy
-                  ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 font-bold'
-                  : 'bg-rose-500 text-white hover:bg-rose-400 font-bold'
+                  ? 'bg-[#00d4a8] text-[#0a0f1e] hover:bg-[#00c896]'
+                  : 'bg-[#ff4757] text-white hover:bg-[#ff6b7a]'
             }`}
           >
             {loading 
@@ -217,8 +213,8 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess }) {
           </button>
         </form>
       </div>
-
-      <div className="text-[10px] text-slate-500 text-center mt-4 flex items-center justify-center gap-1">
+ 
+      <div className="text-xs text-[#475569] text-center mt-6 flex items-center justify-center gap-1">
         <Info size={10} /> Instant execution at current market prices
       </div>
     </div>

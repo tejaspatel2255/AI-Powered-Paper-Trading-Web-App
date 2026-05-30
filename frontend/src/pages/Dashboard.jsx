@@ -266,84 +266,78 @@ export default function Dashboard({ initialTicker }) {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           
           {/* Chart & Stock Info (Span 2) */}
-          <div className="lg:col-span-2 glass-panel p-6 bg-gradient-to-b from-slate-900/60 to-slate-950/60 flex flex-col justify-between">
-            {/* Header Details */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5 pb-4 mb-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-bold text-white tracking-tight font-heading m-0">{stockData.name}</h1>
-                  <span className="text-[10px] text-slate-400 font-mono bg-slate-800 px-1.5 py-0.5 rounded border border-white/5">
-                    {stockData.ticker}
-                  </span>
-                  
-                  {/* Watchlist Toggle Button */}
-                  <button
-                    onClick={toggleWatchlist}
-                    className={`ml-2 px-2.5 py-1 rounded-lg text-[10px] font-extrabold tracking-wide uppercase transition-all border flex items-center gap-1 cursor-pointer ${
-                      isWatched 
-                        ? 'bg-yellow-500/10 text-yellow-400 border-yellow-500/30 hover:bg-yellow-500/20' 
-                        : 'bg-slate-800 border-white/5 text-slate-400 hover:text-white hover:border-white/10'
-                    }`}
-                  >
-                    <Star size={10} className={isWatched ? 'fill-yellow-400 text-yellow-400' : 'text-slate-400'} />
-                    {isWatched ? 'Watching' : 'Watch'}
-                  </button>
+          <div className="lg:col-span-2 mb-8 h-full">
+            
+            {/* Card 1: Stock Details & Chart */}
+            <div className="glass-panel p-6 bg-gradient-to-b from-slate-900/60 to-slate-950/60 rounded-2xl border border-white/5 shadow-xl flex flex-col justify-between h-full">
+              {/* Header Details */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5 pb-4 mb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className="text-xl font-bold text-white tracking-tight font-heading m-0">{stockData.name}</h1>
+                    <span className="text-[10px] text-slate-400 font-mono bg-slate-800 px-1.5 py-0.5 rounded border border-white/5">
+                      {stockData.ticker}
+                    </span>
+
+                    {/* Watchlist Toggle Button */}
+                    <button
+                      onClick={toggleWatchlist}
+                      className={`ml-2 px-2.5 py-1 rounded-lg text-[10px] font-extrabold tracking-wide uppercase transition-all border flex items-center gap-1 cursor-pointer ${
+                        isWatched 
+                          ? 'bg-yellow-500/10 text-yellow-400 border-yellow-500/30 hover:bg-yellow-500/20' 
+                          : 'bg-slate-800 border-white/5 text-slate-400 hover:text-white hover:border-white/10'
+                      }`}
+                    >
+                      <Star size={10} className={isWatched ? 'fill-yellow-400 text-yellow-400' : 'text-slate-400'} />
+                      {isWatched ? 'Watching' : 'Watch'}
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-500 font-semibold mt-1">
+                    {stockData.sector} • {stockData.industry}
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500 font-semibold mt-1">
-                  {stockData.sector} • {stockData.industry}
-                </p>
+
+                {/* Price Details */}
+                <div className="flex items-end gap-3">
+                  <div className="text-right">
+                    <div className="text-2xl font-bold font-heading text-white">
+                      ₹{stockData.price.toFixed(2)}
+                    </div>
+                    <div className={`text-xs font-bold flex items-center gap-1 ${stockData.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      <span>{stockData.change >= 0 ? '▲' : '▼'}</span>
+                      <span>{Math.abs(stockData.change).toFixed(2)} ({stockData.changePercent.toFixed(2)}%)</span>
+                    </div>
+                  </div>
+
+                  {/* AI Signal Badge */}
+                  <div className="border-l border-white/10 pl-3">
+                    <div className="text-[9px] uppercase tracking-wider font-bold text-slate-500 mb-1">
+                      AI Predictor
+                    </div>
+                    {loadingSignal ? (
+                      <div className="flex items-center gap-1 text-xs text-slate-400 font-medium py-1">
+                        <Loader2 size={12} className="animate-spin text-emerald-400" /> Training...
+                      </div>
+                    ) : aiSignal ? (
+                      <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold ${getSignalColor(aiSignal.signal)}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${getSignalIndicatorColor(aiSignal.signal)}`} />
+                        <span>{aiSignal.signal} ({aiSignal.confidence}%)</span>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
               </div>
 
-              {/* Price Details */}
-              <div className="flex items-end gap-3">
-                <div className="text-right">
-                  <div className="text-2xl font-bold font-heading text-white">
-                    ₹{stockData.price.toFixed(2)}
-                  </div>
-                  <div className={`text-xs font-bold flex items-center gap-1 ${stockData.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    <span>{stockData.change >= 0 ? '▲' : '▼'}</span>
-                    <span>{Math.abs(stockData.change).toFixed(2)} ({stockData.changePercent.toFixed(2)}%)</span>
-                  </div>
-                </div>
-
-                {/* AI Signal Badge */}
-                <div className="border-l border-white/10 pl-3">
-                  <div className="text-[9px] uppercase tracking-wider font-bold text-slate-500 mb-1">
-                    AI Predictor
-                  </div>
-                  {loadingSignal ? (
-                    <div className="flex items-center gap-1 text-xs text-slate-400 font-medium py-1">
-                      <Loader2 size={12} className="animate-spin text-emerald-400" /> Training...
-                    </div>
-                  ) : aiSignal ? (
-                    <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold ${getSignalColor(aiSignal.signal)}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${getSignalIndicatorColor(aiSignal.signal)}`} />
-                      <span>{aiSignal.signal} ({aiSignal.confidence}%)</span>
-                    </div>
-                  ) : null}
-                </div>
+              {/* Interactive Chart */}
+              <div className="min-h-96 p-6 rounded-2xl bg-slate-950/40 border border-white/5 shadow-xl">
+                <StockChart chartData={stockData.chartData} isUp={stockData.change >= 0} />
               </div>
             </div>
 
-            {/* Interactive Chart */}
-            <StockChart chartData={stockData.chartData} isUp={stockData.change >= 0} />
-            
-            {/* News Feed Section */}
-            <NewsSection ticker={stockData.ticker} />
-            
-            {/* Business Summary */}
-            <div className="mt-6 border-t border-white/5 pt-4">
-              <h4 className="text-sm font-bold uppercase tracking-wider text-slate-350 mb-3 flex items-center gap-1.5">
-                <Sparkles size={14} className="text-emerald-400" /> Company Profile
-              </h4>
-              <p className="text-sm text-slate-300 leading-relaxed max-h-[220px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-slate-800">
-                {stockData.summary}
-              </p>
-            </div>
           </div>
 
           {/* Trade Order Panel (Span 1) */}
-          <div className="lg:col-span-1">
+          <div className="lg:col-span-1 mb-8 h-full">
             <TradePanel 
               stock={stockData} 
               portfolio={portfolio} 
@@ -363,20 +357,39 @@ export default function Dashboard({ initialTicker }) {
         <div className="space-y-6">
           <PortfolioSummary portfolio={portfolio} />
 
-          {/* Holdings & Trade Logs Split Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            {/* Holdings Table (Span 2) */}
-            <div className="lg:col-span-2">
+          {/* Holdings & Trade Logs Sections */}
+          <div className="space-y-8">
+            {/* Holdings Table */}
+            <div>
               <HoldingsTable 
                 holdings={portfolio.holdings} 
                 onSelectTicker={selectTicker} 
               />
             </div>
 
-            {/* Trade Logs Table (Span 1) */}
-            <div className="lg:col-span-1">
+            {/* Trade Logs Table */}
+            <div>
               <TradeHistory trades={tradeHistory} />
+            </div>
+
+            {/* Shifted: News & Company Profile */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-8">
+              {/* Card 2: Latest Market Intelligence (Spans 2 columns) */}
+              <div className="lg:col-span-2">
+                <NewsSection ticker={stockData.ticker} />
+              </div>
+
+              {/* Card 3: Company Profile (Spans 1 column) */}
+              <div className="lg:col-span-1 glass-panel p-6 bg-gradient-to-b from-slate-900/60 to-slate-950/60 rounded-2xl border border-white/5 shadow-xl flex flex-col justify-between">
+                <div>
+                  <h4 className="text-sm font-bold uppercase tracking-wider text-slate-350 mb-3 flex items-center gap-1.5">
+                    <Sparkles size={14} className="text-emerald-400" /> Company Profile
+                  </h4>
+                  <p className="text-sm text-slate-300 leading-relaxed max-h-[220px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-slate-800">
+                    {stockData.summary}
+                  </p>
+                </div>
+              </div>
             </div>
 
           </div>

@@ -1,13 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
-import { Star, Trash2, ArrowUpRight, Loader2 } from 'lucide-react';
+import { Star, Trash2, ArrowUpRight, Loader2, X } from 'lucide-react';
+import TradePanel from '../components/TradePanel';
 
 export default function WatchlistPage({ onSelectTicker }) {
   const { user } = useAuth();
   const [watchlist, setWatchlist] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [portfolio, setPortfolio] = useState(null);
+  const [tradingStock, setTradingStock] = useState(null);
+  const [tradeType, setTradeType] = useState('BUY');
 
   const fetchWatchlist = async () => {
     setLoading(true);
@@ -36,6 +40,23 @@ export default function WatchlistPage({ onSelectTicker }) {
     }
   };
 
+  const fetchPortfolio = async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) return;
+      const res = await fetch("http://localhost:8000/api/portfolio", {
+        headers: { Authorization: "Bearer " + token }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setPortfolio(data);
+      }
+    } catch (e) {
+      console.error("Failed to load portfolio on watchlist:", e);
+    }
+  };
+
   const handleRemove = async (ticker) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -58,9 +79,24 @@ export default function WatchlistPage({ onSelectTicker }) {
     }
   };
 
+  const handleTradeInitiate = (stock, type) => {
+    const stockObj = {
+      ticker: stock.ticker,
+      price: stock.current_price,
+      change: stock.current_price * (stock.change_percent / 100),
+      changePercent: stock.change_percent,
+      name: stock.company_name,
+      sector: "",
+      industry: ""
+    };
+    setTradingStock(stockObj);
+    setTradeType(type);
+  };
+
   useEffect(() => {
     if (user) {
       fetchWatchlist();
+      fetchPortfolio();
     } else {
       setLoading(false);
     }
@@ -68,8 +104,8 @@ export default function WatchlistPage({ onSelectTicker }) {
 
   if (!user && !loading) {
     return (
-      <div className="max-w-md mx-auto my-12 text-center p-8 bg-slate-900 border border-white/5 rounded-2xl">
-        <p className="text-slate-300 font-semibold mb-4">Please log in to view your watchlist.</p>
+      <div className="max-w-md mx-auto my-12 text-center p-8 bg-[#111827] border border-[#1e2d45] rounded-2xl">
+        <p className="text-[#f1f5f9] font-semibold mb-4">Please log in to view your watchlist.</p>
       </div>
     );
   }
@@ -79,11 +115,11 @@ export default function WatchlistPage({ onSelectTicker }) {
       {/* Header Row */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
         <div>
-          <h1 className="text-3xl font-extrabold text-white tracking-tight flex items-center gap-2">
-            <Star className="text-yellow-400 fill-yellow-400 animate-pulse" size={28} />
+          <h1 className="text-3xl font-extrabold text-[#f1f5f9] tracking-tight flex items-center gap-2">
+            <Star className="text-[#ffa502] fill-[#ffa502] animate-pulse" size={28} />
             My Watchlist
           </h1>
-          <p className="text-slate-400 text-sm mt-1">
+          <p className="text-[#94a3b8] text-sm mt-1">
             Monitor and access your favorite Indian market equities in one click
           </p>
         </div>
@@ -91,37 +127,37 @@ export default function WatchlistPage({ onSelectTicker }) {
 
       {loading ? (
         <div className="h-64 flex flex-col justify-center items-center gap-3">
-          <Loader2 className="animate-spin text-emerald-400" size={32} />
-          <span className="text-slate-400 text-sm font-semibold">Synchronizing watchlist data...</span>
+          <Loader2 className="animate-spin text-[#00d4a8]" size={32} />
+          <span className="text-[#94a3b8] text-sm font-semibold">Synchronizing watchlist data...</span>
         </div>
       ) : error ? (
-        <div className="glass-panel p-8 text-center bg-slate-905/50 border border-rose-500/20 rounded-2xl max-w-lg mx-auto mt-8 flex flex-col items-center justify-center gap-4">
-          <div className="text-rose-400 text-sm font-semibold">
+        <div className="p-8 text-center bg-[#111827] border border-[#ff4757]/20 rounded-2xl max-w-lg mx-auto mt-8 flex flex-col items-center justify-center gap-4">
+          <div className="text-[#ff4757] text-sm font-semibold">
             ⚠️ {error}
           </div>
           <button
             onClick={fetchWatchlist}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold transition-all border border-white/10 hover:border-emerald-500/20 cursor-pointer"
+            className="px-4 py-2 bg-[#1a2234] border border-[#1e2d45] text-[#f1f5f9] rounded-lg text-xs font-bold transition-colors hover:bg-[#1e2d45] hover:border-[#00d4a8]/30 cursor-pointer"
           >
             Retry
           </button>
         </div>
       ) : watchlist.length === 0 ? (
-        <div className="glass-panel p-16 text-center bg-slate-900/50 rounded-2xl border border-white/5 max-w-lg mx-auto mt-8">
-          <div className="w-16 h-16 bg-slate-800/50 rounded-full flex items-center justify-center mx-auto mb-4 border border-white/10">
-            <Star className="text-slate-500" size={24} />
+        <div className="p-16 text-center bg-[#111827] border border-[#1e2d45] rounded-2xl max-w-lg mx-auto mt-8">
+          <div className="w-16 h-16 bg-[#1a2234] rounded-full flex items-center justify-center mx-auto mb-4 border border-[#1e2d45]">
+            <Star className="text-[#475569]" size={24} />
           </div>
-          <h3 className="text-white font-bold text-lg">No equities watched yet</h3>
-          <p className="text-slate-400 text-xs mt-2 max-w-sm mx-auto leading-relaxed">
+          <h3 className="text-[#f1f5f9] font-bold text-lg">No equities watched yet</h3>
+          <p className="text-[#94a3b8] text-xs mt-2 max-w-sm mx-auto leading-relaxed">
             Your watchlist is empty. Search for stocks on the Dashboard and click ★ to add them.
           </p>
         </div>
       ) : (
-        <div className="glass-panel overflow-hidden border border-white/5 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-950">
+        <div className="overflow-hidden border border-[#1e2d45] rounded-2xl bg-[#111827] shadow-xl">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-white/10 bg-slate-950/40 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                <tr className="border-b border-[#1e2d45] bg-[#1a2234] text-[11px] font-semibold text-[#94a3b8] uppercase tracking-wider font-heading">
                   <th className="py-4 px-6">Ticker</th>
                   <th className="py-4 px-6">Company Name</th>
                   <th className="py-4 px-6 text-right">Live Price</th>
@@ -130,58 +166,96 @@ export default function WatchlistPage({ onSelectTicker }) {
                   <th className="py-4 px-6 text-center">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5">
+              <tbody className="divide-y divide-[#1e2d45]/50">
                 {watchlist.map((stock) => {
                   const isPositive = stock.change_percent >= 0;
                   
                   return (
                     <tr 
                       key={stock.ticker} 
-                      className="hover:bg-slate-900/40 transition-colors group cursor-pointer"
+                      className="hover:bg-[#1a2234]/40 transition-colors group cursor-pointer"
                       onClick={() => onSelectTicker(stock.ticker)}
                     >
                       <td className="py-4 px-6">
-                        <span className="text-sm font-bold text-white group-hover:text-emerald-400 transition-colors flex items-center gap-1.5">
+                        <span className="text-sm font-bold text-[#f1f5f9] group-hover:text-[#00d4a8] transition-colors flex items-center gap-1.5 font-mono">
                           {stock.ticker}
-                          <ArrowUpRight size={14} className="opacity-0 group-hover:opacity-100 text-emerald-400 transition-opacity" />
+                          <ArrowUpRight size={14} className="opacity-0 group-hover:opacity-100 text-[#00d4a8] transition-opacity" />
                         </span>
                       </td>
-                      <td className="py-4 px-6 text-xs text-slate-300 font-semibold truncate max-w-[200px]">
+                      <td className="py-4 px-6 text-xs text-[#94a3b8] font-semibold truncate max-w-[200px]">
                         {stock.company_name}
                       </td>
-                      <td className="py-4 px-6 text-right text-sm font-bold text-white">
+                      <td className="py-4 px-6 text-right text-sm font-bold text-[#f1f5f9] price font-mono">
                         ₹{stock.current_price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="py-4 px-6 text-right">
-                        <span className={`inline-flex items-center gap-1 text-xs font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        <span className={`inline-flex items-center gap-1 text-xs font-bold ${isPositive ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
                           {isPositive ? '▲' : '▼'} {Math.abs(stock.change_percent).toFixed(2)}%
                         </span>
                       </td>
                       <td className="py-4 px-6 text-center" onClick={(e) => e.stopPropagation()}>
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase border ${
+                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase border font-mono ${
                           stock.signal === 'BUY' 
-                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
+                            ? 'bg-[#00d4a8]/10 text-[#00d4a8] border-[#00d4a8]/20' 
                             : stock.signal === 'SELL'
-                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' 
-                              : 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'
+                              ? 'bg-[#ff4757]/10 text-[#ff4757] border-[#ff4757]/20' 
+                              : 'bg-[#ffa502]/10 text-[#ffa502] border-[#ffa502]/20'
                         }`}>
                           {stock.signal}
                         </span>
                       </td>
                       <td className="py-4 px-6 text-center" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          onClick={() => handleRemove(stock.ticker)}
-                          className="p-2 hover:bg-rose-500/10 text-slate-400 hover:text-rose-400 rounded-lg transition-colors cursor-pointer"
-                          title="Remove from watchlist"
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            onClick={() => handleTradeInitiate(stock, 'BUY')}
+                            className="px-3 py-1.5 text-xs font-bold bg-[#00d4a8]/10 hover:bg-[#00d4a8] text-[#00d4a8] hover:text-[#0a0f1e] border border-[#00d4a8]/20 hover:border-transparent rounded-lg transition-all cursor-pointer"
+                          >
+                            BUY
+                          </button>
+                          <button
+                            onClick={() => handleTradeInitiate(stock, 'SELL')}
+                            className="px-3 py-1.5 text-xs font-bold bg-[#ff4757]/10 hover:bg-[#ff4757] text-[#ff4757] hover:text-white border border-[#ff4757]/20 hover:border-transparent rounded-lg transition-all cursor-pointer"
+                          >
+                            SELL
+                          </button>
+                          <button
+                            onClick={() => handleRemove(stock.ticker)}
+                            className="p-2 hover:bg-[#ff4757]/10 text-[#475569] hover:text-[#ff4757] rounded-lg transition-colors cursor-pointer"
+                            title="Remove from watchlist"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Trade Modal Overlay */}
+      {tradingStock && portfolio && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl max-w-md w-full relative shadow-2xl p-4">
+            <button 
+              onClick={() => setTradingStock(null)}
+              className="absolute top-4 right-4 text-[#94a3b8] hover:text-[#f1f5f9] hover:bg-[#1e2d45]/50 p-1.5 rounded-lg transition-colors cursor-pointer z-10 font-bold"
+            >
+              <X size={18} />
+            </button>
+            <div className="pt-2">
+              <TradePanel 
+                stock={tradingStock} 
+                portfolio={portfolio} 
+                initialType={tradeType}
+                onTradeSuccess={() => {
+                  fetchPortfolio();
+                }} 
+              />
+            </div>
           </div>
         </div>
       )}

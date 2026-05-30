@@ -9,68 +9,68 @@ export default function HoldingsTable({ holdings, onSelectTicker }) {
   }
 
   return (
-    <div className="glass-panel p-6 rounded-2xl shadow-xl bg-gradient-to-br from-slate-900 to-slate-950">
-      <h3 className="text-lg font-bold text-white mb-4">
+    <div className="p-6 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl hover:border-[#00d4a8]/30 transition-all duration-300">
+      <h3 className="text-lg font-bold text-[#f1f5f9] mb-4 font-heading">
         Active Holdings
       </h3>
 
       {!holdings || holdings.length === 0 ? (
-        <div className="text-center py-10 px-4 bg-slate-900/40 rounded-xl border border-white/5 text-slate-400 text-sm flex flex-col items-center justify-center gap-2">
+        <div className="text-center py-10 px-4 bg-[#1a2234]/40 rounded-xl border border-[#1e2d45] text-[#94a3b8] text-sm flex flex-col items-center justify-center gap-2">
           <span className="text-3xl">💼</span>
-          <span className="font-semibold text-slate-350">No holdings in portfolio</span>
-          <span className="text-xs text-slate-500 max-w-sm">Search for a stock ticker above to buy your first shares!</span>
+          <span className="font-semibold text-[#f1f5f9]">No holdings in portfolio</span>
+          <span className="text-xs text-[#475569] max-w-sm">Search for a stock ticker above to buy your first shares!</span>
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse table-fixed min-w-[700px]">
             <thead>
-              <tr className="border-b border-gray-700 text-xs font-semibold text-gray-400 tracking-wider">
-                <th className="pb-4 text-left w-[16%] pl-2">Ticker</th>
-                <th className="pb-4 text-right w-[10%] pr-2">Quantity</th>
-                <th className="pb-4 text-right w-[14%] pr-2">Avg. Cost</th>
-                <th className="pb-4 text-right w-[12%] pr-2">LTP</th>
-                <th className="pb-4 text-right w-[14%] pr-2">Invested</th>
-                <th className="pb-4 text-right w-[14%] pr-2">Current Value</th>
-                <th className="pb-4 text-right w-[12%] pr-2">P&L (%)</th>
-                <th className="pb-4 text-center w-[8%] pr-2">Action</th>
+              <tr className="border-b border-[#1e2d45] bg-[#1a2234] text-[10px] font-bold text-[#94a3b8] tracking-wider uppercase font-heading">
+                <th className="py-2.5 pb-2.5 text-left w-[16%] pl-3">Ticker</th>
+                <th className="py-2.5 pb-2.5 text-right w-[10%] pr-3">Quantity</th>
+                <th className="py-2.5 pb-2.5 text-right w-[14%] pr-3">Avg. Cost</th>
+                <th className="py-2.5 pb-2.5 text-right w-[12%] pr-3">LTP</th>
+                <th className="py-2.5 pb-2.5 text-right w-[14%] pr-3">Invested</th>
+                <th className="py-2.5 pb-2.5 text-right w-[14%] pr-3">Current Value</th>
+                <th className="py-2.5 pb-2.5 text-right w-[12%] pr-3">P&L (%)</th>
+                <th className="py-2.5 pb-2.5 text-center w-[8%] pr-3">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/5 text-sm">
+            <tbody className="divide-y divide-[#1e2d45]/50 text-xs">
               {holdings.map((holding) => {
                 const isGain = holding.pnl >= 0
                 return (
-                  <tr key={holding.id} className="hover:bg-gray-800/50 transition-colors duration-200">
-                    <td className="py-4 text-left pl-2 font-semibold text-white truncate">
+                  <tr key={holding.id} className="hover:bg-[#1a2234]/40 transition-colors duration-200">
+                    <td className="py-3 text-left pl-3 font-semibold text-[#f1f5f9] truncate">
                       <button
                         onClick={() => onSelectTicker(holding.ticker)}
-                        className="hover:underline text-sm font-semibold text-green-400 text-left cursor-pointer"
+                        className="hover:underline text-xs font-bold text-[#00d4a8] text-left cursor-pointer font-mono"
                       >
                         {holding.ticker}
                       </button>
                     </td>
-                    <td className="py-4 text-right pr-2 font-medium text-slate-300">
+                    <td className="py-3 text-right pr-3 font-medium text-[#94a3b8] font-mono">
                       {holding.quantity}
                     </td>
-                    <td className="py-4 text-right pr-2 font-medium text-slate-300">
+                    <td className="py-3 text-right pr-3 font-medium text-[#94a3b8] price font-mono">
                       {formatCurrency(holding.avgBuyPrice)}
                     </td>
-                    <td className="py-4 text-right pr-2 font-medium text-slate-300">
+                    <td className="py-3 text-right pr-3 font-medium text-[#94a3b8] price font-mono">
                       {formatCurrency(holding.currentPrice)}
                     </td>
-                    <td className="py-4 text-right pr-2 text-slate-400">
+                    <td className="py-3 text-right pr-3 text-[#475569] price font-mono">
                       {formatCurrency(holding.investedValue)}
                     </td>
-                    <td className="py-4 text-right pr-2 font-semibold text-white">
+                    <td className="py-3 text-right pr-3 font-semibold text-[#f1f5f9] price font-mono">
                       {formatCurrency(holding.currentValue)}
                     </td>
-                    <td className={`py-4 text-right pr-2 font-bold ${isGain ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    <td className={`py-3 text-right pr-3 font-bold font-mono ${isGain ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
                       <div>{isGain ? '+' : ''}{formatCurrency(holding.pnl)}</div>
                       <div className="text-[10px] font-medium">{isGain ? '▲' : '▼'} {holding.pnlPercent.toFixed(2)}%</div>
                     </td>
-                    <td className="py-4 text-center pr-2">
+                    <td className="py-3 text-center pr-3">
                       <button
                         onClick={() => onSelectTicker(holding.ticker)}
-                        className="px-2.5 py-1 rounded bg-slate-900 border border-white/5 hover:border-emerald-500/30 text-[10px] font-bold text-slate-300 hover:text-emerald-400 transition-all cursor-pointer"
+                        className="px-2.5 py-1 rounded bg-[#1a2234] border border-[#1e2d45] hover:border-[#00d4a8]/30 text-[10px] font-bold text-[#f1f5f9] hover:text-[#00d4a8] transition-colors cursor-pointer"
                       >
                         TRADE
                       </button>

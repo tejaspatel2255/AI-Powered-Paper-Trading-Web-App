@@ -26,25 +26,25 @@ export default function Login({ onNavigateToSignup }) {
   }
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4">
-      <div className="w-full max-w-md glass-panel p-8 bg-gradient-to-br from-slate-900 to-slate-950 border border-white/10 shadow-2xl relative overflow-hidden">
+    <div className="min-h-[80vh] flex items-center justify-center px-4" style={{ background: 'radial-gradient(ellipse at top, #0d1f3c 0%, #0a0f1e 70%)' }}>
+      <div className="w-full max-w-md bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-2xl shadow-black/50 p-8 relative overflow-hidden">
         
         {/* Glow Effects */}
-        <div className="absolute -top-24 -left-24 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -top-24 -left-24 w-48 h-48 bg-[#00d4a8]/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-[#3b82f6]/10 rounded-full blur-3xl pointer-events-none" />
 
         {/* Logo Head */}
         <div className="flex flex-col items-center mb-8 relative">
-          <div className="bg-gradient-to-tr from-emerald-500 to-teal-400 p-3 rounded-2xl text-slate-950 mb-3 shadow-lg glow-green/20">
+          <div className="bg-[#00d4a8]/10 p-3 rounded-2xl text-[#00d4a8] mb-3 shadow-lg">
             <TrendingUp size={28} className="stroke-[2.5]" />
           </div>
-          <h2 className="text-xl font-bold font-heading text-white m-0">Welcome to StockSensei</h2>
-          <p className="text-xs text-slate-500 mt-1">Sign in to resume virtual stock trading</p>
+          <h2 className="text-[#00d4a8] text-2xl font-bold font-heading m-0">StockSensei</h2>
+          <p className="text-xs text-[#94a3b8] mt-1">Sign in to resume virtual stock trading</p>
         </div>
 
         {/* Error Alert */}
         {error && (
-          <div className="mb-5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs font-semibold text-rose-400 flex items-start gap-2.5">
+          <div className="mb-5 p-3.5 rounded-xl bg-[#ff4757]/10 border border-[#ff4757]/20 text-xs font-semibold text-[#ff4757] flex items-start gap-2.5">
             <AlertTriangle size={16} className="shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
@@ -53,7 +53,7 @@ export default function Login({ onNavigateToSignup }) {
         {/* Login Form */}
         <form onSubmit={handleSubmit} className="space-y-4 relative">
           <div>
-            <label className="block text-xs font-bold text-slate-400 mb-1.5 uppercase tracking-wider">
+            <label className="block text-[#94a3b8] text-sm font-medium mb-1">
               Email Address
             </label>
             <div className="relative">
@@ -62,15 +62,15 @@ export default function Login({ onNavigateToSignup }) {
                 placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-slate-950/80 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition-all font-semibold"
+                className="w-full bg-[#1a2234] border border-[#1e2d45] text-[#f1f5f9] placeholder-[#475569] focus:border-[#00d4a8] focus:ring-1 focus:ring-[#00d4a8] rounded-xl h-12 pl-10 pr-4 text-sm font-semibold focus:outline-none transition-all"
                 required
               />
-              <Mail className="absolute left-3.5 top-3.5 text-slate-600" size={16} />
+              <Mail className="absolute left-3.5 top-3.5 text-[#475569]" size={16} />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-400 mb-1.5 uppercase tracking-wider">
+            <label className="block text-[#94a3b8] text-sm font-medium mb-1">
               Password
             </label>
             <div className="relative">
@@ -79,28 +79,28 @@ export default function Login({ onNavigateToSignup }) {
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-slate-950/80 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition-all font-semibold"
+                className="w-full bg-[#1a2234] border border-[#1e2d45] text-[#f1f5f9] placeholder-[#475569] focus:border-[#00d4a8] focus:ring-1 focus:ring-[#00d4a8] rounded-xl h-12 pl-10 pr-4 text-sm font-semibold focus:outline-none transition-all"
                 required
               />
-              <KeyRound className="absolute left-3.5 top-3.5 text-slate-600" size={16} />
+              <KeyRound className="absolute left-3.5 top-3.5 text-[#475569]" size={16} />
             </div>
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-bold text-xs tracking-wider uppercase transition-all shadow-lg shadow-emerald-500/20 cursor-pointer mt-2"
+            className="w-full h-12 bg-[#00d4a8] hover:bg-[#00c896] text-[#0a0f1e] font-bold rounded-xl transition-colors shadow-lg shadow-[#00d4a8]/20 cursor-pointer mt-2"
           >
             {loading ? 'Signing In...' : 'Sign In'}
           </button>
         </form>
 
         {/* Footer Link */}
-        <div className="text-center mt-6 text-xs text-slate-400 relative">
+        <div className="text-center mt-6 text-xs text-[#94a3b8] relative">
           Don't have an account?{' '}
           <button
             onClick={onNavigateToSignup}
-            className="text-emerald-400 font-bold hover:underline cursor-pointer"
+            className="text-[#00d4a8] hover:text-[#00c896] font-bold cursor-pointer"
           >
             Create account
           </button>

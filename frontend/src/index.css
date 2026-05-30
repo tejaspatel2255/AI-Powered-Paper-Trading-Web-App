@@ -1,5 +1,5 @@
-/* Inter and Outfit Fonts Import */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
+/* Inter, JetBrains Mono, and Outfit Fonts Import */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&family=Outfit:wght@400;500;600;700;800&display=swap');
 
 @import "tailwindcss";
 
@@ -14,11 +14,16 @@
 
 body {
   margin: 0;
-  font-family: 'Inter', system-ui, sans-serif;
-  background-color: #0b0f19;
-  color: #f3f4f6;
+  font-family: 'Inter', sans-serif;
+  background-color: #0a0f1e;
+  color: #f1f5f9;
   min-height: 100vh;
   overflow-x: hidden;
+}
+
+/* Numbers and prices use monospace */
+.font-mono, .price, [class*="price"], [class*="value"] {
+  font-family: 'JetBrains Mono', monospace;
 }
 
 /* Glassmorphism styling classes for premium look */
@@ -26,7 +31,7 @@ body {
   background: rgba(17, 24, 39, 0.7);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid #1e2d45;
   border-radius: 12px;
 }
 
@@ -42,15 +47,15 @@ body {
 }
 
 .glow-green {
-  box-shadow: 0 0 15px rgba(34, 197, 94, 0.2);
+  box-shadow: 0 0 15px rgba(0, 212, 168, 0.2);
 }
 
 .glow-red {
-  box-shadow: 0 0 15px rgba(239, 68, 68, 0.2);
+  box-shadow: 0 0 15px rgba(255, 71, 87, 0.2);
 }
 
 .glow-yellow {
-  box-shadow: 0 0 15px rgba(234, 179, 8, 0.2);
+  box-shadow: 0 0 15px rgba(255, 165, 2, 0.2);
 }
 
 /* Custom Scrollbars */
@@ -60,16 +65,16 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b0f19;
+  background: #0a0f1e;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1f2937;
-  border-radius: 9999px;
+  background: #1e2d45;
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #374151;
+  background: #00d4a8;
 }
 
 /* Custom styles for Recharts tooltip glass look */
@@ -80,11 +85,11 @@ body {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5) !important;
 }
 
-/* Scrollbar hide utility */
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
-}
+/* Hide scrollbar for news horizontal scroll */
 .scrollbar-hide {
   -ms-overflow-style: none;  /* IE and Edge */
   scrollbar-width: none;  /* Firefox */
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }

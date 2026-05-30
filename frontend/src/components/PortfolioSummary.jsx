@@ -29,67 +29,71 @@ export default function PortfolioSummary({ portfolio }) {
     <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
       
       {/* Portfolio Value */}
-      <div className="glass-panel p-6 rounded-2xl shadow-xl min-h-28 hover:scale-105 transition-transform duration-200 bg-gradient-to-br from-slate-900 to-slate-950">
-        <div className="flex justify-between items-start text-slate-400 mb-3">
-          <span className="text-xs text-gray-400 uppercase tracking-wide">Net Worth</span>
-          <div className="text-2xl mb-2 text-indigo-400">
+      <div className="p-6 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl min-h-28 hover:border-[#00d4a8]/30 hover:shadow-[#00d4a8]/5 transition-all duration-300">
+        <div className="flex justify-between items-start text-[#94a3b8] mb-3">
+          <span className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider font-heading">Net Worth</span>
+          <div className="text-2xl mb-2 text-[#3b82f6]">
             <Briefcase size={24} />
           </div>
         </div>
-        <div className="text-2xl font-bold text-white mt-1">
+        <div className="text-2xl font-extrabold text-[#f1f5f9] mt-1 font-mono">
           {formatCurrency(portfolioValue)}
         </div>
-        <div className="text-[10px] text-slate-500 mt-1 font-medium">
+        <div className="text-[10px] text-[#475569] mt-1 font-semibold">
           Cash + Holdings value
         </div>
       </div>
 
       {/* Invested Value */}
-      <div className="glass-panel p-6 rounded-2xl shadow-xl min-h-28 hover:scale-105 transition-transform duration-200 bg-gradient-to-br from-slate-900 to-slate-950">
-        <div className="flex justify-between items-start text-slate-400 mb-3">
-          <span className="text-xs text-gray-400 uppercase tracking-wide">Invested</span>
-          <div className="text-2xl mb-2 text-amber-400">
+      <div className="p-6 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl min-h-28 hover:border-[#00d4a8]/30 hover:shadow-[#00d4a8]/5 transition-all duration-300">
+        <div className="flex justify-between items-start text-[#94a3b8] mb-3">
+          <span className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider font-heading">Invested</span>
+          <div className="text-2xl mb-2 text-[#ffa502]">
             <BarChart3 size={24} />
           </div>
         </div>
-        <div className="text-2xl font-bold text-white mt-1">
+        <div className="text-2xl font-extrabold text-[#f1f5f9] mt-1 font-mono">
           {formatCurrency(totalInvested)}
         </div>
-        <div className="text-[10px] text-slate-500 mt-1 font-medium">
-          Current holdings at cost: {formatCurrency(totalCurrentValue)}
+        <div className="text-[10px] text-[#475569] mt-1 font-semibold">
+          Current valuation: <span className="font-mono">{formatCurrency(totalCurrentValue)}</span>
         </div>
       </div>
 
       {/* Available Cash */}
-      <div className="glass-panel p-6 rounded-2xl shadow-xl min-h-28 hover:scale-105 transition-transform duration-200 bg-gradient-to-br from-slate-900 to-slate-950">
-        <div className="flex justify-between items-start text-slate-400 mb-3">
-          <span className="text-xs text-gray-400 uppercase tracking-wide">Virtual Cash</span>
-          <div className="text-2xl mb-2 text-emerald-400">
+      <div className="p-6 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl min-h-28 hover:border-[#00d4a8]/30 hover:shadow-[#00d4a8]/5 transition-all duration-300">
+        <div className="flex justify-between items-start text-[#94a3b8] mb-3">
+          <span className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider font-heading">Virtual Cash</span>
+          <div className="text-2xl mb-2 text-[#00d4a8]">
             <Wallet size={24} />
           </div>
         </div>
-        <div className="text-2xl font-bold text-white mt-1">
+        <div className="text-2xl font-extrabold text-[#f1f5f9] mt-1 font-mono">
           {formatCurrency(cash)}
         </div>
-        <div className="text-[10px] text-slate-500 mt-1 font-medium">
+        <div className="text-[10px] text-[#475569] mt-1 font-semibold">
           Available trading limit
         </div>
       </div>
 
       {/* Total P&L */}
-      <div className={`glass-panel p-6 rounded-2xl shadow-xl min-h-28 hover:scale-105 transition-transform duration-200 bg-gradient-to-br from-slate-900 to-slate-950 ${isProfit ? 'glow-green/5' : 'glow-red/5'}`}>
-        <div className="flex justify-between items-start text-slate-400 mb-3">
-          <span className="text-xs text-gray-400 uppercase tracking-wide">Total Returns</span>
-          <div className={`text-2xl mb-2 ${isProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
+      <div className={`p-6 bg-[#111827] border rounded-2xl shadow-xl min-h-28 transition-all duration-300 ${
+        isProfit 
+          ? 'border-[#00d4a8]/25 hover:border-[#00d4a8]/60 shadow-[#00d4a8]/5' 
+          : 'border-[#ff4757]/25 hover:border-[#ff4757]/60 shadow-[#ff4757]/5'
+      }`}>
+        <div className="flex justify-between items-start text-[#94a3b8] mb-3">
+          <span className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider font-heading">Total Returns</span>
+          <div className={`text-2xl mb-2 ${isProfit ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
             {isProfit ? <TrendingUp size={24} /> : <TrendingDown size={24} />}
           </div>
         </div>
-        <div className={`text-2xl font-bold mt-1 ${isProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
+        <div className={`text-2xl font-extrabold mt-1 font-mono ${isProfit ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
           {formatPnl(displayPnl)}
         </div>
-        <div className={`text-xs font-semibold mt-1 flex items-center gap-1 ${isProfit ? 'text-emerald-400/90' : 'text-rose-400/90'}`}>
+        <div className={`text-xs font-semibold mt-1 flex items-center gap-1 font-mono ${isProfit ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
           <span>{isProfit ? '▲' : '▼'} {Math.abs(totalPnlPercent).toFixed(2)}%</span>
-          <span className="text-[10px] text-slate-500 font-normal">(vs initial ₹10L)</span>
+          <span className="text-[10px] text-[#475569] font-normal">(vs initial ₹10L)</span>
         </div>
       </div>
 

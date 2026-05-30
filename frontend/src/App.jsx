@@ -76,9 +76,9 @@ function AppContent() {
   // Loading state
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0b0f19] flex flex-col items-center justify-center gap-3">
-        <Loader2 className="animate-spin text-emerald-400" size={36} />
-        <span className="text-sm text-slate-400 font-medium tracking-wide">Connecting to trading platform...</span>
+      <div className="min-h-screen bg-[#0a0f1e] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="animate-spin text-[#00d4a8]" size={36} />
+        <span className="text-sm text-[#94a3b8] font-medium tracking-wide">Connecting to trading platform...</span>
       </div>
     )
   }
@@ -86,7 +86,7 @@ function AppContent() {
   // Unauthenticated Flow (Protected router redirection)
   if (!user) {
     return (
-      <div className="min-h-screen bg-[#0b0f19] py-12">
+      <div className="min-h-screen bg-[#0a0f1e] py-12">
         {authPage === 'login' ? (
           <Login onNavigateToSignup={() => setAuthPage('signup')} />
         ) : (
@@ -98,7 +98,7 @@ function AppContent() {
 
   // Authenticated Flow
   return (
-    <div className="min-h-screen bg-[#0b0f19]">
+    <div className="min-h-screen bg-[#0a0f1e]">
       <Navbar activeTab={activeTab} setActiveTab={handleTabChange} />
       
       {showOnboarding && (

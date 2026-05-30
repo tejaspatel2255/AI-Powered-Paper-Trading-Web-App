@@ -97,14 +97,14 @@ export default function CopyTradingPage() {
       {/* Title Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-emerald-500/10 rounded-xl text-emerald-400 border border-emerald-500/20">
+          <div className="p-2.5 bg-[#00d4a8]/10 rounded-xl text-[#00d4a8] border border-[#00d4a8]/20">
             <Users size={24} className="stroke-[2]" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold font-heading text-white tracking-tight m-0">
+            <h1 className="text-2xl font-bold font-heading text-[#f1f5f9] tracking-tight m-0">
               👥 Copy Trading
             </h1>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-[#94a3b8] mt-1">
               Automatically mirror trades from top performing traders in real-time
             </p>
           </div>
@@ -113,48 +113,48 @@ export default function CopyTradingPage() {
         <button
           onClick={fetchCopyTradingData}
           disabled={loading}
-          className="p-2 bg-slate-900 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white border border-white/5 transition-all cursor-pointer flex items-center justify-center"
+          className="p-2 bg-[#1a2234] hover:bg-[#1e2d45] rounded-lg text-[#94a3b8] hover:text-[#f1f5f9] border border-[#1e2d45] transition-colors cursor-pointer flex items-center justify-center"
           title="Refresh statistics"
         >
-          <RefreshCw size={16} className={loading ? 'animate-spin text-emerald-400' : ''} />
+          <RefreshCw size={16} className={loading ? 'animate-spin text-[#00d4a8]' : ''} />
         </button>
       </div>
 
       {/* How it Works Banner */}
-      <div className="glass-panel p-6 bg-gradient-to-br from-slate-900 to-slate-950 border border-white/5 rounded-2xl">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-4">
+      <div className="p-6 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl hover:border-[#00d4a8]/30 transition-all duration-300">
+        <h2 className="text-sm font-bold uppercase tracking-wider text-[#94a3b8] mb-4">
           How It Works
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="flex gap-4 items-start">
-            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-800 text-emerald-400 font-bold border border-white/5 shrink-0 text-sm">
+            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-[#1a2234] text-[#00d4a8] font-bold border border-[#1e2d45] shrink-0 text-sm font-mono">
               1
             </div>
             <div>
               <h3 className="font-semibold text-sm mb-1">Find a Top Trader</h3>
-              <p className="text-xs text-gray-400 leading-relaxed">
+              <p className="text-xs text-[#94a3b8] leading-relaxed">
                 Check the Leaderboard to discover high-performing traders with top return percentages.
               </p>
             </div>
           </div>
           <div className="flex gap-4 items-start">
-            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-800 text-emerald-400 font-bold border border-white/5 shrink-0 text-sm">
+            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-[#1a2234] text-[#00d4a8] font-bold border border-[#1e2d45] shrink-0 text-sm font-mono">
               2
             </div>
             <div>
               <h3 className="font-semibold text-sm mb-1">Click "Copy Trades"</h3>
-              <p className="text-xs text-gray-400 leading-relaxed">
+              <p className="text-xs text-[#94a3b8] leading-relaxed">
                 Choose to mirror their portfolio decisions by following their profile with a single click.
               </p>
             </div>
           </div>
           <div className="flex gap-4 items-start">
-            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-800 text-emerald-400 font-bold border border-white/5 shrink-0 text-sm">
+            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-[#1a2234] text-[#00d4a8] font-bold border border-[#1e2d45] shrink-0 text-sm font-mono">
               3
             </div>
             <div>
               <h3 className="font-semibold text-sm mb-1">Auto-Execute Trades</h3>
-              <p className="text-xs text-gray-400 leading-relaxed">
+              <p className="text-xs text-[#94a3b8] leading-relaxed">
                 Their buy & sell orders are copied automatically into your portfolio scaled to your budget.
               </p>
             </div>
@@ -163,30 +163,30 @@ export default function CopyTradingPage() {
       </div>
 
       {loading ? (
-        <div className="h-[300px] flex flex-col items-center justify-center gap-3 glass-panel">
-          <Loader2 className="animate-spin text-emerald-400" size={32} />
-          <span className="text-sm text-slate-400 font-medium">Loading copy trading dashboard...</span>
+        <div className="h-[300px] flex flex-col items-center justify-center gap-3 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl">
+          <Loader2 className="animate-spin text-[#00d4a8]" size={32} />
+          <span className="text-sm text-[#94a3b8] font-medium">Loading copy trading dashboard...</span>
         </div>
       ) : error ? (
-        <div className="p-8 text-center glass-panel border-rose-500/10 text-rose-400 text-sm font-semibold">
+        <div className="p-8 text-center bg-[#111827] border border-[#ff4757]/20 text-[#ff4757] text-sm font-semibold rounded-2xl shadow-xl">
           ⚠️ {error}
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Following List Section */}
           <div className="lg:col-span-2 space-y-4">
-            <h2 className="text-base font-bold font-heading text-white flex items-center gap-2">
-              <Award size={18} className="text-emerald-400" /> Traders You're Copying ({following.length})
+            <h2 className="text-base font-bold font-heading text-[#f1f5f9] flex items-center gap-2">
+              <Award size={18} className="text-[#ffa502]" /> Traders You're Copying ({following.length})
             </h2>
 
             {following.length === 0 ? (
-              <div className="glass-panel p-8 text-center bg-slate-900/60 flex flex-col items-center justify-center gap-4">
-                <p className="text-xs text-slate-400">
+              <div className="p-8 text-center bg-[#111827] border border-[#1e2d45] rounded-2xl flex flex-col items-center justify-center gap-4 shadow-xl">
+                <p className="text-xs text-[#94a3b8]">
                   You're not copying anyone yet. Visit the Leaderboard to find top traders.
                 </p>
                 <button
                   onClick={() => navigate('/leaderboard')}
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs transition-all cursor-pointer"
+                  className="px-4 py-2 bg-[#00d4a8] hover:bg-[#00c896] text-[#0a0f1e] font-bold rounded-lg text-xs transition-colors cursor-pointer"
                 >
                   Explore Leaderboard
                 </button>
@@ -198,35 +198,35 @@ export default function CopyTradingPage() {
                   return (
                     <div 
                       key={leader.leader_id}
-                      className="glass-panel p-5 bg-gradient-to-br from-slate-900 to-slate-950 border border-white/5 rounded-xl flex flex-col justify-between h-48"
+                      className="p-5 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl flex flex-col justify-between h-48 hover:border-[#00d4a8]/30 transition-all duration-300"
                     >
                       <div>
                         <div className="flex justify-between items-start gap-2">
                           <div>
-                            <span className="font-bold text-white text-sm block">
+                            <span className="font-bold text-[#f1f5f9] text-sm block">
                               {leader.full_name}
                             </span>
-                            <span className="text-[10px] text-gray-500">
+                            <span className="text-[10px] text-[#475569] font-mono">
                               Following since {formatDate(leader.followed_since)}
                             </span>
                           </div>
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                            isProfit ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider font-mono ${
+                            isProfit ? 'bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/20' : 'bg-[#ff4757]/10 text-[#ff4757] border border-[#ff4757]/20'
                           }`}>
                             {isProfit ? '+' : ''}{leader.return_percent.toFixed(2)}%
                           </span>
                         </div>
 
                         <div className="mt-4 flex justify-between items-center text-xs">
-                          <span className="text-gray-400">Net Worth:</span>
-                          <span className="font-semibold text-white">{formatCurrency(leader.total_value)}</span>
+                          <span className="text-[#94a3b8]">Net Worth:</span>
+                          <span className="font-semibold text-[#f1f5f9] price font-mono">{formatCurrency(leader.total_value)}</span>
                         </div>
                       </div>
 
-                      <div className="mt-4 pt-3 border-t border-white/5 flex gap-2">
+                      <div className="mt-4 pt-3 border-t border-[#1e2d45]/50 flex gap-2">
                         <button
                           onClick={() => handleUnfollow(leader.leader_id, leader.full_name)}
-                          className="flex-1 py-1.5 bg-rose-500/10 hover:bg-rose-500 text-rose-400 hover:text-white font-bold rounded-lg text-xs border border-rose-500/20 hover:border-transparent transition-all cursor-pointer text-center"
+                          className="flex-1 py-1.5 bg-[#ff4757]/10 hover:bg-[#ff4757] text-[#ff4757] hover:text-white font-bold rounded-lg text-xs border border-[#ff4757]/20 hover:border-transparent transition-colors cursor-pointer text-center"
                         >
                           Stop Copying
                         </button>
@@ -240,17 +240,17 @@ export default function CopyTradingPage() {
 
           {/* Recent Copy Trades Section */}
           <div className="lg:col-span-1 space-y-4">
-            <h2 className="text-base font-bold font-heading text-white flex items-center gap-2">
-              <ClipboardList size={18} className="text-emerald-400" /> Recent Copy Trades
+            <h2 className="text-base font-bold font-heading text-[#f1f5f9] flex items-center gap-2">
+              <ClipboardList size={18} className="text-[#00d4a8]" /> Recent Copy Trades
             </h2>
 
-            <div className="glass-panel p-5 bg-gradient-to-b from-slate-900 to-slate-950 border border-white/5 rounded-xl min-h-[300px]">
+            <div className="p-5 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl min-h-[300px] hover:border-[#00d4a8]/30 transition-all duration-300">
               {copiedTrades.length === 0 ? (
-                <div className="h-[200px] flex items-center justify-center text-center text-slate-500 text-xs">
+                <div className="h-[200px] flex items-center justify-center text-center text-[#475569] text-xs">
                   No copy trades executed yet.
                 </div>
               ) : (
-                <div className="divide-y divide-white/5 space-y-3.5">
+                <div className="divide-y divide-[#1e2d45]/50 space-y-3.5">
                   {copiedTrades.map((trade) => {
                     const isBuy = trade.title.includes("BUY")
                     const ticker = trade.title.split(" ").pop()
@@ -258,20 +258,20 @@ export default function CopyTradingPage() {
                     return (
                       <div key={trade.id} className="pt-3.5 first:pt-0 flex items-start gap-3">
                         <div className={`p-1.5 rounded-lg shrink-0 ${
-                          isBuy ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/10' : 'bg-rose-500/10 text-rose-400 border border-rose-500/10'
+                          isBuy ? 'bg-[#00d4a8]/10 text-[#00d4a8] border-[#00d4a8]/10' : 'bg-[#ff4757]/10 text-[#ff4757] border-[#ff4757]/10'
                         } border`}>
                           {isBuy ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex justify-between items-baseline gap-1">
-                            <span className="font-bold text-xs text-white uppercase tracking-wide">
+                            <span className="font-bold text-xs text-[#f1f5f9] uppercase tracking-wide font-mono">
                               {ticker}
                             </span>
-                            <span className="text-[9px] text-gray-500 font-mono">
+                            <span className="text-[9px] text-[#475569] font-mono">
                               {formatDate(trade.created_at)}
                             </span>
                           </div>
-                          <p className="text-[10px] text-slate-300 leading-normal mt-0.5">
+                          <p className="text-[10px] text-[#94a3b8] leading-normal mt-0.5">
                             {trade.message}
                           </p>
                         </div>
