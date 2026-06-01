@@ -12,6 +12,14 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
 - **🔰 Guided Onboarding**: A 5-step interactive tour for new users detailing initial virtual capital, chart navigation, and AI signals.
 - **📤 Performance Share Cards**: Export high-resolution PNG performance summary cards of your profile statistics using `html2canvas` with built-in instant sharing links.
 
+### Phase 4 Features Added:
+- **🔍 Stock Screener**: Advanced dashboard grid to filter the top 50 NSE stocks dynamically by sector, AI signals, price ranges, and daily change.
+- **📅 Earnings Calendar**: Tracks upcoming index earnings announcements and recent reports complete with actual EPS vs. estimates and Beat/Miss surprise metrics.
+- **📰 AI Market Summary**: Real-time summary dashboard of NIFTY 50 and SENSEX metrics with daily analyst brief generation powered by Llama 3 on Groq.
+- **⚖️ Compare Stocks**: Side-by-side comparative analyzer evaluating up to three tickers with normalized performance charts and 52-week high/low visual indicators.
+- **🏆 Trading Challenges**: Weekly restricted leagues (e.g. NIFTY IT Sprint, Banking Bonanza, AI Signals Only) enforcing sector and signal rules on trades with real-time participant leaderboards.
+- **🗺️ Sector Heatmap**: An interactive performance map grouping NIFTY stocks by sector, color-coded by daily price percentage changes.
+
 ---
 
 ## Folder Structure
@@ -24,6 +32,7 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
   phase2_schema.sql    → SQL schema for alert system and journal entries
   notifications_schema.sql → SQL schema for the in-app notification bell system
   phase3_schema.sql    → SQL schema for copy trading and onboarding flags
+  phase4_schema.sql    → SQL schema for trading challenges and participant leaderboards
   README.md            → Deployment and running guide
 ```
 
@@ -40,6 +49,7 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
    2. **`phase2_schema.sql`** (Creates alert conditions and journal entries tables).
    3. **`notifications_schema.sql`** (Creates the in-app notifications system).
    4. **`phase3_schema.sql`** (Creates copy trading tracking and profiles onboarding column).
+   5. **`phase4_schema.sql`** (Creates challenges and challenge participants tables with RLS).
 
 ---
 
