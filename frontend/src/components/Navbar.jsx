@@ -10,6 +10,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
   // In-app notifications states
   const [notifications, setNotifications] = useState([])
   const [showNotifPanel, setShowNotifPanel] = useState(false)
+  const [showMoreDropdown, setShowMoreDropdown] = useState(false)
   const unreadCount = notifications.filter(n => !n.is_read).length
 
   // Extract username from metadata or email
@@ -160,26 +161,114 @@ export default function Navbar({ activeTab, setActiveTab }) {
             >
               Copy Trading
             </button>
-            <button
-              onClick={() => setActiveTab('analytics')}
-              className={`px-2.5 py-1.5 rounded-lg text-sm font-medium transition-colors flex-shrink-0 cursor-pointer ${
-                activeTab === 'analytics'
-                  ? 'text-[#00d4a8] border-b-2 border-[#00d4a8] pb-0.5 rounded-none'
-                  : 'text-[#94a3b8] hover:text-[#f1f5f9]'
-              }`}
+            <div
+              className="relative"
+              onMouseLeave={() => setShowMoreDropdown(false)}
             >
-              Analytics
-            </button>
-            <button
-              onClick={() => setActiveTab('leaderboard')}
-              className={`px-2.5 py-1.5 rounded-lg text-sm font-medium transition-colors flex-shrink-0 cursor-pointer ${
-                activeTab === 'leaderboard'
-                  ? 'text-[#00d4a8] border-b-2 border-[#00d4a8] pb-0.5 rounded-none'
-                  : 'text-[#94a3b8] hover:text-[#f1f5f9]'
-              }`}
-            >
-              Leaderboard
-            </button>
+              <button
+                onClick={() => setShowMoreDropdown(!showMoreDropdown)}
+                className={`px-2.5 py-1.5 rounded-lg text-sm font-medium transition-colors flex-shrink-0 cursor-pointer flex items-center gap-1 ${
+                  ['analytics', 'leaderboard', 'screener', 'earnings', 'market-summary', 'compare', 'challenges', 'heatmap'].includes(activeTab)
+                    ? 'text-[#00d4a8] border-b-2 border-[#00d4a8] pb-0.5 rounded-none'
+                    : 'text-[#94a3b8] hover:text-[#f1f5f9]'
+                }`}
+              >
+                More <span className="text-[10px]">▼</span>
+              </button>
+
+              {showMoreDropdown && (
+                <div className="absolute left-0 mt-1 w-48 bg-[#111827] border border-[#1e2d45] rounded-xl shadow-2xl py-1.5 z-50">
+                  <button
+                    onClick={() => {
+                      setActiveTab('analytics')
+                      setShowMoreDropdown(false)
+                    }}
+                    className={`w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+                      activeTab === 'analytics' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+                    }`}
+                  >
+                    Analytics
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveTab('leaderboard')
+                      setShowMoreDropdown(false)
+                    }}
+                    className={`w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+                      activeTab === 'leaderboard' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+                    }`}
+                  >
+                    Leaderboard
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveTab('screener')
+                      setShowMoreDropdown(false)
+                    }}
+                    className={`w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+                      activeTab === 'screener' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+                    }`}
+                  >
+                    Screener
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveTab('earnings')
+                      setShowMoreDropdown(false)
+                    }}
+                    className={`w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+                      activeTab === 'earnings' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+                    }`}
+                  >
+                    Earnings Calendar
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveTab('market-summary')
+                      setShowMoreDropdown(false)
+                    }}
+                    className={`w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+                      activeTab === 'market-summary' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+                    }`}
+                  >
+                    Market Summary
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveTab('compare')
+                      setShowMoreDropdown(false)
+                    }}
+                    className={`w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+                      activeTab === 'compare' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+                    }`}
+                  >
+                    Compare Stocks
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveTab('challenges')
+                      setShowMoreDropdown(false)
+                    }}
+                    className={`w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+                      activeTab === 'challenges' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+                    }`}
+                  >
+                    Trading Challenges
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveTab('heatmap')
+                      setShowMoreDropdown(false)
+                    }}
+                    className={`w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+                      activeTab === 'heatmap' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+                    }`}
+                  >
+                    Sector Heatmap
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
 

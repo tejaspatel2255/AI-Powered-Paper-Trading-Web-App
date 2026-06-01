@@ -17,6 +17,14 @@ import { Loader2 } from 'lucide-react'
 import { supabase } from './supabaseClient'
 import { API_BASE_URL } from './config'
 
+// Import 6 new Phase 4 pages
+import ScreenerPage from './pages/ScreenerPage'
+import EarningsPage from './pages/EarningsPage'
+import MarketSummaryPage from './pages/MarketSummaryPage'
+import ComparePage from './pages/ComparePage'
+import ChallengesPage from './pages/ChallengesPage'
+import HeatmapPage from './pages/HeatmapPage'
+
 const API_URL = API_BASE_URL
 
 function AppContent() {
@@ -34,6 +42,12 @@ function AppContent() {
     if (path === '/journal') return 'journal'
     if (path === '/copy-trading') return 'copy-trading'
     if (path === '/portfolio') return 'portfolio'
+    if (path === '/screener') return 'screener'
+    if (path === '/earnings') return 'earnings'
+    if (path === '/market-summary') return 'market-summary'
+    if (path === '/compare') return 'compare'
+    if (path === '/challenges') return 'challenges'
+    if (path === '/heatmap') return 'heatmap'
     return 'dashboard'
   })()
   
@@ -142,6 +156,12 @@ function AppContent() {
               }}
             />
           } />
+          <Route path="/screener" element={<ScreenerPage />} />
+          <Route path="/earnings" element={<EarningsPage />} />
+          <Route path="/market-summary" element={<MarketSummaryPage />} />
+          <Route path="/compare" element={<ComparePage />} />
+          <Route path="/challenges" element={<ChallengesPage />} />
+          <Route path="/heatmap" element={<HeatmapPage />} />
           <Route path="*" element={<DashboardPage initialTicker={selectedTicker} />} />
         </Routes>
       </main>

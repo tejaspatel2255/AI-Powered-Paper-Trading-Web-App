@@ -1,0 +1,302 @@
+import React, { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { supabase } from '../supabaseClient'
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
+
+export default function ScreenerPage() {
+  const navigate = useNavigate()
+  const [stocks, setStocks] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+
+  // Filter States
+  const [sector, setSector] = useState("All")
+  const [signal, setSignal] = useState("All")
+  const [minPrice, setMinPrice] = useState("")
+  const [maxPrice, setMaxPrice] = useState("")
+  const [minChange, setMinChange] = useState("")
+  const [maxChange, setMaxChange] = useState("")
+
+  const fetchScreener = async (applyFilters = false) => {
+    setLoading(true)
+    setError("")
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const token = session?.access_token
+      if (!token) return
+
+      let url = `${API_URL}/api/screener?`
+      if (applyFilters) {
+        if (sector !== "All") url += `sector=${encodeURIComponent(sector)}&`
+        if (signal !== "All") url += `signal=${encodeURIComponent(signal)}&`
+        if (minPrice) url += `min_price=${minPrice}&`
+        if (maxPrice) url += `max_price=${maxPrice}&`
+        if (minChange) url += `min_change=${minChange}&`
+        if (maxChange) url += `max_change=${maxChange}&`
+      }
+
+      const res = await fetch(url, {
+        headers: { Authorization: "Bearer " + token }
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setStocks(data)
+      } else {
+        setError("Failed to fetch screener results")
+      }
+    } catch (err) {
+      console.error(err)
+      setError("An error occurred while loading stock screening list.")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchScreener(false)
+  }, [])
+
+  const handleApply = (e) => {
+    e.preventDefault()
+    fetchScreener(true)
+  }
+
+  const handleReset = () => {
+    setSector("All")
+    setSignal("All")
+    setMinPrice("")
+    setMaxPrice("")
+    setMinChange("")
+    setMaxChange("")
+    fetchScreener(false)
+  }
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 pb-12 space-y-8 text-white">
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <div className="p-2.5 bg-[#00d4a8]/10 rounded-xl text-[#00d4a8] border border-[#00d4a8]/20">
+          🔍
+        </div>
+        <div>
+          <h1 className="text-2xl font-bold font-heading text-[#f1f5f9] tracking-tight m-0">
+            Stock Screener
+          </h1>
+          <p className="text-xs text-[#94a3b8] mt-1">
+            Filter the top 50 NSE stocks based on sectors, AI signals, price ranges, and daily change percentages.
+          </p>
+        </div>
+      </div>
+
+      {/* Filter Panel */}
+      <form onSubmit={handleApply} className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-6 space-y-4 shadow-xl">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          {/* Sector */}
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[10px] uppercase font-bold text-[#94a3b8] tracking-wider">Sector</label>
+            <select
+              value={sector}
+              onChange={(e) => setSector(e.target.value)}
+              className="bg-[#1a2234] border border-[#1e2d45] rounded-lg px-3 py-2 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] w-full"
+            >
+              <option value="All">All Sectors</option>
+              <option value="Technology">Technology</option>
+              <option value="Financial Services">Financial Services</option>
+              <option value="Energy">Energy</option>
+              <option value="Consumer Defensive">Consumer Defensive</option>
+              <option value="Healthcare">Healthcare</option>
+              <option value="Industrials">Industrials</option>
+              <option value="Basic Materials">Basic Materials</option>
+              <option value="Communication Services">Communication Services</option>
+              <option value="Utilities">Utilities</option>
+            </select>
+          </div>
+
+          {/* Signal */}
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[10px] uppercase font-bold text-[#94a3b8] tracking-wider">AI Signal</label>
+            <select
+              value={signal}
+              onChange={(e) => setSignal(e.target.value)}
+              className="bg-[#1a2234] border border-[#1e2d45] rounded-lg px-3 py-2 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] w-full"
+            >
+              <option value="All">All Signals</option>
+              <option value="BUY">🟢 BUY</option>
+              <option value="HOLD">🟡 HOLD</option>
+              <option value="SELL">🔴 SELL</option>
+            </select>
+          </div>
+
+          {/* Price Range */}
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[10px] uppercase font-bold text-[#94a3b8] tracking-wider">Price (INR)</label>
+            <div className="flex gap-2">
+              <input
+                type="number"
+                placeholder="Min"
+                value={minPrice}
+                onChange={(e) => setMinPrice(e.target.value)}
+                className="bg-[#1a2234] border border-[#1e2d45] rounded-lg px-3 py-2 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] w-full"
+              />
+              <input
+                type="number"
+                placeholder="Max"
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(e.target.value)}
+                className="bg-[#1a2234] border border-[#1e2d45] rounded-lg px-3 py-2 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] w-full"
+              />
+            </div>
+          </div>
+
+          {/* Change% Range */}
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[10px] uppercase font-bold text-[#94a3b8] tracking-wider">Change %</label>
+            <div className="flex gap-2">
+              <input
+                type="number"
+                step="0.1"
+                placeholder="Min%"
+                value={minChange}
+                onChange={(e) => setMinChange(e.target.value)}
+                className="bg-[#1a2234] border border-[#1e2d45] rounded-lg px-3 py-2 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] w-full"
+              />
+              <input
+                type="number"
+                step="0.1"
+                placeholder="Max%"
+                value={maxChange}
+                onChange={(e) => setMaxChange(e.target.value)}
+                className="bg-[#1a2234] border border-[#1e2d45] rounded-lg px-3 py-2 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] w-full"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-3 pt-2">
+          <button
+            type="button"
+            onClick={handleReset}
+            className="px-5 py-2 bg-[#1a2234] hover:bg-[#1e2d45] text-[#94a3b8] text-xs font-bold rounded-xl transition-colors cursor-pointer"
+          >
+            Reset Filters
+          </button>
+          <button
+            type="submit"
+            className="px-5 py-2 bg-[#00d4a8] hover:bg-[#00c896] text-[#0a0f1e] text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-lg shadow-[#00d4a8]/10"
+          >
+            Apply Filters
+          </button>
+        </div>
+      </form>
+
+      {/* Results */}
+      <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl overflow-hidden">
+        <div className="p-5 border-b border-[#1e2d45] flex justify-between items-center bg-[#111827]">
+          <span className="text-xs font-semibold text-[#94a3b8]">
+            {loading ? "Scanning..." : `Showing ${stocks.length} of 50 stocks`}
+          </span>
+        </div>
+
+        {error && (
+          <div className="p-8 text-center text-[#ff4757] font-semibold text-sm">
+            ⚠️ {error}
+          </div>
+        )}
+
+        {loading ? (
+          <div className="divide-y divide-[#1e2d45]">
+            {[1, 2, 3, 4, 5].map((idx) => (
+              <div key={idx} className="p-5 animate-pulse flex justify-between items-center">
+                <div className="space-y-2 w-1/3">
+                  <div className="h-4 bg-[#1a2234] rounded w-24"></div>
+                  <div className="h-3 bg-[#1a2234] rounded w-40"></div>
+                </div>
+                <div className="h-4 bg-[#1a2234] rounded w-20"></div>
+                <div className="h-4 bg-[#1a2234] rounded w-16"></div>
+                <div className="h-6 bg-[#1a2234] rounded w-16"></div>
+              </div>
+            ))}
+          </div>
+        ) : !error && stocks.length === 0 ? (
+          <div className="p-12 text-center text-[#94a3b8] text-sm">
+            🔍 No stocks match your filters
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#1e2d45] text-[#94a3b8] text-[10px] uppercase font-bold tracking-wider bg-[#0a0f1e]/40">
+                  <th className="p-5">Stock</th>
+                  <th className="p-5">Sector</th>
+                  <th className="p-5 text-right">Price</th>
+                  <th className="p-5 text-right">Change%</th>
+                  <th className="p-5 text-center">AI Signal</th>
+                  <th className="p-5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1e2d45] text-sm">
+                {stocks.map((row) => (
+                  <tr key={row.ticker} className="hover:bg-[#1a2234]/30 transition-colors">
+                    {/* Stock Name & Ticker */}
+                    <td className="p-5">
+                      <div className="flex flex-col gap-1">
+                        <span className="font-mono font-bold text-xs bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/20 px-2 py-0.5 rounded-lg w-fit">
+                          {row.ticker}
+                        </span>
+                        <span className="text-[#94a3b8] text-xs font-medium">
+                          {row.company_name}
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* Sector */}
+                    <td className="p-5 text-xs text-[#94a3b8] font-medium">
+                      {row.sector}
+                    </td>
+
+                    {/* Price */}
+                    <td className="p-5 text-right font-mono font-bold text-[#f1f5f9]">
+                      ₹{row.current_price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+
+                    {/* Change % */}
+                    <td className={`p-5 text-right font-mono font-bold ${row.change_percent >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
+                      {row.change_percent >= 0 ? `▲ +${row.change_percent.toFixed(2)}%` : `▼ ${row.change_percent.toFixed(2)}%`}
+                    </td>
+
+                    {/* Signal & Confidence */}
+                    <td className="p-5">
+                      <div className="flex flex-col items-center justify-center gap-1">
+                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold font-mono border ${
+                          row.signal === 'BUY' ? 'bg-[#00c896]/10 text-[#00c896] border-[#00c896]/20' :
+                          row.signal === 'SELL' ? 'bg-[#ff4757]/10 text-[#ff4757] border-[#ff4757]/20' :
+                          'bg-[#ffa502]/10 text-[#ffa502] border-[#ffa502]/20'
+                        }`}>
+                          {row.signal}
+                        </span>
+                        <span className="text-[10px] text-[#475569] font-semibold">
+                          {row.confidence}% Conf.
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* Action */}
+                    <td className="p-5 text-right">
+                      <button
+                        onClick={() => navigate('/dashboard', { state: { ticker: row.ticker } })}
+                        className="px-3.5 py-1.5 bg-[#1a2234] hover:bg-[#1e2d45] text-[#00d4a8] font-bold text-xs rounded-lg transition-colors cursor-pointer border border-[#1e2d45]"
+                      >
+                        View →
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

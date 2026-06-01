@@ -1,0 +1,245 @@
+import React, { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { supabase } from '../supabaseClient'
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
+
+export default function EarningsPage() {
+  const navigate = useNavigate()
+  const [activeTab, setActiveTab] = useState("upcoming")
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+  const [data, setData] = useState({ upcoming: [], recent: [] })
+
+  useEffect(() => {
+    const fetchEarnings = async () => {
+      setLoading(true)
+      setError("")
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        const token = session?.access_token
+        if (!token) return
+
+        const res = await fetch(`${API_URL}/api/earnings`, {
+          headers: { Authorization: "Bearer " + token }
+        })
+        if (res.ok) {
+          const result = await res.json()
+          setData(result)
+        } else {
+          setError("Failed to fetch earnings calendar")
+        }
+      } catch (err) {
+        console.error(err)
+        setError("An error occurred while loading the earnings data.")
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchEarnings()
+  }, [])
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 pb-12 space-y-8 text-white">
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <div className="p-2.5 bg-[#ffa502]/10 rounded-xl text-[#ffa502] border border-[#ffa502]/20">
+          📅
+        </div>
+        <div>
+          <h1 className="text-2xl font-bold font-heading text-[#f1f5f9] tracking-tight m-0">
+            Earnings Calendar
+          </h1>
+          <p className="text-xs text-[#94a3b8] mt-1">
+            Track upcoming quarterly reports and review historical earnings reports for leading Indian blue-chip stocks.
+          </p>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-2 p-1 bg-[#111827] border border-[#1e2d45] rounded-xl w-fit">
+        <button
+          onClick={() => setActiveTab("upcoming")}
+          className={`px-5 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+            activeTab === 'upcoming'
+              ? 'bg-[#00d4a8] text-[#0a0f1e]'
+              : 'text-[#94a3b8] hover:text-[#f1f5f9]'
+          }`}
+        >
+          Upcoming Calendar
+        </button>
+        <button
+          onClick={() => setActiveTab("recent")}
+          className={`px-5 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+            activeTab === 'recent'
+              ? 'bg-[#00d4a8] text-[#0a0f1e]'
+              : 'text-[#94a3b8] hover:text-[#f1f5f9]'
+          }`}
+        >
+          Recent Reports (P&L)
+        </button>
+      </div>
+
+      {error && (
+        <div className="p-8 text-center text-[#ff4757] font-semibold text-sm bg-[#111827] border border-[#1e2d45] rounded-2xl">
+          ⚠️ {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl divide-y divide-[#1e2d45] animate-pulse">
+          {[1, 2, 3, 4, 5].map((idx) => (
+            <div key={idx} className="p-5 flex justify-between items-center">
+              <div className="space-y-2 w-1/3">
+                <div className="h-4 bg-[#1a2234] rounded w-24"></div>
+                <div className="h-3 bg-[#1a2234] rounded w-44"></div>
+              </div>
+              <div className="h-4 bg-[#1a2234] rounded w-16"></div>
+              <div className="h-4 bg-[#1a2234] rounded w-20"></div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl overflow-hidden">
+          {activeTab === "upcoming" ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#1e2d45] text-[#94a3b8] text-[10px] uppercase font-bold tracking-wider bg-[#0a0f1e]/40">
+                    <th className="p-5">Stock</th>
+                    <th className="p-5">Earnings Date</th>
+                    <th className="p-5 text-right">EPS Estimate</th>
+                    <th className="p-5 text-center">Days Remaining</th>
+                    <th className="p-5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1e2d45] text-sm">
+                  {data.upcoming.length === 0 ? (
+                    <tr>
+                      <td colSpan="5" className="p-8 text-center text-[#94a3b8] text-xs">
+                        No upcoming earnings scheduled.
+                      </td>
+                    </tr>
+                  ) : (
+                    data.upcoming.map((row) => (
+                      <tr key={row.ticker} className="hover:bg-[#1a2234]/30 transition-colors">
+                        <td className="p-5">
+                          <div className="flex flex-col gap-1">
+                            <span className="font-mono font-bold text-xs bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/20 px-2 py-0.5 rounded-lg w-fit">
+                              {row.ticker}
+                            </span>
+                            <span className="text-[#94a3b8] text-xs font-medium">{row.company_name}</span>
+                          </div>
+                        </td>
+                        <td className="p-5 font-mono font-bold text-[#f1f5f9]">
+                          {new Date(row.earnings_date).toLocaleDateString('en-IN', {
+                            day: 'numeric', month: 'short', year: 'numeric'
+                          })}
+                        </td>
+                        <td className="p-5 text-right font-mono font-semibold text-[#f1f5f9]">
+                          {row.eps_estimate !== null ? `₹${row.eps_estimate.toFixed(2)}` : "—"}
+                        </td>
+                        <td className="p-5 text-center">
+                          {row.is_soon ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-bold font-mono bg-[#ffa502]/10 text-[#ffa502] border border-[#ffa502]/20 animate-pulse">
+                              ⚠️ Soon ({row.days_until} days)
+                            </span>
+                          ) : (
+                            <span className="inline-block px-2.5 py-0.5 rounded-lg text-xs font-semibold font-mono bg-[#1a2234] text-[#94a3b8] border border-[#1e2d45]">
+                              {row.days_until} days
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-5 text-right">
+                          <button
+                            onClick={() => navigate('/dashboard', { state: { ticker: row.ticker } })}
+                            className="px-3 py-1.5 bg-[#1a2234] hover:bg-[#1e2d45] text-[#00d4a8] font-bold text-xs rounded-lg transition-colors cursor-pointer border border-[#1e2d45]"
+                          >
+                            View →
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#1e2d45] text-[#94a3b8] text-[10px] uppercase font-bold tracking-wider bg-[#0a0f1e]/40">
+                    <th className="p-5">Stock</th>
+                    <th className="p-5">Reported Date</th>
+                    <th className="p-5 text-right">EPS Estimate</th>
+                    <th className="p-5 text-right">EPS Actual</th>
+                    <th className="p-5 text-right">Surprise%</th>
+                    <th className="p-5 text-center">Status</th>
+                    <th className="p-5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1e2d45] text-sm">
+                  {data.recent.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" className="p-8 text-center text-[#94a3b8] text-xs">
+                        No recent reports found.
+                      </td>
+                    </tr>
+                  ) : (
+                    data.recent.map((row) => (
+                      <tr key={row.ticker} className="hover:bg-[#1a2234]/30 transition-colors">
+                        <td className="p-5">
+                          <div className="flex flex-col gap-1">
+                            <span className="font-mono font-bold text-xs bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/20 px-2 py-0.5 rounded-lg w-fit">
+                              {row.ticker}
+                            </span>
+                            <span className="text-[#94a3b8] text-xs font-medium">{row.company_name}</span>
+                          </div>
+                        </td>
+                        <td className="p-5 font-mono font-semibold text-[#94a3b8]">
+                          {new Date(row.earnings_date).toLocaleDateString('en-IN', {
+                            day: 'numeric', month: 'short', year: 'numeric'
+                          })}
+                        </td>
+                        <td className="p-5 text-right font-mono font-semibold text-[#94a3b8]">
+                          {row.eps_estimate !== null ? `₹${row.eps_estimate.toFixed(2)}` : "—"}
+                        </td>
+                        <td className="p-5 text-right font-mono font-bold text-[#f1f5f9]">
+                          {row.eps_actual !== null ? `₹${row.eps_actual.toFixed(2)}` : "—"}
+                        </td>
+                        <td className={`p-5 text-right font-mono font-bold ${
+                          row.surprise_percent > 0 ? 'text-[#00c896]' :
+                          row.surprise_percent < 0 ? 'text-[#ff4757]' : 'text-[#94a3b8]'
+                        }`}>
+                          {row.surprise_percent !== null ? (row.surprise_percent > 0 ? `+${row.surprise_percent.toFixed(1)}%` : `${row.surprise_percent.toFixed(1)}%`) : "—"}
+                        </td>
+                        <td className="p-5 text-center">
+                          <span className={`px-2.5 py-0.5 rounded-lg text-xs font-bold font-mono border ${
+                            row.beat_miss === "Beat" ? 'bg-[#00c896]/10 text-[#00c896] border-[#00c896]/20' :
+                            row.beat_miss === "Miss" ? 'bg-[#ff4757]/10 text-[#ff4757] border-[#ff4757]/20' :
+                            'bg-[#1a2234] text-[#94a3b8] border-[#1e2d45]'
+                          }`}>
+                            {row.beat_miss === "Beat" ? "Beat 🚀" : row.beat_miss === "Miss" ? "Miss 📉" : "In-line"}
+                          </span>
+                        </td>
+                        <td className="p-5 text-right">
+                          <button
+                            onClick={() => navigate('/dashboard', { state: { ticker: row.ticker } })}
+                            className="px-3 py-1.5 bg-[#1a2234] hover:bg-[#1e2d45] text-[#00d4a8] font-bold text-xs rounded-lg transition-colors cursor-pointer border border-[#1e2d45]"
+                          >
+                            View →
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
