@@ -7,6 +7,7 @@ import {
   LineChart, Line
 } from 'recharts';
 import { BarChart3, Target, Rocket, Skull, Loader2, RefreshCcw } from 'lucide-react';
+import { API_BASE_URL } from '../config';
 
 const COLORS = ['#00d4a8', '#3b82f6', '#ffa502', '#8b5cf6', '#ff4757', '#06b6d4', '#ec4899', '#14b8a6'];
 
@@ -26,7 +27,7 @@ export default function AnalyticsPage() {
         setLoading(false);
         return;
       }
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/analytics`, {
+      const response = await fetch(`${API_BASE_URL}/api/analytics`, {
         headers: {
           Authorization: `Bearer ${token}`
         }

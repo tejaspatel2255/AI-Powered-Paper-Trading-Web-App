@@ -5,6 +5,7 @@ import html2canvas from 'html2canvas'
 import PortfolioSummary from '../components/PortfolioSummary'
 import HoldingsTable from '../components/HoldingsTable'
 import TradeHistory from '../components/TradeHistory'
+import { API_BASE_URL } from '../config'
 
 export default function PortfolioPage({ onSelectTicker }) {
   const [portfolio, setPortfolio] = useState(null)
@@ -26,7 +27,7 @@ export default function PortfolioPage({ onSelectTicker }) {
       if (!token) throw new Error("No session token found. Please log in.")
 
       // Fetch Portfolio
-      const portfolioRes = await fetch("http://localhost:8000/api/portfolio", {
+      const portfolioRes = await fetch(`${API_BASE_URL}/api/portfolio`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (!portfolioRes.ok) throw new Error("Failed to load portfolio")
@@ -34,7 +35,7 @@ export default function PortfolioPage({ onSelectTicker }) {
       setPortfolio(portfolioData)
 
       // Fetch Trade History
-      const tradesRes = await fetch("http://localhost:8000/api/trades", {
+      const tradesRes = await fetch(`${API_BASE_URL}/api/trades`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (tradesRes.ok) {
@@ -56,7 +57,7 @@ export default function PortfolioPage({ onSelectTicker }) {
       const token = session?.access_token
       if (!token) return
 
-      const res = await fetch("http://localhost:8000/api/portfolio/sharecard", {
+      const res = await fetch(`${API_BASE_URL}/api/portfolio/sharecard`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (res.ok) {

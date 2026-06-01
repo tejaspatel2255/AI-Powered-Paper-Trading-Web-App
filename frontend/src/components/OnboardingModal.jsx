@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { supabase } from '../supabaseClient'
+import { API_BASE_URL } from '../config'
 
 export default function OnboardingModal({ onClose }) {
   const [step, setStep] = useState(1)
@@ -12,7 +13,7 @@ export default function OnboardingModal({ onClose }) {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (token) {
-        await fetch("http://localhost:8000/api/onboarding/complete", {
+        await fetch(`${API_BASE_URL}/api/onboarding/complete`, {
           method: "PATCH",
           headers: { Authorization: "Bearer " + token }
         })

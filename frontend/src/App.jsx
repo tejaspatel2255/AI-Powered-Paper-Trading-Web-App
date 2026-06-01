@@ -15,6 +15,7 @@ import Signup from './pages/Signup'
 import OnboardingModal from './components/OnboardingModal'
 import { Loader2 } from 'lucide-react'
 import { supabase } from './supabaseClient'
+import { API_BASE_URL } from './config'
 
 function AppContent() {
   const { user, loading } = useAuth()
@@ -52,7 +53,7 @@ function AppContent() {
         const token = session?.access_token
         if (!token) return
         
-        const res = await fetch("http://localhost:8000/api/onboarding/status", {
+        const res = await fetch(`${API_BASE_URL}/api/onboarding/status`, {
           headers: { Authorization: "Bearer " + token }
         })
         if (res.ok) {

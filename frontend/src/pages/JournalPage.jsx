@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
 import { BookOpen, Loader2, Sparkles } from 'lucide-react'
+import { API_BASE_URL } from '../config'
 
 const EMOTIONS = [
   { name: 'Confident', emoji: '💪', color: 'text-[#00d4a8] bg-[#00d4a8]/10 border-[#00d4a8]/20' },
@@ -29,7 +30,7 @@ export default function JournalPage() {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (!token) return
-      const response = await fetch("http://localhost:8000/api/journal", {
+      const response = await fetch(`${API_BASE_URL}/api/journal`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (response.ok) {
@@ -74,7 +75,7 @@ export default function JournalPage() {
 
       const formattedTicker = ticker.trim().toUpperCase()
 
-      const response = await fetch("http://localhost:8000/api/journal", {
+      const response = await fetch(`${API_BASE_URL}/api/journal`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -123,7 +124,7 @@ export default function JournalPage() {
       const token = session?.access_token
       if (!token) return
 
-      const response = await fetch(`http://localhost:8000/api/journal/${entryId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/journal/${entryId}`, {
         method: "DELETE",
         headers: { Authorization: "Bearer " + token }
       })

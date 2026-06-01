@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Newspaper, ExternalLink } from 'lucide-react';
+import { API_BASE_URL } from '../config';
 
 export default function NewsSection({ ticker }) {
   const [articles, setArticles] = useState([]);
@@ -10,7 +11,7 @@ export default function NewsSection({ ticker }) {
     setLoading(true);
     try {
       const cleanTicker = ticker.replace('.NS', '').replace('.BO', '');
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/news/${cleanTicker}`);
+      const response = await fetch(`${API_BASE_URL}/api/news/${cleanTicker}`);
       if (!response.ok) throw new Error();
       const data = await response.json();
       setArticles(data);

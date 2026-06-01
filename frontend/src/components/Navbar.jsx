@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../supabaseClient'
 import { TrendingUp, Award, LogOut, User, Star, BarChart3, Bell, BookOpen, Users, Briefcase, X } from 'lucide-react'
+import { API_BASE_URL } from '../config'
 
 export default function Navbar({ activeTab, setActiveTab }) {
   const { user, signOut } = useAuth()
@@ -19,7 +20,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (!token) return
-      const res = await fetch("http://localhost:8000/api/notifications", {
+      const res = await fetch(`${API_BASE_URL}/api/notifications`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (res.ok) {
@@ -36,7 +37,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (!token) return
-      await fetch("http://localhost:8000/api/notifications/read", {
+      await fetch(`${API_BASE_URL}/api/notifications/read`, {
         method: "PATCH",
         headers: { Authorization: "Bearer " + token }
       })
@@ -51,7 +52,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (!token) return
-      await fetch(`http://localhost:8000/api/notifications/${id}`, {
+      await fetch(`${API_BASE_URL}/api/notifications/${id}`, {
         method: "DELETE",
         headers: { Authorization: "Bearer " + token }
       })

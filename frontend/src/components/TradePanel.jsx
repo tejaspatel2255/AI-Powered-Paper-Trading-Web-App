@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Wallet, Info, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { API_BASE_URL } from '../config'
 
 export default function TradePanel({ stock, portfolio, onTradeSuccess, initialType = 'BUY' }) {
   const [tradeType, setTradeType] = useState(initialType) // 'BUY' or 'SELL'
@@ -38,7 +39,7 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
     setMessage(null)
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/trade`, {
+      const response = await fetch(`${API_BASE_URL}/api/trade`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

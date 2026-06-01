@@ -9,6 +9,7 @@ import TradePanel from '../components/TradePanel'
 import HoldingsTable from '../components/HoldingsTable'
 import TradeHistory from '../components/TradeHistory'
 import NewsSection from '../components/NewsSection'
+import { API_BASE_URL } from '../config'
 
 export default function DashboardPage({ initialTicker }) {
   const { getToken } = useAuth()
@@ -51,7 +52,7 @@ export default function DashboardPage({ initialTicker }) {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (!token) return
-      const res = await fetch("http://localhost:8000/api/watchlist", {
+      const res = await fetch(`${API_BASE_URL}/api/watchlist`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (res.ok) {
@@ -77,7 +78,7 @@ export default function DashboardPage({ initialTicker }) {
       console.log("Is currently watched:", isWatched)
 
       if (!isWatched) {
-        const res = await fetch("http://localhost:8000/api/watchlist", {
+        const res = await fetch(`${API_BASE_URL}/api/watchlist`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -99,7 +100,7 @@ export default function DashboardPage({ initialTicker }) {
         }
       } else {
         const res = await fetch(
-          "http://localhost:8000/api/watchlist/" + currentTicker,
+          `${API_BASE_URL}/api/watchlist/${currentTicker}`,
           {
             method: "DELETE",
             headers: { "Authorization": "Bearer " + token }
@@ -134,7 +135,7 @@ export default function DashboardPage({ initialTicker }) {
         localStorage.setItem('sb-token', token)
       }
 
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/portfolio`, {
+      const response = await fetch(`${API_BASE_URL}/api/portfolio`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -153,7 +154,7 @@ export default function DashboardPage({ initialTicker }) {
   const fetchTradeHistory = async () => {
     try {
       const token = await getToken()
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/trades`, {
+      const response = await fetch(`${API_BASE_URL}/api/trades`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -184,7 +185,7 @@ export default function DashboardPage({ initialTicker }) {
         '3M': '3mo',
         '6M': '6mo'
       }
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/stock/${tickerToFetch}?period=${periodMap[activePeriodParam]}`)
+      const response = await fetch(`${API_BASE_URL}/api/stock/${tickerToFetch}?period=${periodMap[activePeriodParam]}`)
       const data = await response.json()
 
       if (!response.ok) {
@@ -209,7 +210,7 @@ export default function DashboardPage({ initialTicker }) {
   const fetchAiSignal = async (tickerToFetch) => {
     setLoadingSignal(true)
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/stock/${tickerToFetch}/signal`)
+      const response = await fetch(`${API_BASE_URL}/api/stock/${tickerToFetch}/signal`)
       if (!response.ok) throw new Error()
       const data = await response.json()
       setAiSignal(data)
@@ -228,7 +229,7 @@ export default function DashboardPage({ initialTicker }) {
   const fetchExplainData = async (tickerToFetch) => {
     setLoadingExplain(true)
     try {
-      const response = await fetch(`http://localhost:8000/api/signal/explain/${tickerToFetch}`)
+      const response = await fetch(`${API_BASE_URL}/api/signal/explain/${tickerToFetch}`)
       if (response.ok) {
         const data = await response.json()
         setExplainData(data)
@@ -256,7 +257,7 @@ export default function DashboardPage({ initialTicker }) {
         showToast("Please log in to set alerts")
         return
       }
-      const response = await fetch("http://localhost:8000/api/alerts", {
+      const response = await fetch(`${API_BASE_URL}/api/alerts`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -289,7 +290,7 @@ export default function DashboardPage({ initialTicker }) {
         const { data: { session } } = await supabase.auth.getSession()
         const token = session?.access_token
         if (!token) return
-        const res = await fetch("http://localhost:8000/api/watchlist", {
+        const res = await fetch(`${API_BASE_URL}/api/watchlist`, {
           headers: { Authorization: "Bearer " + token }
         })
         if (res.ok) {
