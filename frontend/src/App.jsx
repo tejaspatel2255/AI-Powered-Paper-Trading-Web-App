@@ -17,6 +17,8 @@ import { Loader2 } from 'lucide-react'
 import { supabase } from './supabaseClient'
 import { API_BASE_URL } from './config'
 
+const API_URL = API_BASE_URL
+
 function AppContent() {
   const { user, loading } = useAuth()
   const navigate = useNavigate()
@@ -38,35 +40,49 @@ function AppContent() {
   const [authPage, setAuthPage] = useState('login')
   const [selectedTicker, setSelectedTicker] = useState('RELIANCE.NS')
   const [showOnboarding, setShowOnboarding] = useState(false)
+  const [onboardingChecked, setOnboardingChecked] = useState(false)
 
   useEffect(() => {
     const checkOnboarding = async () => {
-      if (!user) return
+      // Check localStorage first (permanent dismiss)
       if (localStorage.getItem('onboarding_dismissed') === 'permanent') {
-        return // don't show modal
+        setOnboardingChecked(true)
+        return
       }
+      // Check sessionStorage (snoozed for session)
       if (sessionStorage.getItem('onboarding_snoozed') === 'true') {
-        return // don't show modal
+        setOnboardingChecked(true)
+        return
       }
+      // Check API status
       try {
         const { data: { session } } = await supabase.auth.getSession()
         const token = session?.access_token
-        if (!token) return
-        
-        const res = await fetch(`${API_BASE_URL}/api/onboarding/status`, {
+        if (!token) {
+          setOnboardingChecked(true)
+          return
+        }
+        const res = await fetch(`${API_URL}/api/onboarding/status`, {
           headers: { Authorization: "Bearer " + token }
         })
         if (res.ok) {
           const data = await res.json()
-          if (data.completed === false) {
+          if (!data.completed) {
             setShowOnboarding(true)
           }
         }
-      } catch (err) {
-        console.error("Error checking onboarding status:", err)
+      } catch (e) {
+        console.error('Onboarding check failed:', e)
       }
+      setOnboardingChecked(true)
     }
-    checkOnboarding()
+    
+    // Only check if user is logged in
+    // Run after a short delay to let auth initialize
+    if (user) {
+      const timer = setTimeout(checkOnboarding, 1500)
+      return () => clearTimeout(timer)
+    }
   }, [user])
 
   const handleTabChange = (tab) => {
@@ -102,10 +118,6 @@ function AppContent() {
     <div className="min-h-screen bg-[#0a0f1e]">
       <Navbar activeTab={activeTab} setActiveTab={handleTabChange} />
       
-      {showOnboarding && (
-        <OnboardingModal onClose={() => setShowOnboarding(false)} />
-      )}
-      
       <main className="container mx-auto">
         <Routes>
           <Route path="/" element={<DashboardPage initialTicker={selectedTicker} />} />
@@ -133,6 +145,12 @@ function AppContent() {
           <Route path="*" element={<DashboardPage initialTicker={selectedTicker} />} />
         </Routes>
       </main>
+
+      {showOnboarding && (
+        <OnboardingModal 
+          onComplete={() => setShowOnboarding(false)} 
+        />
+      )}
     </div>
   )
 }
