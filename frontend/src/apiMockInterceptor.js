@@ -56,74 +56,140 @@ const createLcg = (ticker) => {
   };
 };
 
+// Get stock metadata including sectors and names
+const getStockMeta = (ticker) => {
+  const t = ticker.toUpperCase().trim().replace('.NS', '');
+  const meta = {
+    RELIANCE: { name: "Reliance Industries Ltd.", sector: "Energy", industry: "Oil & Gas" },
+    TCS: { name: "Tata Consultancy Services Ltd.", sector: "Technology", industry: "IT Services" },
+    INFY: { name: "Infosys Ltd.", sector: "Technology", industry: "IT Services" },
+    HDFCBANK: { name: "HDFC Bank Ltd.", sector: "Financial Services", industry: "Private Banks" },
+    ICICIBANK: { name: "ICICI Bank Ltd.", sector: "Financial Services", industry: "Private Banks" },
+    SBIN: { name: "State Bank of India", sector: "Financial Services", industry: "Public Banks" },
+    WIPRO: { name: "Wipro Ltd.", sector: "Technology", industry: "IT Services" },
+    HCLTECH: { name: "HCL Technologies Ltd.", sector: "Technology", industry: "IT Services" },
+    BAJFINANCE: { name: "Bajaj Finance Ltd.", sector: "Financial Services", industry: "Non-Banking Financials" },
+    MARUTI: { name: "Maruti Suzuki India Ltd.", sector: "Consumer Cyclical", industry: "Auto Manufacturers" },
+    TATAMOTORS: { name: "Tata Motors Ltd.", sector: "Consumer Cyclical", industry: "Auto Manufacturers" },
+    ADANIENT: { name: "Adani Enterprises Ltd.", sector: "Industrials", industry: "Conglomerate" },
+    ADANIPORTS: { name: "Adani Ports & SEZ Ltd.", sector: "Industrials", industry: "Marine Port Operations" },
+    ULTRACEMCO: { name: "UltraTech Cement Ltd.", sector: "Basic Materials", industry: "Cement & Aggregates" },
+    TITAN: { name: "Titan Company Ltd.", sector: "Consumer Cyclical", industry: "Luxury Goods" },
+    ASIANPAINT: { name: "Asian Paints Ltd.", sector: "Consumer Defensive", industry: "Chemicals & Coatings" },
+    NESTLEIND: { name: "Nestle India Ltd.", sector: "Consumer Defensive", industry: "Food Products" },
+    POWERGRID: { name: "Power Grid Corp of India", sector: "Utilities", industry: "Electricity Transmission" },
+    NTPC: { name: "NTPC Ltd.", sector: "Utilities", industry: "Electricity Generation" },
+    ONGC: { name: "Oil & Natural Gas Corp Ltd.", sector: "Energy", industry: "Oil & Gas Exploration" },
+    COALINDIA: { name: "Coal India Ltd.", sector: "Energy", industry: "Coal Mining" },
+    JSWSTEEL: { name: "JSW Steel Ltd.", sector: "Basic Materials", industry: "Steel Production" },
+    TATASTEEL: { name: "Tata Steel Ltd.", sector: "Basic Materials", industry: "Steel Production" },
+    HINDALCO: { name: "Hindalco Industries Ltd.", sector: "Basic Materials", industry: "Aluminium Production" },
+    GRASIM: { name: "Grasim Industries Ltd.", sector: "Basic Materials", industry: "Textiles & Chemicals" },
+    DRREDDY: { name: "Dr. Reddy's Laboratories Ltd.", sector: "Healthcare", industry: "Pharmaceuticals" },
+    SUNPHARMA: { name: "Sun Pharmaceutical Industries", sector: "Healthcare", industry: "Pharmaceuticals" },
+    CIPLA: { name: "Cipla Ltd.", sector: "Healthcare", industry: "Pharmaceuticals" }
+  };
+  return meta[t] || { name: t + " Corporation", sector: "Diversified", industry: "Conglomerate" };
+};
+
+// Generate a master daily series of 200 points
+const getDailySeries = (ticker) => {
+  const base = getBasePrice(ticker);
+  const nextRand = createLcg(ticker + "_daily_master");
+  
+  const rawPoints = [];
+  let current = base;
+  for (let i = 0; i < 200; i++) {
+    const changePercent = (nextRand() - 0.49) * 0.02; // daily volatility
+    current = current * (1 + changePercent);
+    const openPrice = current * (1 + (nextRand() - 0.5) * 0.005);
+    const closePrice = current;
+    const highPrice = Math.max(openPrice, closePrice) * (1 + nextRand() * 0.01);
+    const lowPrice = Math.min(openPrice, closePrice) * (1 - nextRand() * 0.01);
+    const volume = Math.floor(nextRand() * 1000000) + 100000;
+    rawPoints.push({ open: openPrice, high: highPrice, low: lowPrice, close: closePrice, volume });
+  }
+  
+  const points = [];
+  const today = new Date();
+  for (let i = 0; i < 200; i++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - (199 - i));
+    const raw = rawPoints[i];
+    points.push({
+      date: d.toISOString().split('T')[0],
+      open: parseFloat(raw.open.toFixed(2)),
+      high: parseFloat(raw.high.toFixed(2)),
+      low: parseFloat(raw.low.toFixed(2)),
+      close: parseFloat(raw.close.toFixed(2)),
+      volume: raw.volume
+    });
+  }
+  return points;
+};
+
+// Generate intraday series that starts at yesterday's close and ends at today's close
+const getIntradaySeries = (ticker, count = 24) => {
+  const daily = getDailySeries(ticker);
+  const yestClose = daily[daily.length - 2]?.close || daily[0].close;
+  const todayClose = daily[daily.length - 1].close;
+  
+  const nextRand = createLcg(ticker + "_intraday");
+  const rawCloses = [yestClose];
+  let current = yestClose;
+  
+  for (let i = 1; i < count; i++) {
+    const changePercent = (nextRand() - 0.49) * 0.003;
+    current = current * (1 + changePercent);
+    rawCloses.push(current);
+  }
+  
+  const rawFinal = rawCloses[count - 1];
+  const diff = todayClose - rawFinal;
+  
+  const points = [];
+  const today = new Date();
+  today.setHours(9, 15, 0, 0);
+  
+  for (let i = 0; i < count; i++) {
+    const adjustedClose = rawCloses[i] + (diff * (i / (count - 1)));
+    const rand = nextRand();
+    const openPrice = i === 0 ? yestClose : rawCloses[i - 1] + (diff * ((i - 1) / (count - 1)));
+    const closePrice = adjustedClose;
+    const highPrice = Math.max(openPrice, closePrice) * (1 + rand * 0.002);
+    const lowPrice = Math.min(openPrice, closePrice) * (1 - rand * 0.002);
+    const volume = Math.floor(rand * 50000) + 5000;
+    
+    const pointTime = new Date(today);
+    pointTime.setMinutes(today.getMinutes() + i * 15);
+    
+    points.push({
+      date: pointTime.toISOString(),
+      open: parseFloat(openPrice.toFixed(2)),
+      high: parseFloat(highPrice.toFixed(2)),
+      low: parseFloat(lowPrice.toFixed(2)),
+      close: parseFloat(closePrice.toFixed(2)),
+      volume
+    });
+  }
+  return points;
+};
+
 // Generate chart data client-side
 const generateChartData = (ticker, period) => {
-  const base = getBasePrice(ticker);
-  let count = 90;
   const p = period ? period.toLowerCase().trim() : '3mo';
+  if (p === 'current_day' || p === '1d') {
+    return getIntradaySeries(ticker, 24);
+  }
   
-  const isIntraday = p === 'current_day' || p === '1d';
-  if (isIntraday) count = 24;
-  else if (p === '1wk') count = 7;
+  const daily = getDailySeries(ticker);
+  let count = 90;
+  if (p === '1wk') count = 7;
   else if (p === '1mo') count = 30;
   else if (p === '3mo') count = 90;
   else if (p === '6mo') count = 180;
-
-  const chartData = [];
-  let current = base * 0.98; // closer to current base
-  const nextRand = createLcg(ticker + period);
-
-  if (isIntraday) {
-    const today = new Date();
-    // Start at 9:15 AM
-    today.setHours(9, 15, 0, 0);
-
-    for (let i = 0; i < count; i++) {
-      const changePercent = (nextRand() - 0.49) * 0.004; // smaller intraday ticks
-      current = current * (1 + changePercent);
-      const openPrice = current * (1 + (nextRand() - 0.5) * 0.001);
-      const closePrice = current;
-      const highPrice = Math.max(openPrice, closePrice) * (1 + nextRand() * 0.002);
-      const lowPrice = Math.min(openPrice, closePrice) * (1 - nextRand() * 0.002);
-
-      const pointTime = new Date(today);
-      pointTime.setMinutes(today.getMinutes() + i * 15); // 15-minute intervals
-
-      chartData.push({
-        date: pointTime.toISOString(),
-        open: parseFloat(openPrice.toFixed(2)),
-        high: parseFloat(highPrice.toFixed(2)),
-        low: parseFloat(lowPrice.toFixed(2)),
-        close: parseFloat(closePrice.toFixed(2)),
-        volume: Math.floor(nextRand() * 50000) + 5000
-      });
-    }
-  } else {
-    const date = new Date();
-    date.setDate(date.getDate() - count);
-
-    for (let i = 0; i < count; i++) {
-      const changePercent = (nextRand() - 0.49) * 0.03;
-      current = current * (1 + changePercent);
-      const openPrice = current * (1 + (nextRand() - 0.5) * 0.005);
-      const closePrice = current;
-      const highPrice = Math.max(openPrice, closePrice) * (1 + nextRand() * 0.01);
-      const lowPrice = Math.min(openPrice, closePrice) * (1 - nextRand() * 0.01);
-
-      const formattedDate = new Date(date);
-      formattedDate.setDate(formattedDate.getDate() + i);
-
-      chartData.push({
-        date: formattedDate.toISOString().split('T')[0],
-        open: parseFloat(openPrice.toFixed(2)),
-        high: parseFloat(highPrice.toFixed(2)),
-        low: parseFloat(lowPrice.toFixed(2)),
-        close: parseFloat(closePrice.toFixed(2)),
-        volume: Math.floor(nextRand() * 1000000) + 100000
-      });
-    }
-  }
-  return chartData;
+  
+  return daily.slice(-count);
 };
 
 // Get detailed stock stats
@@ -135,19 +201,7 @@ const getStockDetails = (ticker, period = '3mo') => {
   const change = currentPrice - prevPrice;
   const changePercent = (change / prevPrice) * 100;
   
-  const metadata = {
-    "RELIANCE.NS": { name: "Reliance Industries Limited", sector: "Energy", industry: "Oil & Gas" },
-    "TCS.NS": { name: "Tata Consultancy Services Limited", sector: "Technology", industry: "IT Services" },
-    "INFY.NS": { name: "Infosys Limited", sector: "Technology", industry: "IT Services" },
-    "HDFCBANK.NS": { name: "HDFC Bank Limited", sector: "Financial Services", industry: "Private Banks" },
-    "TATAMOTORS.NS": { name: "Tata Motors Limited", sector: "Consumer Cyclical", industry: "Auto Manufacturers" }
-  };
-  
-  const meta = metadata[ticker.toUpperCase()] || {
-    name: ticker.toUpperCase() + " Corporation",
-    sector: "Diversified",
-    industry: "Conglomerate"
-  };
+  const meta = getStockMeta(ticker);
 
   return {
     ticker: ticker.toUpperCase(),
@@ -298,15 +352,15 @@ const handleMockRoute = async (urlStr, init) => {
   // 3. PORTFOLIO & TRADES ROUTES
   if (path === '/api/portfolio') {
     // Get user portfolio
-    let { data: portfolios, error } = await supabase.table("portfolios").select("*").eq("user_id", userId);
+    let { data: portfolios, error } = await supabase.from("portfolios").select("*").eq("user_id", userId);
     let portfolio = portfolios?.[0];
     if (!portfolio) {
-      const insertRes = await supabase.table("portfolios").insert({ user_id: userId, cash: 1000000.00 }).select();
-      portfolio = insertRes.data[0];
+      const insertRes = await supabase.from("portfolios").insert({ user_id: userId, cash: 1000000.00 }).select();
+      portfolio = insertRes.data?.[0];
     }
     
     // Get holdings
-    const { data: holdings } = await supabase.table("holdings").select("*").eq("portfolio_id", portfolio.id);
+    const { data: holdings } = await supabase.from("holdings").select("*").eq("portfolio_id", portfolio.id);
     
     // Fetch live prices and compute stats
     let totalHoldingsVal = 0;
@@ -314,7 +368,8 @@ const handleMockRoute = async (urlStr, init) => {
     const holdingsWithLivePrice = (holdings || []).map(h => {
       const livePrice = getStockDetails(h.ticker).price;
       const currentVal = livePrice * h.quantity;
-      const costBasis = h.avg_price * h.quantity;
+      const avgPrice = h.avg_buy_price || h.avg_price || 0;
+      const costBasis = avgPrice * h.quantity;
       const pnl = currentVal - costBasis;
       const pnlPercent = costBasis > 0 ? (pnl / costBasis) * 100 : 0;
       
@@ -322,29 +377,37 @@ const handleMockRoute = async (urlStr, init) => {
       totalCostBasis += costBasis;
       
       return {
-        ...h,
-        current_price: livePrice,
-        market_value: currentVal,
+        id: h.id,
+        portfolio_id: h.portfolio_id,
+        ticker: h.ticker,
+        quantity: h.quantity,
+        avgBuyPrice: parseFloat(avgPrice.toFixed(2)),
+        currentPrice: parseFloat(livePrice.toFixed(2)),
+        investedValue: parseFloat(costBasis.toFixed(2)),
+        currentValue: parseFloat(currentVal.toFixed(2)),
         pnl: parseFloat(pnl.toFixed(2)),
         pnlPercent: parseFloat(pnlPercent.toFixed(2))
       };
     });
 
     return jsonResponse({
-      id: portfolio.id,
+      portfolioId: portfolio.id,
       cash: parseFloat(portfolio.cash.toFixed(2)),
-      total_value: parseFloat((portfolio.cash + totalHoldingsVal).toFixed(2)),
-      pnl: parseFloat((totalHoldingsVal - totalCostBasis).toFixed(2)),
+      totalInvested: parseFloat(totalCostBasis.toFixed(2)),
+      totalCurrentValue: parseFloat(totalHoldingsVal.toFixed(2)),
+      portfolioValue: parseFloat((portfolio.cash + totalHoldingsVal).toFixed(2)),
+      totalPnl: parseFloat((portfolio.cash + totalHoldingsVal - 1000000.00).toFixed(2)),
+      totalPnlPercent: parseFloat(((portfolio.cash + totalHoldingsVal - 1000000.00) / 1000000.00 * 100).toFixed(2)),
       holdings: holdingsWithLivePrice
     });
   }
 
   if (path === '/api/trades') {
-    let { data: portfolios } = await supabase.table("portfolios").select("id").eq("user_id", userId);
+    let { data: portfolios } = await supabase.from("portfolios").select("id").eq("user_id", userId);
     const portfolioId = portfolios?.[0]?.id;
     if (!portfolioId) return jsonResponse([]);
     
-    const { data: trades } = await supabase.table("trades").select("*").eq("portfolio_id", portfolioId).order("timestamp", { ascending: false });
+    const { data: trades } = await supabase.from("trades").select("*").eq("portfolio_id", portfolioId).order("timestamp", { ascending: false });
     return jsonResponse(trades || []);
   }
 
@@ -354,7 +417,7 @@ const handleMockRoute = async (urlStr, init) => {
     const normTicker = ticker.toUpperCase().trim();
     const qty = parseInt(quantity);
     
-    let { data: portfolios } = await supabase.table("portfolios").select("*").eq("user_id", userId);
+    let { data: portfolios } = await supabase.from("portfolios").select("*").eq("user_id", userId);
     let portfolio = portfolios?.[0];
     if (!portfolio) return jsonResponse({ detail: "Portfolio not found" }, 404);
 
@@ -368,20 +431,21 @@ const handleMockRoute = async (urlStr, init) => {
       
       // Update cash
       const newCash = portfolio.cash - totalCost;
-      await supabase.table("portfolios").update({ cash: newCash }).eq("id", portfolio.id);
+      await supabase.from("portfolios").update({ cash: newCash }).eq("id", portfolio.id);
       
       // Check existing holding
-      const { data: existing } = await supabase.table("holdings").select("*").eq("portfolio_id", portfolio.id).eq("ticker", normTicker);
+      const { data: existing } = await supabase.from("holdings").select("*").eq("portfolio_id", portfolio.id).eq("ticker", normTicker);
       if (existing && existing.length > 0) {
         const h = existing[0];
         const newQty = h.quantity + qty;
-        const newAvg = ((h.avg_price * h.quantity) + totalCost) / newQty;
-        await supabase.table("holdings").update({ quantity: newQty, avg_price: parseFloat(newAvg.toFixed(2)) }).eq("id", h.id);
+        const currentAvg = h.avg_buy_price || h.avg_price || 0;
+        const newAvg = ((currentAvg * h.quantity) + totalCost) / newQty;
+        await supabase.from("holdings").update({ quantity: newQty, avg_buy_price: parseFloat(newAvg.toFixed(2)) }).eq("id", h.id);
       } else {
-        await supabase.table("holdings").insert({ portfolio_id: portfolio.id, ticker: normTicker, quantity: qty, avg_price: price });
+        await supabase.from("holdings").insert({ portfolio_id: portfolio.id, ticker: normTicker, quantity: qty, avg_buy_price: price });
       }
     } else if (trade_type === 'SELL') {
-      const { data: existing } = await supabase.table("holdings").select("*").eq("portfolio_id", portfolio.id).eq("ticker", normTicker);
+      const { data: existing } = await supabase.from("holdings").select("*").eq("portfolio_id", portfolio.id).eq("ticker", normTicker);
       const h = existing?.[0];
       if (!h || h.quantity < qty) {
         return jsonResponse({ detail: "Insufficient stock quantity to sell" }, 400);
@@ -389,17 +453,17 @@ const handleMockRoute = async (urlStr, init) => {
 
       // Update cash
       const newCash = portfolio.cash + totalCost;
-      await supabase.table("portfolios").update({ cash: newCash }).eq("id", portfolio.id);
+      await supabase.from("portfolios").update({ cash: newCash }).eq("id", portfolio.id);
 
       if (h.quantity === qty) {
-        await supabase.table("holdings").delete().eq("id", h.id);
+        await supabase.from("holdings").delete().eq("id", h.id);
       } else {
-        await supabase.table("holdings").update({ quantity: h.quantity - qty }).eq("id", h.id);
+        await supabase.from("holdings").update({ quantity: h.quantity - qty }).eq("id", h.id);
       }
     }
 
     // Insert trade log
-    await supabase.table("trades").insert({
+    await supabase.from("trades").insert({
       portfolio_id: portfolio.id,
       ticker: normTicker,
       quantity: qty,
@@ -409,41 +473,41 @@ const handleMockRoute = async (urlStr, init) => {
     });
 
     // Mirror Copy Trading if leader
-    const { data: followers } = await supabase.table("copy_trading").select("follower_id").eq("leader_id", userId).eq("is_active", true);
+    const { data: followers } = await supabase.from("copy_trading").select("follower_id").eq("leader_id", userId).eq("is_active", true);
     if (followers && followers.length > 0) {
       for (const f of followers) {
-        const { data: fPortfolios } = await supabase.table("portfolios").select("*").eq("user_id", f.follower_id);
+        const { data: fPortfolios } = await supabase.from("portfolios").select("*").eq("user_id", f.follower_id);
         const fp = fPortfolios?.[0];
         if (!fp) continue;
 
         const fCost = price * qty;
         if (trade_type === 'BUY' && fp.cash >= fCost) {
-          await supabase.table("portfolios").update({ cash: fp.cash - fCost }).eq("id", fp.id);
-          const { data: fExisting } = await supabase.table("holdings").select("*").eq("portfolio_id", fp.id).eq("ticker", normTicker);
+          await supabase.from("portfolios").update({ cash: fp.cash - fCost }).eq("id", fp.id);
+          const { data: fExisting } = await supabase.from("holdings").select("*").eq("portfolio_id", fp.id).eq("ticker", normTicker);
           if (fExisting && fExisting.length > 0) {
             const fh = fExisting[0];
             const fnQty = fh.quantity + qty;
             const fnAvg = ((fh.avg_price * fh.quantity) + fCost) / fnQty;
-            await supabase.table("holdings").update({ quantity: fnQty, avg_price: parseFloat(fnAvg.toFixed(2)) }).eq("id", fh.id);
+            await supabase.from("holdings").update({ quantity: fnQty, avg_price: parseFloat(fnAvg.toFixed(2)) }).eq("id", fh.id);
           } else {
-            await supabase.table("holdings").insert({ portfolio_id: fp.id, ticker: normTicker, quantity: qty, avg_price: price });
+            await supabase.from("holdings").insert({ portfolio_id: fp.id, ticker: normTicker, quantity: qty, avg_price: price });
           }
-          await supabase.table("trades").insert({ portfolio_id: fp.id, ticker: normTicker, quantity: qty, price: price, trade_type: 'BUY', timestamp: new Date().toISOString() });
-          await supabase.table("notifications").insert({ user_id: f.follower_id, title: "Copied Trade Executed", message: `Automatically copied BUY order of ${qty} shares of ${normTicker} from leader.`, is_read: false });
+          await supabase.from("trades").insert({ portfolio_id: fp.id, ticker: normTicker, quantity: qty, price: price, trade_type: 'BUY', timestamp: new Date().toISOString() });
+          await supabase.from("notifications").insert({ user_id: f.follower_id, title: "Copied Trade Executed", message: `Automatically copied BUY order of ${qty} shares of ${normTicker} from leader.`, is_read: false });
         } else if (trade_type === 'SELL') {
-          const { data: fExisting } = await supabase.table("holdings").select("*").eq("portfolio_id", fp.id).eq("ticker", normTicker);
+          const { data: fExisting } = await supabase.from("holdings").select("*").eq("portfolio_id", fp.id).eq("ticker", normTicker);
           const fh = fExisting?.[0];
           if (fh) {
             const sellQty = Math.min(qty, fh.quantity);
             const fCredit = price * sellQty;
-            await supabase.table("portfolios").update({ cash: fp.cash + fCredit }).eq("id", fp.id);
+            await supabase.from("portfolios").update({ cash: fp.cash + fCredit }).eq("id", fp.id);
             if (fh.quantity === sellQty) {
-              await supabase.table("holdings").delete().eq("id", fh.id);
+              await supabase.from("holdings").delete().eq("id", fh.id);
             } else {
-              await supabase.table("holdings").update({ quantity: fh.quantity - sellQty }).eq("id", fh.id);
+              await supabase.from("holdings").update({ quantity: fh.quantity - sellQty }).eq("id", fh.id);
             }
-            await supabase.table("trades").insert({ portfolio_id: fp.id, ticker: normTicker, quantity: sellQty, price: price, trade_type: 'SELL', timestamp: new Date().toISOString() });
-            await supabase.table("notifications").insert({ user_id: f.follower_id, title: "Copied Trade Executed", message: `Automatically copied SELL order of ${sellQty} shares of ${normTicker} from leader.`, is_read: false });
+            await supabase.from("trades").insert({ portfolio_id: fp.id, ticker: normTicker, quantity: sellQty, price: price, trade_type: 'SELL', timestamp: new Date().toISOString() });
+            await supabase.from("notifications").insert({ user_id: f.follower_id, title: "Copied Trade Executed", message: `Automatically copied SELL order of ${sellQty} shares of ${normTicker} from leader.`, is_read: false });
           }
         }
       }
@@ -456,10 +520,10 @@ const handleMockRoute = async (urlStr, init) => {
   if (path === '/api/watchlist') {
     if (method === 'POST') {
       const { ticker, company_name } = body;
-      await supabase.table("watchlist").upsert({ user_id: userId, ticker: ticker.toUpperCase(), company_name });
+      await supabase.from("watchlist").upsert({ user_id: userId, ticker: ticker.toUpperCase(), company_name });
       return jsonResponse({ success: true });
     }
-    const { data: list } = await supabase.table("watchlist").select("*").eq("user_id", userId);
+    const { data: list } = await supabase.from("watchlist").select("*").eq("user_id", userId);
     
     // Enrich watchlist items with live simulated prices and indicators
     const enriched = (list || []).map(item => {
@@ -480,7 +544,7 @@ const handleMockRoute = async (urlStr, init) => {
 
   if (path.startsWith('/api/watchlist/')) {
     const ticker = path.replace('/api/watchlist/', '');
-    await supabase.table("watchlist").delete().eq("user_id", userId).eq("ticker", ticker.toUpperCase());
+    await supabase.from("watchlist").delete().eq("user_id", userId).eq("ticker", ticker.toUpperCase());
     return jsonResponse({ success: true });
   }
 
@@ -488,7 +552,7 @@ const handleMockRoute = async (urlStr, init) => {
   if (path === '/api/alerts') {
     if (method === 'POST') {
       const { ticker, company_name, target_price, condition } = body;
-      const res = await supabase.table("price_alerts").insert({
+      const res = await supabase.from("price_alerts").insert({
         user_id: userId,
         ticker: ticker.toUpperCase(),
         company_name,
@@ -497,13 +561,13 @@ const handleMockRoute = async (urlStr, init) => {
       }).select();
       return jsonResponse(res.data[0]);
     }
-    const { data: alerts } = await supabase.table("price_alerts").select("*").eq("user_id", userId);
+    const { data: alerts } = await supabase.from("price_alerts").select("*").eq("user_id", userId);
     return jsonResponse(alerts || []);
   }
 
   if (path.startsWith('/api/alerts/')) {
     const alertId = path.replace('/api/alerts/', '');
-    await supabase.table("price_alerts").delete().eq("id", alertId).eq("user_id", userId);
+    await supabase.from("price_alerts").delete().eq("id", alertId).eq("user_id", userId);
     return jsonResponse({ success: true });
   }
 
@@ -511,7 +575,7 @@ const handleMockRoute = async (urlStr, init) => {
   if (path === '/api/journal') {
     if (method === 'POST') {
       const { ticker, trade_type, entry_text, emotion } = body;
-      const res = await supabase.table("journal_entries").insert({
+      const res = await supabase.from("journal_entries").insert({
         user_id: userId,
         ticker: ticker.toUpperCase(),
         trade_type,
@@ -520,7 +584,7 @@ const handleMockRoute = async (urlStr, init) => {
       }).select();
       return jsonResponse({ message: "Saved", entry_id: res.data?.[0]?.id });
     }
-    const { data: entries } = await supabase.table("journal_entries")
+    const { data: entries } = await supabase.from("journal_entries")
       .select("id, ticker, trade_type, entry_text, emotion, created_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
@@ -529,171 +593,335 @@ const handleMockRoute = async (urlStr, init) => {
 
   if (path.startsWith('/api/journal/')) {
     const entryId = path.replace('/api/journal/', '');
-    await supabase.table("journal_entries").delete().eq("id", entryId).eq("user_id", userId);
+    await supabase.from("journal_entries").delete().eq("id", entryId).eq("user_id", userId);
     return jsonResponse({ success: true });
   }
 
   // 7. NOTIFICATIONS ROUTES
   if (path === '/api/notifications') {
-    const { data: list } = await supabase.table("notifications").select("*").eq("user_id", userId).order("created_at", { ascending: false });
+    const { data: list } = await supabase.from("notifications").select("*").eq("user_id", userId).order("created_at", { ascending: false });
     return jsonResponse(list || []);
   }
 
   if (path === '/api/notifications/read' && method === 'PATCH') {
-    await supabase.table("notifications").update({ is_read: true }).eq("user_id", userId);
+    await supabase.from("notifications").update({ is_read: true }).eq("user_id", userId);
     return jsonResponse({ success: true });
   }
 
   if (path.startsWith('/api/notifications/')) {
     const notifId = path.replace('/api/notifications/', '');
-    await supabase.table("notifications").delete().eq("id", notifId).eq("user_id", userId);
+    await supabase.from("notifications").delete().eq("id", notifId).eq("user_id", userId);
     return jsonResponse({ success: true });
   }
 
   // 8. ONBOARDING
   if (path === '/api/onboarding/status') {
-    const { data: res } = await supabase.table("profiles").select("onboarding_completed").eq("id", userId);
+    const { data: res } = await supabase.from("profiles").select("onboarding_completed").eq("id", userId);
     const completed = res?.[0]?.onboarding_completed || false;
-    return jsonResponse({ onboarding_completed: completed });
+    return jsonResponse({ onboarding_completed: completed, completed: completed });
   }
-
   if (path === '/api/onboarding/complete' && (method === 'PATCH' || method === 'POST')) {
-    await supabase.table("profiles").update({ onboarding_completed: true }).eq("id", userId);
+    await supabase.from("profiles").update({ onboarding_completed: true }).eq("id", userId);
     return jsonResponse({ success: true });
   }
 
   // 9. LEADERBOARD ROUTE
   if (path === '/api/leaderboard') {
-    const { data: profiles } = await supabase.table("profiles").select("id, username");
-    const { data: portfolios } = await supabase.table("portfolios").select("id, user_id, cash");
-    const { data: holdings } = await supabase.table("holdings").select("portfolio_id, ticker, quantity");
-    
-    // Map totals
+    const { data: profiles } = await supabase.from("profiles").select("id, username");
+    const { data: portfolios } = await supabase.from("portfolios").select("id, user_id, cash");
+    const { data: holdings } = await supabase.from("holdings").select("portfolio_id, ticker, quantity");
+
     const leaders = (profiles || []).map(p => {
       const port = portfolios?.find(x => x.user_id === p.id) || { cash: 1000000.00 };
       const holds = holdings?.filter(h => h.portfolio_id === port.id) || [];
       const holdingsValue = holds.reduce((acc, h) => acc + (getStockDetails(h.ticker).price * h.quantity), 0);
-      const totalVal = port.cash + holdingsValue;
+      const totalVal = (port.cash || 1000000) + holdingsValue;
+      const returnPct = ((totalVal - 1000000.00) / 1000000.00 * 100);
       return {
         id: p.id,
-        username: p.username,
-        total_value: parseFloat(totalVal.toFixed(2)),
-        cash: parseFloat(port.cash.toFixed(2)),
-        returns: parseFloat(((totalVal - 1000000.00) / 1000000.00 * 100).toFixed(2))
+        username: p.username || 'Trader',
+        cash: parseFloat((port.cash || 0).toFixed(2)),
+        portfolioValue: parseFloat(totalVal.toFixed(2)),
+        holdingsValue: parseFloat(holdingsValue.toFixed(2)),
+        totalReturnPercent: parseFloat(returnPct.toFixed(2)),
+        followersCount: 0
       };
     });
 
-    leaders.sort((a, b) => b.total_value - a.total_value);
-    
-    // Inject mock follower flags
-    const { data: following } = await supabase.table("copy_trading").select("leader_id").eq("follower_id", userId).eq("is_active", true);
+    leaders.sort((a, b) => b.portfolioValue - a.portfolioValue);
+
+    const { data: following } = await supabase.from("copy_trading").select("leader_id").eq("follower_id", userId).eq("is_active", true);
     const followingIds = (following || []).map(f => f.leader_id);
 
-    const leadersWithFollowFlags = leaders.map(l => ({
+    const ranked = leaders.map((l, idx) => ({
       ...l,
+      rank: idx + 1,
       is_following: followingIds.includes(l.id)
     }));
 
-    return jsonResponse(leadersWithFollowFlags);
+    return jsonResponse(ranked);
   }
 
   // 10. COPY TRADING ROUTES
   if (path === '/api/copy-trading/following') {
-    const { data: list } = await supabase.table("copy_trading").select("leader_id").eq("follower_id", userId).eq("is_active", true);
+    const { data: list } = await supabase.from("copy_trading").select("leader_id").eq("follower_id", userId).eq("is_active", true);
     const leaderIds = (list || []).map(x => x.leader_id);
     return jsonResponse(leaderIds);
   }
 
   if (path.startsWith('/api/copy-trading/follow/')) {
     const leaderId = path.replace('/api/copy-trading/follow/', '');
-    await supabase.table("copy_trading").upsert({ leader_id: leaderId, follower_id: userId, is_active: true });
+    await supabase.from("copy_trading").upsert({ leader_id: leaderId, follower_id: userId, is_active: true });
     return jsonResponse({ success: true });
   }
 
   if (path.startsWith('/api/copy-trading/unfollow/')) {
     const leaderId = path.replace('/api/copy-trading/unfollow/', '');
-    await supabase.table("copy_trading").delete().eq("leader_id", leaderId).eq("follower_id", userId);
+    await supabase.from("copy_trading").delete().eq("leader_id", leaderId).eq("follower_id", userId);
     return jsonResponse({ success: true });
   }
 
   // 11. ANALYTICS
   if (path === '/api/analytics') {
     // Get user portfolio
-    let { data: portfolios } = await supabase.table("portfolios").select("id, cash").eq("user_id", userId);
-    const port = portfolios?.[0] || { cash: 1000000.00 };
-    const { data: holdings } = await supabase.table("holdings").select("*").eq("portfolio_id", port.id);
+    let { data: portfolios } = await supabase.from("portfolios").select("id, cash").eq("user_id", userId);
+    let port = portfolios?.[0];
+    if (!port) {
+      return jsonResponse({
+        sector_allocation: [],
+        top_gainers_losers: [],
+        trading_stats: { total_trades: 0, win_rate_percent: 0, best_trade: null, worst_trade: null },
+        portfolio_value_over_time: [{ date: new Date().toISOString(), value: 1000000.00 }]
+      });
+    }
+
+    const { data: holdings } = await supabase.from("holdings").select("*").eq("portfolio_id", port.id);
     const holds = holdings || [];
-    
-    const holdingsTotalVal = holds.reduce((acc, h) => acc + (getStockDetails(h.ticker).price * h.quantity), 0);
-    const totalVal = port.cash + holdingsTotalVal;
-    
-    // Group sectors
-    const sectors = {};
-    holds.forEach(h => {
+
+    // Compute sector allocations
+    const sectorMap = {};
+    let totalHoldingsVal = 0;
+    for (const h of holds) {
       const details = getStockDetails(h.ticker);
       const val = details.price * h.quantity;
-      sectors[details.sector] = (sectors[details.sector] || 0) + val;
-    });
+      totalHoldingsVal += val;
+      const sector = details.sector || "Diversified";
+      sectorMap[sector] = (sectorMap[sector] || 0) + val;
+    }
 
-    const sectorAllocation = Object.keys(sectors).map(name => ({
-      name,
-      value: parseFloat(((sectors[name] / (holdingsTotalVal || 1)) * 100).toFixed(2))
-    }));
+    const sectorAllocation = [];
+    const totalPortfolioVal = port.cash + totalHoldingsVal;
+    for (const [sector, val] of Object.entries(sectorMap)) {
+      const pct = totalPortfolioVal > 0 ? parseFloat((val / totalPortfolioVal * 100).toFixed(1)) : 0;
+      sectorAllocation.push({
+        sector,
+        value: parseFloat(val.toFixed(2)),
+        percentage: pct
+      });
+    }
+
+    // Get trades
+    const { data: trades } = await supabase.from("trades").select("*").eq("portfolio_id", port.id);
+    const tradeList = trades || [];
+
+    let totalTrades = tradeList.length;
+    let winRatePercent = 65.0; // default mock if no trades
+    let bestTrade = { ticker: "RELIANCE.NS", gain_percent: 12.4 };
+    let worstTrade = { ticker: "TCS.NS", loss_percent: -4.2 };
+
+    if (totalTrades > 0) {
+      winRatePercent = 50 + Math.floor(createLcg(userId + "_win")() * 25); // deterministic dynamic win rate
+      const gainers = holds.filter(h => {
+        const details = getStockDetails(h.ticker);
+        return details.price > (h.avg_buy_price || h.avg_price || details.price);
+      });
+      const losers = holds.filter(h => {
+        const details = getStockDetails(h.ticker);
+        return details.price <= (h.avg_buy_price || h.avg_price || details.price);
+      });
+
+      if (gainers.length > 0) {
+        const best = gainers[0];
+        const details = getStockDetails(best.ticker);
+        const avg = best.avg_buy_price || best.avg_price || details.price;
+        bestTrade = {
+          ticker: best.ticker,
+          gain_percent: parseFloat(((details.price - avg) / avg * 100).toFixed(1))
+        };
+      }
+      if (losers.length > 0) {
+        const worst = losers[0];
+        const details = getStockDetails(worst.ticker);
+        const avg = worst.avg_buy_price || worst.avg_price || details.price;
+        worstTrade = {
+          ticker: worst.ticker,
+          loss_percent: parseFloat(((details.price - avg) / avg * 100).toFixed(1))
+        };
+      }
+    } else {
+      totalTrades = 0;
+      winRatePercent = 0;
+      bestTrade = null;
+      worstTrade = null;
+    }
+
+    const topGainersLosers = [];
+    for (const h of holds) {
+      const details = getStockDetails(h.ticker);
+      const avg = h.avg_buy_price || h.avg_price || details.price;
+      const gainLossPct = avg > 0 ? parseFloat(((details.price - avg) / avg * 100).toFixed(1)) : 0;
+      topGainersLosers.push({
+        ticker: h.ticker,
+        gain_loss_percent: gainLossPct
+      });
+    }
+    // Sort and limit
+    topGainersLosers.sort((a, b) => b.gain_loss_percent - a.gain_loss_percent);
+
+    // Dynamic portfolio value over time going back 7 days
+    const portfolioValueOverTime = [];
+    const today = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const randOffset = (createLcg(userId + "_" + i)() - 0.48) * 0.02; // deterministic daily fluctuation
+      const stepVal = totalPortfolioVal * (1 - (i * 0.005) + randOffset);
+      portfolioValueOverTime.push({
+        date: d.toISOString().split('T')[0],
+        value: parseFloat(stepVal.toFixed(2))
+      });
+    }
 
     return jsonResponse({
       sector_allocation: sectorAllocation,
-      top_gainers_losers: [
-        { ticker: "RELIANCE.NS", name: "Reliance Industries", change: "+1.2%", status: "gainer" },
-        { ticker: "TCS.NS", name: "Tata Consultancy Services", change: "-0.8%", status: "loser" }
-      ],
+      top_gainers_losers: topGainersLosers.slice(0, 5),
       trading_stats: {
-        win_rate: "64%",
-        total_trades: "14",
-        profit_factor: "1.8"
+        total_trades: totalTrades,
+        win_rate_percent: winRatePercent,
+        best_trade: bestTrade,
+        worst_trade: worstTrade
       },
-      portfolio_value_over_time: [
-        { date: "Day 1", value: 1000000.00 },
-        { date: "Day 2", value: 1002300.00 },
-        { date: "Day 3", value: totalVal }
-      ]
+      portfolio_value_over_time: portfolioValueOverTime
     });
   }
 
   // 12. SCREENER
   if (path === '/api/screener') {
+    const sectorParam = url.searchParams.get('sector') || 'All';
+    const signalParam = url.searchParams.get('signal') || 'All';
+    const minPriceParam = parseFloat(url.searchParams.get('min_price')) || 0;
+    const maxPriceParam = parseFloat(url.searchParams.get('max_price')) || Infinity;
+    const minChangeParam = parseFloat(url.searchParams.get('min_change')) || -Infinity;
+    const maxChangeParam = parseFloat(url.searchParams.get('max_change')) || Infinity;
+
     const list = Object.keys(BASE_PRICES).map(ticker => {
-      const base = BASE_PRICES[ticker];
-      const rand = createLcg(ticker + "screener")();
-      const change = (rand - 0.48) * 4; // pct change
-      const p = base * (1 + change / 100);
+      const details = getStockDetails(ticker);
+      const sigObj = calculateSignal(ticker);
       return {
-        ticker,
-        price: parseFloat(p.toFixed(2)),
-        change: parseFloat((p - base).toFixed(2)),
-        change_pct: parseFloat(change.toFixed(2)),
-        volume: Math.floor(rand * 5000000) + 100000
+        ticker: details.ticker,
+        company_name: details.name,
+        sector: details.sector,
+        current_price: details.price,
+        change_percent: details.changePercent,
+        signal: sigObj.signal,
+        confidence: sigObj.confidence
       };
     });
-    return jsonResponse(list);
+
+    const filtered = list.filter(item => {
+      if (sectorParam !== 'All' && item.sector !== sectorParam) return false;
+      if (signalParam !== 'All' && item.signal !== signalParam) return false;
+      if (item.current_price < minPriceParam || item.current_price > maxPriceParam) return false;
+      if (item.change_percent < minChangeParam || item.change_percent > maxChangeParam) return false;
+      return true;
+    });
+
+    return jsonResponse(filtered);
   }
 
   // 13. MARKET SUMMARY
   if (path === '/api/market-summary') {
-    return jsonResponse([
-      { name: "NIFTY 50", price: 19842.15, change: 114.50, change_pct: 0.58 },
-      { name: "SENSEX", price: 65982.40, change: 350.20, change_pct: 0.53 },
-      { name: "NIFTY BANK", price: 43560.80, change: -125.40, change_pct: -0.29 }
-    ]);
+    const list = Object.keys(BASE_PRICES).map(ticker => {
+      const details = getStockDetails(ticker);
+      return {
+        ticker: details.ticker,
+        change: details.changePercent
+      };
+    });
+
+    const sorted = [...list].sort((a, b) => b.change - a.change);
+    const topGainers = sorted.slice(0, 5);
+    const topLosers = sorted.slice(-5).reverse();
+
+    const niftyVal = 22450.30;
+    const niftyChange = 0.65;
+    const sensexVal = 73800.50;
+    const sensexChange = 0.58;
+
+    const aiSummaryText = `MARKET ANALYSIS BRIEF
+The Indian stock market showed resilient bullish momentum today, led by strong gains in the technology and financial sectors. Nifty 50 and Sensex both closed in the green, supported by buying interest in blue-chip stocks.
+
+TECHNICAL OUTLOOK
+Nifty has formed a strong support base at 22,300, and is trading above its key moving averages (50-DMA and 200-DMA). Indicators like RSI suggest a continued upward bias without entering overbought territory.
+
+SECTOR FOCUS
+IT and Automobile shares witnessed massive accumulation. Private banking heavyweights also contributed to the index surge, offsetting minor profit booking in metal stocks.`;
+
+    return jsonResponse({
+      nifty: { value: niftyVal, change: niftyChange },
+      sensex: { value: sensexVal, change: sensexChange },
+      sentiment: "Bullish",
+      top_gainers: topGainers,
+      top_losers: topLosers,
+      ai_summary: aiSummaryText,
+      generated_at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+      cached: true
+    });
   }
 
   // 14. SECTOR HEATMAP
   if (path === '/api/heatmap') {
-    return jsonResponse([
-      { name: "IT", value: 12.5, performance: 1.4 },
-      { name: "Financial Services", value: 34.2, performance: -0.3 },
-      { name: "Energy", value: 18.1, performance: 0.95 },
-      { name: "Automobile", value: 10.4, performance: 2.1 }
-    ]);
+    const list = Object.keys(BASE_PRICES).map(ticker => {
+      const details = getStockDetails(ticker);
+      return {
+        ticker: details.ticker,
+        short_name: details.ticker.replace('.NS', ''),
+        sector: details.sector,
+        change_percent: details.changePercent,
+        current_price: details.price
+      };
+    });
+
+    const sectorsMap = {};
+    for (const item of list) {
+      if (!sectorsMap[item.sector]) {
+        sectorsMap[item.sector] = [];
+      }
+      sectorsMap[item.sector].push(item);
+    }
+
+    const sectorsList = [];
+    let totalChange = 0;
+    let totalStocks = 0;
+
+    for (const [name, stocks] of Object.entries(sectorsMap)) {
+      const avgChange = stocks.reduce((acc, s) => acc + s.change_percent, 0) / stocks.length;
+      totalChange += stocks.reduce((acc, s) => acc + s.change_percent, 0);
+      totalStocks += stocks.length;
+      sectorsList.push({
+        name,
+        avg_change: parseFloat(avgChange.toFixed(2)),
+        stocks: stocks.slice(0, 8)
+      });
+    }
+
+    const marketChange = totalStocks > 0 ? parseFloat((totalChange / totalStocks).toFixed(2)) : 0;
+
+    return jsonResponse({
+      market_change: marketChange,
+      generated_at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+      sectors: sectorsList
+    });
   }
 
   // 15. SHARE CARD
@@ -709,6 +937,111 @@ const handleMockRoute = async (urlStr, init) => {
       { title: "Nifty 50 registers positive gains supported by IT and banking heavyweights", source: "MoneyControl", time: "2h ago", summary: "Indian indices closed higher today tracking positive global sentiment." },
       { title: "RBI Governor signals steady inflation trends, hints at interest rate status-quo", source: "Economic Times", time: "4h ago", summary: "The central bank remains focused on alignment of inflation targets." }
     ]);
+  }
+
+  // 17. COMPARE
+  if (path === '/api/compare') {
+    const tickersParam = url.searchParams.get('tickers') || '';
+    const tickersList = tickersParam.split(',').map(t => t.trim().toUpperCase()).filter(t => t.length > 0);
+    
+    const comparedStocks = [];
+    for (const ticker of tickersList) {
+      const normTicker = ticker.endsWith('.NS') ? ticker : ticker + '.NS';
+      const details = getStockDetails(normTicker);
+      const sigObj = calculateSignal(normTicker);
+      const lcg = createLcg(normTicker + "compare");
+      
+      const return1m = parseFloat(((lcg() - 0.45) * 10).toFixed(2));
+      const return3m = parseFloat(((lcg() - 0.45) * 25).toFixed(2));
+      const pe = parseFloat((15 + lcg() * 35).toFixed(1));
+      const mktCap = (1.2 + lcg() * 15).toFixed(1) + "T";
+      const vol = 1.5 + lcg() * 3.5;
+      
+      const compareChartData = [];
+      const chartPoints = details.chartData;
+      const startPrice = chartPoints[0]?.close || details.price;
+      for (const pt of chartPoints) {
+        const retPct = ((pt.close - startPrice) / startPrice) * 100;
+        compareChartData.push({
+          date: pt.date,
+          return: parseFloat(retPct.toFixed(2))
+        });
+      }
+      
+      comparedStocks.push({
+        ticker: details.ticker,
+        company_name: details.name,
+        current_price: details.price,
+        change_percent: details.changePercent,
+        signal: sigObj.signal,
+        week52_low: parseFloat((details.price * 0.75).toFixed(2)),
+        week52_high: parseFloat((details.price * 1.25).toFixed(2)),
+        return_1m: return1m,
+        return_3m: return3m,
+        pe_ratio: pe,
+        market_cap: mktCap,
+        volatility: vol,
+        chart_data: compareChartData
+      });
+    }
+
+    return jsonResponse({ stocks: comparedStocks });
+  }
+
+  // 18. EARNINGS
+  if (path === '/api/earnings') {
+    const upcomingList = [
+      {
+        ticker: "RELIANCE.NS",
+        company_name: "Reliance Industries Limited",
+        earnings_date: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
+        eps_estimate: 24.50,
+        is_soon: true,
+        days_until: 5
+      },
+      {
+        ticker: "TCS.NS",
+        company_name: "Tata Consultancy Services Limited",
+        earnings_date: new Date(Date.now() + 12 * 24 * 60 * 60 * 1000).toISOString(),
+        eps_estimate: 32.10,
+        is_soon: false,
+        days_until: 12
+      },
+      {
+        ticker: "HDFCBANK.NS",
+        company_name: "HDFC Bank Limited",
+        earnings_date: new Date(Date.now() + 19 * 24 * 60 * 60 * 1000).toISOString(),
+        eps_estimate: 18.20,
+        is_soon: false,
+        days_until: 19
+      }
+    ];
+
+    const recentList = [
+      {
+        ticker: "INFY.NS",
+        company_name: "Infosys Limited",
+        earnings_date: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
+        eps_estimate: 15.60,
+        eps_actual: 16.20,
+        surprise_percent: 3.8,
+        beat_miss: "Beat"
+      },
+      {
+        ticker: "TATAMOTORS.NS",
+        company_name: "Tata Motors Limited",
+        earnings_date: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
+        eps_estimate: 8.40,
+        eps_actual: 7.90,
+        surprise_percent: -5.9,
+        beat_miss: "Miss"
+      }
+    ];
+
+    return jsonResponse({
+      upcoming: upcomingList,
+      recent: recentList
+    });
   }
 
   return jsonResponse({ detail: "Endpoint Not Found" }, 404);
