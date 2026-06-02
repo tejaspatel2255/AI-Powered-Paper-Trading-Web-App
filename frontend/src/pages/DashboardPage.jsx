@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { useAnalytics } from '../hooks/useAnalytics'
 import { supabase } from '../supabaseClient'
 import { Search, Loader2, TrendingUp, Sparkles, Star, Bell, HelpCircle } from 'lucide-react'
 import PortfolioSummary from '../components/PortfolioSummary'
@@ -13,6 +14,7 @@ import { API_BASE_URL } from '../config'
 
 export default function DashboardPage({ initialTicker }) {
   const { getToken } = useAuth()
+  const { track } = useAnalytics()
   const navigate = useNavigate()
 
   // Search state
@@ -45,6 +47,33 @@ export default function DashboardPage({ initialTicker }) {
   const [loadingSignal, setLoadingSignal] = useState(false)
   const [loadingPortfolio, setLoadingPortfolio] = useState(true)
   const [stockError, setStockError] = useState(null)
+
+  // Intercept trade requests to log trade executed events
+  useEffect(() => {
+    const originalFetch = window.fetch
+    window.fetch = async function(...args) {
+      const url = args[0]
+      const options = args[1]
+      
+      const response = await originalFetch.apply(this, args)
+      
+      if (typeof url === 'string' && url.includes('/api/trade') && options && options.method === 'POST') {
+        try {
+          if (response.ok) {
+            const body = JSON.parse(options.body)
+            const { trade_type, ticker, quantity } = body
+            track('trade_executed', { type: trade_type, ticker, quantity })
+          }
+        } catch (e) {
+          console.error('Failed to parse intercepted trade body:', e)
+        }
+      }
+      return response
+    }
+    return () => {
+      window.fetch = originalFetch
+    }
+  }, [track])
 
   // Fetch watchlist data
   const fetchWatchlist = async () => {
@@ -194,6 +223,9 @@ export default function DashboardPage({ initialTicker }) {
 
       setStockData(data)
       setCurrentTicker(data.ticker)
+      
+      // Track successful stock search
+      track('stock_searched', { ticker: data.ticker })
 
       // Parallel / sequence calls
       fetchAiSignal(data.ticker)
@@ -457,12 +489,12 @@ export default function DashboardPage({ initialTicker }) {
                   <div className="flex items-center gap-2 mt-2">
                     {/* Watchlist Toggle Button */}
                     <button
-                      onClick={handleWatchToggle}
-                      className={`cursor-pointer transition-colors flex items-center gap-1.5 ${
-                        isWatched
-                          ? "px-3 py-1.5 text-xs font-medium rounded-lg border border-[#00d4a8] text-[#00d4a8] bg-[#00d4a8]/10"
-                          : "px-3 py-1.5 text-xs font-medium rounded-lg border border-[#1e2d45] text-[#94a3b8] bg-transparent hover:border-[#00d4a8] hover:text-[#00d4a8]"
-                      }`}
+                       onClick={handleWatchToggle}
+                       className={`cursor-pointer transition-colors flex items-center gap-1.5 ${
+                         isWatched
+                           ? "px-3 py-1.5 text-xs font-medium rounded-lg border border-[#00d4a8] text-[#00d4a8] bg-[#00d4a8]/10"
+                           : "px-3 py-1.5 text-xs font-medium rounded-lg border border-[#1e2d45] text-[#94a3b8] bg-transparent hover:border-[#00d4a8] hover:text-[#00d4a8]"
+                       }`}
                     >
                       {isWatched ? "★ WATCHING" : "☆ WATCH"}
                     </button>

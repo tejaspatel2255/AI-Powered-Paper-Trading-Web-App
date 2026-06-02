@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /portfolio
+Disallow: /watchlist
+Disallow: /alerts
+Disallow: /journal
+Sitemap: https://ai-powered-paper-trading-web-app.vercel.app/sitemap.xml

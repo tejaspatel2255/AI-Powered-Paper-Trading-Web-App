@@ -1,16 +1,23 @@
-# Node / Frontend
+# ========================================================
+# Node / Frontend Build & Modules
+# ========================================================
 node_modules/
 frontend/node_modules/
 dist/
 frontend/dist/
 .eslintcache
+.rolldown/
+.vite/
 
-# Python / Backend
+# ========================================================
+# Python / Backend Environments & Cache
+# ========================================================
 __pycache__/
 backend/__pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.ipynb_checkpoints/
 venv/
 backend/venv/
 .venv/
@@ -18,7 +25,9 @@ backend/.venv/
 env/
 backend/env/
 
+# ========================================================
 # Environment Variables & Secrets
+# ========================================================
 .env
 .env.local
 .env.*.local
@@ -26,18 +35,43 @@ backend/.env
 frontend/.env
 frontend/.env.local
 frontend/.env.*.local
-*.log
 .secrets
+*.key
+*.pem
 
+# ========================================================
+# Log Files
+# ========================================================
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# ========================================================
 # IDEs and Editors
+# ========================================================
 .vscode/
+!.vscode/extensions.json
 .idea/
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.swp
+*.swo
+.project
+.classpath
+.settings/
 
-# OS Files
+# ========================================================
+# OS / System Specific
+# ========================================================
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
 Thumbs.db

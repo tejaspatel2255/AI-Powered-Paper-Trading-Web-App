@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI, Depends, HTTPException, Header, status
+from fastapi import FastAPI, Depends, HTTPException, Header, status, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any
@@ -29,6 +29,41 @@ app.add_middleware(
 
 # Initialize Groq client
 groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+
+# ========================================================
+# RATE LIMITING SYSTEM
+# ========================================================
+class RateLimiter:
+    def __init__(self):
+        # Dictionary structure: {ip: {endpoint: [timestamps]}}
+        self.requests = {}
+
+    def check_limit(self, ip: str, endpoint: str, limit: int, window: int = 60):
+        now = time.time()
+        if ip not in self.requests:
+            self.requests[ip] = {}
+        if endpoint not in self.requests[ip]:
+            self.requests[ip][endpoint] = []
+            
+        # Prune timestamps older than window (60s)
+        self.requests[ip][endpoint] = [t for t in self.requests[ip][endpoint] if now - t < window]
+        
+        # Check limit
+        if len(self.requests[ip][endpoint]) >= limit:
+            oldest = self.requests[ip][endpoint][0]
+            retry_after = int(window - (now - oldest))
+            if retry_after <= 0:
+                retry_after = 1
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Rate limit exceeded. Please try again after {retry_after} seconds.",
+                headers={"Retry-After": str(retry_after)}
+            )
+            
+        # Add current timestamp
+        self.requests[ip][endpoint].append(now)
+
+rate_limiter = RateLimiter()
 
 # ========================================================
 # CACHING SYSTEM FOR HEAVY ROUTES
@@ -172,7 +207,7 @@ def get_current_price(ticker: str) -> float:
     except Exception as e:
         print(f"Error fetching price for {ticker}: {e}")
         try:
-            df = yf.download(ticker, period="5d", progress=False)
+            df = yf.download(ticker, period="5d", period_override="5d", progress=False)
             if not df.empty:
                 if isinstance(df.columns, pd.MultiIndex):
                     df.columns = df.columns.get_level_values(0)
@@ -442,13 +477,18 @@ def get_portfolio(user_id: str = Depends(get_user_id)):
 
 # 4. EXECUTE TRADE: Buy or Sell stocks at current price
 @app.post("/api/trade")
-def execute_trade(trade: TradeRequest, user_id: str = Depends(get_user_id)):
+def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(get_user_id)):
     norm_ticker = normalize_ticker(trade.ticker)
     trade_type = trade.trade_type.strip().upper()
     qty = trade.quantity
     
     if trade_type not in ["BUY", "SELL"]:
         raise HTTPException(status_code=400, detail="Invalid trade_type.")
+        
+    # Rate limit check dynamically per trade_type (BUY vs SELL)
+    client_ip = request.client.host
+    endpoint = f"/api/trade/{trade_type.lower()}"
+    rate_limiter.check_limit(client_ip, endpoint, limit=3)
         
     price = get_current_price(norm_ticker)
     total_cost = price * qty
@@ -618,7 +658,7 @@ def execute_trade(trade: TradeRequest, user_id: str = Depends(get_user_id)):
                         "message": f"Auto-copied a BUY of {copy_qty} shares of {norm_ticker} at ₹{price}",
                         "type": "info",
                         "is_read": False
-                    }).execute()
+                     }).execute()
                 
                 elif trade_type == "SELL":
                     existing = supabase.table("holdings").select("*").eq("portfolio_id", fpid).eq("ticker", norm_ticker).execute().data
@@ -1223,7 +1263,8 @@ def get_portfolio_analytics(user_id: str = Depends(get_user_id)):
 
 # 1. AI SIGNAL EXPLAINER
 @app.get("/api/signal/explain/{ticker}")
-def get_signal_explanation(ticker: str):
+def get_signal_explanation(ticker: str, request: Request):
+    rate_limiter.check_limit(request.client.host, "/api/signal/explain", limit=5)
     norm_ticker = normalize_ticker(ticker)
     try:
         df = yf.download(norm_ticker, period="6mo", progress=False)
@@ -1770,6 +1811,7 @@ def get_followers_count(user_id: str):
 # FEATURE 1: GET SCREENER
 @app.get("/api/screener")
 def get_screener(
+    request: Request,
     sector: str = None,
     signal: str = None,
     min_price: float = None,
@@ -1778,6 +1820,7 @@ def get_screener(
     max_change: float = None,
     user_id: str = Depends(get_user_id)
 ):
+    rate_limiter.check_limit(request.client.host, "/api/screener", limit=10)
     cached = get_cached("screener_data", 5)
     if cached is not None:
         screener_results = cached
@@ -2006,7 +2049,8 @@ def get_earnings(user_id: str = Depends(get_user_id)):
 
 # FEATURE 3: GET AI MARKET SUMMARY
 @app.get("/api/market-summary")
-def get_market_summary(refresh: bool = False, user_id: str = Depends(get_user_id)):
+def get_market_summary(request: Request, refresh: bool = False, user_id: str = Depends(get_user_id)):
+    rate_limiter.check_limit(request.client.host, "/api/market-summary", limit=10)
     if not refresh:
         cached = get_cached("market_summary_data", 30)
         if cached is not None:

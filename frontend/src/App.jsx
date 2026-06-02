@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import Navbar from './components/Navbar'
 import DashboardPage from './pages/DashboardPage'
@@ -11,7 +11,7 @@ import JournalPage from './pages/JournalPage'
 import CopyTradingPage from './pages/CopyTradingPage'
 import PortfolioPage from './pages/PortfolioPage'
 import Login from './pages/Login'
-import Signup from './pages/Signup'
+import RegisterPage from './pages/RegisterPage'
 import OnboardingModal from './components/OnboardingModal'
 import { Loader2 } from 'lucide-react'
 import { supabase } from './supabaseClient'
@@ -24,6 +24,12 @@ import MarketSummaryPage from './pages/MarketSummaryPage'
 import ComparePage from './pages/ComparePage'
 import ChallengesPage from './pages/ChallengesPage'
 import HeatmapPage from './pages/HeatmapPage'
+
+// Import new elements
+import ErrorBoundary from './components/ErrorBoundary'
+import LandingPage from './pages/LandingPage'
+import NotFoundPage from './pages/NotFoundPage'
+import PWAInstallBanner from './components/PWAInstallBanner'
 
 const API_URL = API_BASE_URL
 
@@ -51,7 +57,6 @@ function AppContent() {
     return 'dashboard'
   })()
   
-  const [authPage, setAuthPage] = useState('login')
   const [selectedTicker, setSelectedTicker] = useState('RELIANCE.NS')
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [onboardingChecked, setOnboardingChecked] = useState(false)
@@ -100,7 +105,7 @@ function AppContent() {
   }, [user])
 
   const handleTabChange = (tab) => {
-    const targetPath = tab === 'dashboard' ? '/' : `/${tab}`
+    const targetPath = tab === 'dashboard' ? '/dashboard' : `/${tab}`
     navigate(targetPath)
   }
 
@@ -114,15 +119,39 @@ function AppContent() {
     )
   }
 
-  // Unauthenticated Flow (Protected router redirection)
+  // Unauthenticated Flow
   if (!user) {
     return (
-      <div className="min-h-screen bg-[#0a0f1e] py-12">
-        {authPage === 'login' ? (
-          <Login onNavigateToSignup={() => setAuthPage('signup')} />
-        ) : (
-          <Signup onNavigateToLogin={() => setAuthPage('login')} />
-        )}
+      <div className="min-h-screen bg-[#0a0f1e]">
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={
+            <div className="py-12">
+              <Login onNavigateToSignup={() => navigate('/register')} />
+            </div>
+          } />
+          <Route path="/register" element={
+            <div className="py-12">
+              <RegisterPage onNavigateToLogin={() => navigate('/login')} />
+            </div>
+          } />
+          <Route path="/dashboard" element={<Navigate to="/login" replace />} />
+          <Route path="/watchlist" element={<Navigate to="/login" replace />} />
+          <Route path="/alerts" element={<Navigate to="/login" replace />} />
+          <Route path="/journal" element={<Navigate to="/login" replace />} />
+          <Route path="/analytics" element={<Navigate to="/login" replace />} />
+          <Route path="/leaderboard" element={<Navigate to="/login" replace />} />
+          <Route path="/copy-trading" element={<Navigate to="/login" replace />} />
+          <Route path="/portfolio" element={<Navigate to="/login" replace />} />
+          <Route path="/screener" element={<Navigate to="/login" replace />} />
+          <Route path="/earnings" element={<Navigate to="/login" replace />} />
+          <Route path="/market-summary" element={<Navigate to="/login" replace />} />
+          <Route path="/compare" element={<Navigate to="/login" replace />} />
+          <Route path="/challenges" element={<Navigate to="/login" replace />} />
+          <Route path="/heatmap" element={<Navigate to="/login" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+        <PWAInstallBanner />
       </div>
     )
   }
@@ -134,7 +163,11 @@ function AppContent() {
       
       <main className="container mx-auto">
         <Routes>
-          <Route path="/" element={<DashboardPage initialTicker={selectedTicker} />} />
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/login" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/register" element={<Navigate to="/dashboard" replace />} />
+          
+          <Route path="/dashboard" element={<DashboardPage initialTicker={selectedTicker} />} />
           <Route path="/watchlist" element={
             <WatchlistPage 
               onSelectTicker={(ticker) => {
@@ -162,7 +195,7 @@ function AppContent() {
           <Route path="/compare" element={<ComparePage />} />
           <Route path="/challenges" element={<ChallengesPage />} />
           <Route path="/heatmap" element={<HeatmapPage />} />
-          <Route path="*" element={<DashboardPage initialTicker={selectedTicker} />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
 
@@ -171,16 +204,20 @@ function AppContent() {
           onComplete={() => setShowOnboarding(false)} 
         />
       )}
+
+      <PWAInstallBanner />
     </div>
   )
 }
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <AuthProvider>
+          <AppContent />
+        </AuthProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   )
 }
