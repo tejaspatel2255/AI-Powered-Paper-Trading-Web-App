@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../supabaseClient'
-import { TrendingUp, Award, LogOut, User, Star, BarChart3, Bell, BookOpen, Users, Briefcase, X } from 'lucide-react'
+import { TrendingUp, Award, LogOut, User, Star, BarChart3, Bell, BookOpen, Users, Briefcase, X, Menu } from 'lucide-react'
 import { API_BASE_URL } from '../config'
 
 export default function Navbar({ activeTab, setActiveTab }) {
@@ -11,6 +11,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
   const [notifications, setNotifications] = useState([])
   const [showNotifPanel, setShowNotifPanel] = useState(false)
   const [showMoreDropdown, setShowMoreDropdown] = useState(false)
+  const [showMobileMenu, setShowMobileMenu] = useState(false)
   const unreadCount = notifications.filter(n => !n.is_read).length
 
   // Extract username from metadata or email
@@ -82,7 +83,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
   }, [user])
 
   return (
-    <nav className="sticky top-0 z-50 bg-[#0a0f1e] border-b border-[#1e2d45] px-6 py-4 mb-6">
+    <nav className="sticky top-0 z-50 bg-[#0a0f1e]/95 backdrop-blur-md border-b border-[#1e2d45] px-4 md:px-6 py-4 mb-6">
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
         
         {/* Logo */}
@@ -93,14 +94,14 @@ export default function Navbar({ activeTab, setActiveTab }) {
           <span className="font-heading font-bold text-xl text-[#00d4a8] tracking-tight">
             StockSensei
           </span>
-          <span className="bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 text-xs px-2 py-0.5 rounded-md font-medium">
+          <span className="bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 text-xs px-2 py-0.5 rounded-md font-medium hidden sm:inline-block">
             NSE/BSE
           </span>
         </div>
 
-        {/* Navigation Tabs */}
+        {/* Desktop Navigation Tabs (Hidden on mobile/tablet) */}
         {user && (
-          <div className="flex items-center gap-1 py-1 px-1">
+          <div className="hidden lg:flex items-center gap-1 py-1 px-1">
             <button
               onClick={() => setActiveTab('dashboard')}
               className={`px-2.5 py-1.5 rounded-lg text-sm font-medium transition-colors flex-shrink-0 cursor-pointer ${
@@ -274,7 +275,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
 
         {/* User Info & Actions */}
         {user ? (
-          <div className="flex items-center gap-3 relative flex-shrink-0">
+          <div className="flex items-center gap-2 md:gap-3 relative flex-shrink-0">
             {/* Notification Bell Icon */}
             <div className="relative">
               <button
@@ -344,22 +345,156 @@ export default function Navbar({ activeTab, setActiveTab }) {
               )}
             </div>
 
-            <div className="hidden md:flex items-center gap-2 bg-[#1a2234] border border-[#1e2d45] px-3 py-1.5 rounded-lg text-xs">
+            {/* Profile tag - hidden on small mobile screen */}
+            <div className="hidden sm:flex items-center gap-2 bg-[#1a2234] border border-[#1e2d45] px-3 py-1.5 rounded-lg text-xs">
               <User size={14} className="text-[#00d4a8]" />
               <span className="text-[#f1f5f9] font-medium">{username}</span>
             </div>
+            
+            {/* Logout button */}
             <button
               onClick={signOut}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#ff4757] hover:text-[#ff6b7a] transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-2 md:px-3 py-1.5 rounded-lg text-xs font-medium text-[#ff4757] hover:text-[#ff6b7a] transition-colors cursor-pointer"
             >
               <LogOut size={14} />
-              <span>Logout</span>
+              <span className="hidden sm:inline">Logout</span>
+            </button>
+
+            {/* Mobile Hamburger menu button (Visible only on mobile/tablet < 1024px) */}
+            <button
+              onClick={() => setShowMobileMenu(!showMobileMenu)}
+              className="lg:hidden p-2 rounded-lg text-[#94a3b8] hover:text-[#00d4a8] border border-transparent hover:bg-[#1a2234] transition-colors cursor-pointer flex items-center justify-center"
+              aria-label="Toggle navigation menu"
+            >
+              {showMobileMenu ? <X size={20} /> : <Menu size={20} />}
             </button>
           </div>
         ) : (
           <div className="text-xs text-[#94a3b8] font-medium">Not Signed In</div>
         )}
       </div>
+
+      {/* Mobile Drawer (Visible only when open and width is under 1024px) */}
+      {user && showMobileMenu && (
+        <div className="lg:hidden mt-4 pt-4 border-t border-[#1e2d45] flex flex-col gap-1.5 animate-fade-in max-h-[70vh] overflow-y-auto">
+          <button
+            onClick={() => { setActiveTab('dashboard'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'dashboard' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Dashboard
+          </button>
+          <button
+            onClick={() => { setActiveTab('portfolio'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'portfolio' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Portfolio
+          </button>
+          <button
+            onClick={() => { setActiveTab('watchlist'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'watchlist' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Watchlist
+          </button>
+          <button
+            onClick={() => { setActiveTab('alerts'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'alerts' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Alerts
+          </button>
+          <button
+            onClick={() => { setActiveTab('journal'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'journal' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Journal
+          </button>
+          <button
+            onClick={() => { setActiveTab('copy-trading'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'copy-trading' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Copy Trading
+          </button>
+
+          <div className="h-px bg-[#1e2d45] my-2" />
+          <span className="text-[10px] font-bold text-[#475569] uppercase tracking-wider px-4 mb-1 block">More Services</span>
+
+          <button
+            onClick={() => { setActiveTab('analytics'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2 rounded-xl text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'analytics' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Analytics
+          </button>
+          <button
+            onClick={() => { setActiveTab('leaderboard'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2 rounded-xl text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'leaderboard' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Leaderboard
+          </button>
+          <button
+            onClick={() => { setActiveTab('screener'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2 rounded-xl text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'screener' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Screener
+          </button>
+          <button
+            onClick={() => { setActiveTab('earnings'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2 rounded-xl text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'earnings' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Earnings Calendar
+          </button>
+          <button
+            onClick={() => { setActiveTab('market-summary'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2 rounded-xl text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'market-summary' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Market Summary
+          </button>
+          <button
+            onClick={() => { setActiveTab('compare'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2 rounded-xl text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'compare' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Compare Stocks
+          </button>
+          <button
+            onClick={() => { setActiveTab('challenges'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2 rounded-xl text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'challenges' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Trading Challenges
+          </button>
+          <button
+            onClick={() => { setActiveTab('heatmap'); setShowMobileMenu(false); }}
+            className={`w-full text-left px-4 py-2 rounded-xl text-xs font-semibold hover:bg-[#1a2234] hover:text-[#00d4a8] transition-colors cursor-pointer ${
+              activeTab === 'heatmap' ? 'text-[#00d4a8] bg-[#1a2234]/50' : 'text-[#94a3b8]'
+            }`}
+          >
+            Sector Heatmap
+          </button>
+        </div>
+      )}
     </nav>
   )
 }
