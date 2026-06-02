@@ -209,7 +209,7 @@ const calculateSignal = (ticker) => {
 
 // Interceptor Router
 const handleMockRoute = async (urlStr, init) => {
-  const url = new URL(urlStr);
+  const url = new URL(urlStr, window.location.origin);
   const path = url.pathname;
   const method = init?.method?.toUpperCase() || 'GET';
   const body = init?.body ? JSON.parse(init.body) : null;
@@ -460,7 +460,22 @@ const handleMockRoute = async (urlStr, init) => {
       return jsonResponse({ success: true });
     }
     const { data: list } = await supabase.table("watchlist").select("*").eq("user_id", userId);
-    return jsonResponse(list || []);
+    
+    // Enrich watchlist items with live simulated prices and indicators
+    const enriched = (list || []).map(item => {
+      const details = getStockDetails(item.ticker);
+      const signalData = calculateSignal(item.ticker);
+      return {
+        ticker: item.ticker,
+        company_name: item.company_name || item.ticker,
+        current_price: details.price,
+        change_percent: details.changePercent,
+        signal: signalData.signal,
+        added_at: item.created_at || ""
+      };
+    });
+    
+    return jsonResponse(enriched);
   }
 
   if (path.startsWith('/api/watchlist/')) {
@@ -495,17 +510,20 @@ const handleMockRoute = async (urlStr, init) => {
   // 6. JOURNAL ROUTE
   if (path === '/api/journal') {
     if (method === 'POST') {
-      const { title, content, tags, sentiment } = body;
+      const { ticker, trade_type, entry_text, emotion } = body;
       const res = await supabase.table("journal_entries").insert({
         user_id: userId,
-        title,
-        content,
-        tags,
-        sentiment: sentiment || 'neutral'
+        ticker: ticker.toUpperCase(),
+        trade_type,
+        entry_text,
+        emotion: emotion || 'Neutral'
       }).select();
-      return jsonResponse(res.data[0]);
+      return jsonResponse({ message: "Saved", entry_id: res.data?.[0]?.id });
     }
-    const { data: entries } = await supabase.table("journal_entries").select("*").eq("user_id", userId).order("created_at", { ascending: false });
+    const { data: entries } = await supabase.table("journal_entries")
+      .select("id, ticker, trade_type, entry_text, emotion, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
     return jsonResponse(entries || []);
   }
 
