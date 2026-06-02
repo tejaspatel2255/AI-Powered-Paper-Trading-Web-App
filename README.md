@@ -11,7 +11,11 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
 - **Fluid Layout Boundaries**: Replaced hardcoded width limits on parent containers with dynamic CSS grid tracks (`repeat(auto-fit, minmax(280px, 1fr))`) and Flexbox layouts.
 - **Glassmorphic Navigation Bar**: Collapses into a responsive hamburger panel on viewport widths under `768px` for smooth mobile browsing.
 
-### 🛡️ 2. Production Rate Limiting
+### 🔍 2. Live Search Autocomplete & Supported Assets Catalog
+- **Interactive Autocomplete**: Predicts and filters stocks dynamically based on ticker symbols, company names, or sectors as you type in the search bar.
+- **Market Assets Directory**: A beautiful, popover overlay modal listing all predefined Indian Nifty 50 assets grouped with sectors, making asset selection seamless.
+
+### 🛡️ 3. Production Rate Limiting
 - **Thread-safe Rate Limiter**: Added a custom python class inside the FastAPI server tracking IP request frequencies.
 - **Protected Endpoints**:
   - `GET /api/signal/explain/{ticker}` (5 requests per 60s)
@@ -20,24 +24,24 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
   - `GET /api/screener` (10 requests per 60s)
 - **Error Response Protocol**: Triggers an HTTP 429 Too Many Requests response carrying client error notices and custom `Retry-After` headers.
 
-### 📲 3. Progressive Web App (PWA) Integration
+### 📲 4. Progressive Web App (PWA) Integration
 - **Web App Manifest (`manifest.json`)**: Outlines stock-trading application colors, name properties, PWA modes, and launcher icon assets.
 - **Vector Branding Icon (`favicon.svg`)**: Polished SVG icon used for multi-resolution browser favicons and splash-screens.
 - **PWA Install Banner (`PWAInstallBanner.jsx`)**: Displays custom prompt overlays asking users to add StockSensei to their homescreen after their 3rd session visit (tracked via `localStorage`).
 
-### 📈 4. PostHog Client Analytics
+### 📈 5. PostHog Client Analytics
 - **Identity Dispatching**: Connects registered emails to client metrics profiles on signup actions.
 - **Feature Interaction Tracking**: Records stock lookup commands and analytics tab visits.
 - **Trading Fetch Interceptor**: Uses a global native fetch hook that logs completed trade events with ticker, trade action, and quantities without changing pre-existing dashboard components.
 
-### ⚡ 5. Rolldown Build Chunk Splitting
+### ⚡ 6. Rolldown Build Chunk Splitting
 - **Optimized Compilation**: Configured Vite's default Rolldown engine in `vite.config.js` to split monolithic bundles into separate chunks:
   - `vendor` (React core & Router modules)
   - `charts` (Recharts visualization library)
   - `supabase` (Supabase database client)
   - `vendor-helpers` (Supporting packages like PostHog)
 
-### 🛡️ 6. Error Boundaries & Fallback Pages
+### 🛡️ 7. Error Boundaries & Fallback Pages
 - **JavaScript Error Boundary (`ErrorBoundary.jsx`)**: Catches React component render crashes and presents a clean error UI with recovery mechanisms (automatic or manual reload options).
 - **Custom 404 Page (`NotFoundPage.jsx`)**: Returns an aligned 404 response screen when navigating to dead URL locations.
 
@@ -53,7 +57,6 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
   phase2_schema.sql    → SQL schema for alert system and journal entries
   notifications_schema.sql → SQL schema for the in-app notification bell system
   phase3_schema.sql    → SQL schema for copy trading and onboarding flags
-  phase4_schema.sql    → SQL schema for trading challenges and participant leaderboards
   README.md            → Deployment and running guide
 ```
 
@@ -70,7 +73,6 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
    2. **`phase2_schema.sql`** (Creates alert conditions and journal entries tables).
    3. **`notifications_schema.sql`** (Creates the in-app notifications system).
    4. **`phase3_schema.sql`** (Creates copy trading tracking and profiles onboarding column).
-   5. **`phase4_schema.sql`** (Creates challenges and challenge participants tables with RLS).
 
 ---
 
