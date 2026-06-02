@@ -26,9 +26,7 @@ export default function LandingPage() {
       <nav className="fixed top-0 left-0 right-0 z-50 w-full bg-[#0a0f1e]/90 backdrop-blur-md border-b border-[#1e2d45]">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/')}>
-            <div className="bg-[#00d4a8]/10 p-2 rounded-xl text-[#00d4a8]">
-              <TrendingUp size={22} className="stroke-[2.5]" />
-            </div>
+            <img src="/stocksensei_logo.png" alt="StockSensei Logo" className="h-9 w-9 object-contain rounded-lg border border-[#1e2d45]" />
             <span className="text-xl font-extrabold text-[#f1f5f9] tracking-tight">StockSensei</span>
           </div>
 
@@ -284,9 +282,7 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pb-10 border-b border-[#1e2d45]/60">
             <div>
               <div className="flex items-center gap-2 cursor-pointer mb-4" onClick={() => navigate('/')}>
-                <div className="bg-[#00d4a8]/10 p-2 rounded-xl text-[#00d4a8]">
-                  <TrendingUp size={20} className="stroke-[2.5]" />
-                </div>
+                <img src="/stocksensei_logo.png" alt="StockSensei Logo" className="h-8 w-8 object-contain rounded-lg border border-[#1e2d45]" />
                 <span className="text-lg font-bold text-[#f1f5f9] tracking-tight">StockSensei</span>
               </div>
               <p className="text-[#475569] text-sm max-w-xs leading-relaxed">Practice trading. Learn markets. Grow wealth.</p>

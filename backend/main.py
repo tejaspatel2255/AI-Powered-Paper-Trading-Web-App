@@ -281,6 +281,10 @@ def read_root():
 @app.get("/api/stock/{ticker}")
 def get_stock_data(ticker: str, period: str = "3mo"):
     norm_ticker = normalize_ticker(ticker)
+    cache_key = f"stock_data_{norm_ticker}_{period.lower().strip()}"
+    cached = get_cached(cache_key, duration_minutes=3)
+    if cached is not None:
+        return cached
     try:
         stock = yf.Ticker(norm_ticker)
         
@@ -381,7 +385,7 @@ def get_stock_data(ticker: str, period: str = "3mo"):
                 "volume": int(row["Volume"])
             })
 
-        return {
+        res_data = {
             "ticker": norm_ticker,
             "name": info["longName"],
             "sector": info["sector"],
@@ -396,6 +400,8 @@ def get_stock_data(ticker: str, period: str = "3mo"):
             "changePercent": round(percent_change, 2),
             "chartData": chart_data
         }
+        set_cached(cache_key, res_data)
+        return res_data
     except HTTPException:
         raise
     except Exception as e:
@@ -405,9 +411,14 @@ def get_stock_data(ticker: str, period: str = "3mo"):
 @app.get("/api/stock/{ticker}/signal")
 def get_stock_ai_signal(ticker: str):
     norm_ticker = normalize_ticker(ticker)
+    cache_key = f"ai_signal_{norm_ticker}"
+    cached = get_cached(cache_key, duration_minutes=15)
+    if cached is not None:
+        return cached
     result = train_and_predict_signal(norm_ticker)
     if not result.get("success", True):
         raise HTTPException(status_code=400, detail=result.get("error", "Error calculating signal."))
+    set_cached(cache_key, result)
     return result
 
 # 3. GET PORTFOLIO: Retrieve current user cash, holdings, and calculate live P&L
@@ -1266,6 +1277,10 @@ def get_portfolio_analytics(user_id: str = Depends(get_user_id)):
 def get_signal_explanation(ticker: str, request: Request):
     rate_limiter.check_limit(request.client.host, "/api/signal/explain", limit=5)
     norm_ticker = normalize_ticker(ticker)
+    cache_key = f"signal_explain_{norm_ticker}"
+    cached = get_cached(cache_key, duration_minutes=30)
+    if cached is not None:
+        return cached
     try:
         df = yf.download(norm_ticker, period="6mo", progress=False)
         if df.empty:
@@ -1390,7 +1405,7 @@ Write a 2-3 sentence explanation in plain English (no jargon) that a beginner In
         else:
             momentum_interpretation = f"Price has fallen {abs(momentum)}% in the last 5 trading days showing short-term weakness"
 
-        return {
+        res_data = {
             "signal": signal,
             "confidence": confidence,
             "summary": summary,
@@ -1432,6 +1447,8 @@ Write a 2-3 sentence explanation in plain English (no jargon) that a beginner In
                 }
             ]
         }
+        set_cached(cache_key, res_data)
+        return res_data
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate signal explanation: {str(e)}")
 

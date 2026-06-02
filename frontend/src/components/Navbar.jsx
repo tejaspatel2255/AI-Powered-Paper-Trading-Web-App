@@ -88,9 +88,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
         
         {/* Logo */}
         <div className="flex items-center gap-2 cursor-pointer flex-shrink-0" onClick={() => setActiveTab('dashboard')}>
-          <div className="bg-[#00d4a8]/10 p-2 rounded-lg text-[#00d4a8]">
-            <TrendingUp size={22} className="stroke-[2.5]" />
-          </div>
+          <img src="/stocksensei_logo.png" alt="StockSensei" className="h-9 w-9 object-contain rounded-lg border border-[#1e2d45]" />
           <span className="font-heading font-bold text-xl text-[#00d4a8] tracking-tight">
             StockSensei
           </span>

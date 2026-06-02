@@ -77,6 +77,12 @@ export default function DashboardPage({ initialTicker }) {
 
   // Fetch watchlist data
   const fetchWatchlist = async () => {
+    const cached = localStorage.getItem('stocksensei_watchlist')
+    if (cached) {
+      try {
+        setWatchedTickers(JSON.parse(cached))
+      } catch (e) {}
+    }
     try {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
@@ -86,7 +92,9 @@ export default function DashboardPage({ initialTicker }) {
       })
       if (res.ok) {
         const data = await res.json()
-        setWatchedTickers(data.map(item => item.ticker))
+        const tickers = data.map(item => item.ticker)
+        setWatchedTickers(tickers)
+        localStorage.setItem('stocksensei_watchlist', JSON.stringify(tickers))
       }
     } catch (e) {
       console.error("Failed to load watchlist on dashboard:", e)
@@ -120,7 +128,9 @@ export default function DashboardPage({ initialTicker }) {
         })
         console.log("POST /api/watchlist status:", res.status)
         if (res.ok) {
-          setWatchedTickers(prev => [...prev, currentTicker])
+          const updatedTickers = [...watchedTickers, currentTicker]
+          setWatchedTickers(updatedTickers)
+          localStorage.setItem('stocksensei_watchlist', JSON.stringify(updatedTickers))
           showToast("Added to watchlist ★")
         } else {
           const err = await res.text()
@@ -137,7 +147,9 @@ export default function DashboardPage({ initialTicker }) {
         )
         console.log("DELETE /api/watchlist status:", res.status)
         if (res.ok) {
-          setWatchedTickers(prev => prev.filter(t => t !== currentTicker))
+          const updatedTickers = watchedTickers.filter(t => t !== currentTicker)
+          setWatchedTickers(updatedTickers)
+          localStorage.setItem('stocksensei_watchlist', JSON.stringify(updatedTickers))
           showToast("Removed from watchlist")
         } else {
           const err = await res.text()
@@ -158,6 +170,13 @@ export default function DashboardPage({ initialTicker }) {
 
   // Fetch portfolio data
   const fetchPortfolio = async () => {
+    const cached = localStorage.getItem('stocksensei_portfolio')
+    if (cached) {
+      try {
+        setPortfolio(JSON.parse(cached))
+        setLoadingPortfolio(false)
+      } catch (e) {}
+    }
     try {
       const token = await getToken()
       if (token) {
@@ -172,6 +191,7 @@ export default function DashboardPage({ initialTicker }) {
       if (!response.ok) throw new Error('Failed to fetch portfolio')
       const data = await response.json()
       setPortfolio(data)
+      localStorage.setItem('stocksensei_portfolio', JSON.stringify(data))
     } catch (err) {
       console.error(err)
     } finally {
@@ -181,6 +201,12 @@ export default function DashboardPage({ initialTicker }) {
 
   // Fetch trade history
   const fetchTradeHistory = async () => {
+    const cached = localStorage.getItem('stocksensei_trades')
+    if (cached) {
+      try {
+        setTradeHistory(JSON.parse(cached))
+      } catch (e) {}
+    }
     try {
       const token = await getToken()
       const response = await fetch(`${API_BASE_URL}/api/trades`, {
@@ -191,6 +217,7 @@ export default function DashboardPage({ initialTicker }) {
       if (!response.ok) throw new Error('Failed to fetch trades')
       const data = await response.json()
       setTradeHistory(data)
+      localStorage.setItem('stocksensei_trades', JSON.stringify(data))
     } catch (err) {
       console.error(err)
     }
@@ -198,23 +225,43 @@ export default function DashboardPage({ initialTicker }) {
 
   // Fetch stock and AI data
   const fetchStockData = async (tickerToFetch, periodOverride) => {
-    setLoadingStock(true)
+    const activePeriodParam = periodOverride || chartPeriod
+    const periodMap = {
+      'Current Day': 'current_day',
+      '1D': '1d',
+      '1W': '1wk',
+      '1M': '1mo',
+      '3M': '3mo',
+      '6M': '6mo'
+    }
+    const resolvedPeriod = periodMap[activePeriodParam] || '3mo'
+    const cacheKey = `stocksensei_stock_${tickerToFetch}_${resolvedPeriod}`
+    
+    const cached = localStorage.getItem(cacheKey)
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached)
+        setStockData(parsed)
+        setCurrentTicker(parsed.ticker)
+        
+        // Populate signal/explain caches if present to minimize visual lag
+        const cachedSignal = localStorage.getItem(`stocksensei_signal_${tickerToFetch}`)
+        if (cachedSignal) setAiSignal(JSON.parse(cachedSignal))
+        const cachedExplain = localStorage.getItem(`stocksensei_explain_${tickerToFetch}`)
+        if (cachedExplain) setExplainData(JSON.parse(cachedExplain))
+        
+        setLoadingStock(false)
+      } catch (e) {}
+    } else {
+      setLoadingStock(true)
+    }
     setStockError(null)
     setAiSignal(null)
     setExplainData(null)
     setShowAlertPanel(false)
 
     try {
-      const activePeriodParam = periodOverride || chartPeriod
-      const periodMap = {
-        'Current Day': 'current_day',
-        '1D': '1d',
-        '1W': '1wk',
-        '1M': '1mo',
-        '3M': '3mo',
-        '6M': '6mo'
-      }
-      const response = await fetch(`${API_BASE_URL}/api/stock/${tickerToFetch}?period=${periodMap[activePeriodParam]}`)
+      const response = await fetch(`${API_BASE_URL}/api/stock/${tickerToFetch}?period=${resolvedPeriod}`)
       const data = await response.json()
 
       if (!response.ok) {
@@ -223,6 +270,7 @@ export default function DashboardPage({ initialTicker }) {
 
       setStockData(data)
       setCurrentTicker(data.ticker)
+      localStorage.setItem(cacheKey, JSON.stringify(data))
       
       // Track successful stock search
       track('stock_searched', { ticker: data.ticker })
@@ -231,8 +279,10 @@ export default function DashboardPage({ initialTicker }) {
       fetchAiSignal(data.ticker)
       fetchExplainData(data.ticker)
     } catch (err) {
-      setStockError(err.message)
-      setStockData(null)
+      if (!localStorage.getItem(cacheKey)) {
+        setStockError(err.message)
+        setStockData(null)
+      }
     } finally {
       setLoadingStock(false)
     }
@@ -240,18 +290,30 @@ export default function DashboardPage({ initialTicker }) {
 
   // Fetch AI Signal
   const fetchAiSignal = async (tickerToFetch) => {
-    setLoadingSignal(true)
+    const cacheKey = `stocksensei_signal_${tickerToFetch}`
+    const cached = localStorage.getItem(cacheKey)
+    if (cached) {
+      try {
+        setAiSignal(JSON.parse(cached))
+        setLoadingSignal(false)
+      } catch (e) {}
+    } else {
+      setLoadingSignal(true)
+    }
     try {
       const response = await fetch(`${API_BASE_URL}/api/stock/${tickerToFetch}/signal`)
       if (!response.ok) throw new Error()
       const data = await response.json()
       setAiSignal(data)
+      localStorage.setItem(cacheKey, JSON.stringify(data))
     } catch (err) {
-      setAiSignal({
-        signal: 'HOLD',
-        confidence: 50.0,
-        error: 'Failed to generate prediction'
-      })
+      if (!localStorage.getItem(cacheKey)) {
+        setAiSignal({
+          signal: 'HOLD',
+          confidence: 50.0,
+          error: 'Failed to generate prediction'
+        })
+      }
     } finally {
       setLoadingSignal(false)
     }
@@ -259,18 +321,32 @@ export default function DashboardPage({ initialTicker }) {
 
   // Fetch AI Signal explanation
   const fetchExplainData = async (tickerToFetch) => {
-    setLoadingExplain(true)
+    const cacheKey = `stocksensei_explain_${tickerToFetch}`
+    const cached = localStorage.getItem(cacheKey)
+    if (cached) {
+      try {
+        setExplainData(JSON.parse(cached))
+        setLoadingExplain(false)
+      } catch (e) {}
+    } else {
+      setLoadingExplain(true)
+    }
     try {
       const response = await fetch(`${API_BASE_URL}/api/signal/explain/${tickerToFetch}`)
       if (response.ok) {
         const data = await response.json()
         setExplainData(data)
+        localStorage.setItem(cacheKey, JSON.stringify(data))
       } else {
-        setExplainData(null)
+        if (!localStorage.getItem(cacheKey)) {
+          setExplainData(null)
+        }
       }
     } catch (err) {
       console.error("Failed to fetch explanation:", err)
-      setExplainData(null)
+      if (!localStorage.getItem(cacheKey)) {
+        setExplainData(null)
+      }
     } finally {
       setLoadingExplain(false)
     }
@@ -317,23 +393,7 @@ export default function DashboardPage({ initialTicker }) {
   }
 
   useEffect(() => {
-    const loadWatchlist = async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession()
-        const token = session?.access_token
-        if (!token) return
-        const res = await fetch(`${API_BASE_URL}/api/watchlist`, {
-          headers: { Authorization: "Bearer " + token }
-        })
-        if (res.ok) {
-          const data = await res.json()
-          setWatchedTickers(data.map(item => item.ticker))
-        }
-      } catch (e) {
-        console.error("Failed to load watchlist on dashboard:", e)
-      }
-    }
-    loadWatchlist()
+    fetchWatchlist()
   }, [])
 
   // Handle Search submit
