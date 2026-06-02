@@ -22,7 +22,6 @@ import ScreenerPage from './pages/ScreenerPage'
 import EarningsPage from './pages/EarningsPage'
 import MarketSummaryPage from './pages/MarketSummaryPage'
 import ComparePage from './pages/ComparePage'
-import ChallengesPage from './pages/ChallengesPage'
 import HeatmapPage from './pages/HeatmapPage'
 
 // Import new elements
@@ -52,7 +51,6 @@ function AppContent() {
     if (path === '/earnings') return 'earnings'
     if (path === '/market-summary') return 'market-summary'
     if (path === '/compare') return 'compare'
-    if (path === '/challenges') return 'challenges'
     if (path === '/heatmap') return 'heatmap'
     return 'dashboard'
   })()
@@ -147,7 +145,6 @@ function AppContent() {
           <Route path="/earnings" element={<Navigate to="/login" replace />} />
           <Route path="/market-summary" element={<Navigate to="/login" replace />} />
           <Route path="/compare" element={<Navigate to="/login" replace />} />
-          <Route path="/challenges" element={<Navigate to="/login" replace />} />
           <Route path="/heatmap" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
@@ -193,7 +190,6 @@ function AppContent() {
           <Route path="/earnings" element={<EarningsPage />} />
           <Route path="/market-summary" element={<MarketSummaryPage />} />
           <Route path="/compare" element={<ComparePage />} />
-          <Route path="/challenges" element={<ChallengesPage />} />
           <Route path="/heatmap" element={<HeatmapPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

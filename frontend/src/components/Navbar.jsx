@@ -23,7 +23,6 @@ const SECONDARY_TABS = [
   { id: 'heatmap',        label: 'Sector Heatmap' },
   { id: 'earnings',       label: 'Earnings' },
   { id: 'compare',        label: 'Compare' },
-  { id: 'challenges',     label: 'Challenges' },
 ]
 
 const ALL_TABS = [...PRIMARY_TABS, ...SECONDARY_TABS]
