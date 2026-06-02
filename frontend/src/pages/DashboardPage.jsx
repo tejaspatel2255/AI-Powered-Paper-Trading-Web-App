@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useAnalytics } from '../hooks/useAnalytics'
 import { supabase } from '../supabaseClient'
-import { Search, Loader2, TrendingUp, Sparkles, Star, Bell, HelpCircle } from 'lucide-react'
+import { Search, Loader2, TrendingUp, Sparkles, Star, Bell, HelpCircle, X, List } from 'lucide-react'
 import PortfolioSummary from '../components/PortfolioSummary'
 import StockChart from '../components/StockChart'
 import TradePanel from '../components/TradePanel'
@@ -11,6 +11,38 @@ import HoldingsTable from '../components/HoldingsTable'
 import TradeHistory from '../components/TradeHistory'
 import NewsSection from '../components/NewsSection'
 import { API_BASE_URL } from '../config'
+
+const SUPPORTED_STOCKS = [
+  { ticker: "RELIANCE.NS", name: "Reliance Industries Ltd.", sector: "Energy" },
+  { ticker: "TCS.NS", name: "Tata Consultancy Services Ltd.", sector: "Technology" },
+  { ticker: "INFY.NS", name: "Infosys Ltd.", sector: "Technology" },
+  { ticker: "HDFCBANK.NS", name: "HDFC Bank Ltd.", sector: "Financial Services" },
+  { ticker: "ICICIBANK.NS", name: "ICICI Bank Ltd.", sector: "Financial Services" },
+  { ticker: "SBIN.NS", name: "State Bank of India", sector: "Financial Services" },
+  { ticker: "WIPRO.NS", name: "Wipro Ltd.", sector: "Technology" },
+  { ticker: "HCLTECH.NS", name: "HCL Technologies Ltd.", sector: "Technology" },
+  { ticker: "BAJFINANCE.NS", name: "Bajaj Finance Ltd.", sector: "Financial Services" },
+  { ticker: "MARUTI.NS", name: "Maruti Suzuki India Ltd.", sector: "Consumer Cyclical" },
+  { ticker: "TATAMOTORS.NS", name: "Tata Motors Ltd.", sector: "Consumer Cyclical" },
+  { ticker: "ADANIENT.NS", name: "Adani Enterprises Ltd.", sector: "Industrials" },
+  { ticker: "ADANIPORTS.NS", name: "Adani Ports & SEZ Ltd.", sector: "Industrials" },
+  { ticker: "ULTRACEMCO.NS", name: "UltraTech Cement Ltd.", sector: "Basic Materials" },
+  { ticker: "TITAN.NS", name: "Titan Company Ltd.", sector: "Consumer Cyclical" },
+  { ticker: "ASIANPAINT.NS", name: "Asian Paints Ltd.", sector: "Consumer Defensive" },
+  { ticker: "NESTLEIND.NS", name: "Nestle India Ltd.", sector: "Consumer Defensive" },
+  { ticker: "POWERGRID.NS", name: "Power Grid Corp of India", sector: "Utilities" },
+  { ticker: "NTPC.NS", name: "NTPC Ltd.", sector: "Utilities" },
+  { ticker: "ONGC.NS", name: "Oil & Natural Gas Corp Ltd.", sector: "Energy" },
+  { ticker: "COALINDIA.NS", name: "Coal India Ltd.", sector: "Energy" },
+  { ticker: "JSWSTEEL.NS", name: "JSW Steel Ltd.", sector: "Basic Materials" },
+  { ticker: "TATASTEEL.NS", name: "Tata Steel Ltd.", sector: "Basic Materials" },
+  { ticker: "HINDALCO.NS", name: "Hindalco Industries Ltd.", sector: "Basic Materials" },
+  { ticker: "GRASIM.NS", name: "Grasim Industries Ltd.", sector: "Basic Materials" },
+  { ticker: "DRREDDY.NS", name: "Dr. Reddy's Laboratories Ltd.", sector: "Healthcare" },
+  { ticker: "SUNPHARMA.NS", name: "Sun Pharmaceutical Industries", sector: "Healthcare" },
+  { ticker: "CIPLA.NS", name: "Cipla Ltd.", sector: "Healthcare" }
+];
+
 
 export default function DashboardPage({ initialTicker }) {
   const { getToken } = useAuth()
@@ -31,6 +63,11 @@ export default function DashboardPage({ initialTicker }) {
   const [toastMsg, setToastMsg] = useState("")
   const [showToastFlag, setShowToastFlag] = useState(false)
 
+  // Suggestions states
+  const [showSuggestions, setShowSuggestions] = useState(false)
+  const [showAllStocksModal, setShowAllStocksModal] = useState(false)
+  const suggestionsRef = useRef(null)
+
   // Phase 2 states
   const [explainData, setExplainData] = useState(null)
   const [loadingExplain, setLoadingExplain] = useState(false)
@@ -47,6 +84,18 @@ export default function DashboardPage({ initialTicker }) {
   const [loadingSignal, setLoadingSignal] = useState(false)
   const [loadingPortfolio, setLoadingPortfolio] = useState(true)
   const [stockError, setStockError] = useState(null)
+
+  // Close suggestions on click outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (suggestionsRef.current && !suggestionsRef.current.contains(event.target)) {
+        setShowSuggestions(false)
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside)
+    return () => document.removeEventListener("mousedown", handleClickOutside)
+  }, [])
+
 
   // Intercept trade requests to log trade executed events
   useEffect(() => {
@@ -480,16 +529,59 @@ export default function DashboardPage({ initialTicker }) {
       {/* Top Search & Stock Header Row */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         {/* Search Bar */}
-        <form onSubmit={handleSearch} className="flex gap-2 w-full md:max-w-xl">
+        <form onSubmit={handleSearch} className="flex gap-2 w-full md:max-w-xl relative" ref={suggestionsRef}>
           <div className="relative flex-1">
             <input
               type="text"
               placeholder="Search stock ticker (e.g. RELIANCE, TCS, INFY)"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value)
+                setShowSuggestions(true)
+              }}
+              onFocus={() => setShowSuggestions(true)}
               className="w-full bg-[#111827] border border-[#1e2d45] rounded-xl pl-12 pr-4 h-14 text-lg px-5 text-[#f1f5f9] placeholder-[#475569] focus:outline-none focus:border-[#00d4a8] focus:ring-1 focus:ring-[#00d4a8] transition-all font-semibold"
             />
             <Search className="absolute left-4 top-4.5 text-[#475569]" size={20} />
+
+            {/* Autocomplete Suggestions Dropdown */}
+            {showSuggestions && (
+              <div className="absolute left-0 right-0 mt-2 bg-[#111827] border border-[#1e2d45] rounded-xl shadow-2xl z-50 max-h-64 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-800">
+                {SUPPORTED_STOCKS.filter(stock => 
+                  stock.ticker.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                  stock.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                  stock.sector.toLowerCase().includes(searchQuery.toLowerCase())
+                ).length > 0 ? (
+                  SUPPORTED_STOCKS.filter(stock => 
+                    stock.ticker.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    stock.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    stock.sector.toLowerCase().includes(searchQuery.toLowerCase())
+                  ).map(stock => (
+                    <button
+                      key={stock.ticker}
+                      type="button"
+                      onClick={() => {
+                        selectTicker(stock.ticker)
+                        setShowSuggestions(false)
+                      }}
+                      className="w-full text-left px-5 py-3 hover:bg-[#1e2d45] flex items-center justify-between border-b border-[#1e2d45]/50 last:border-b-0 cursor-pointer transition-colors"
+                    >
+                      <div className="flex flex-col">
+                        <span className="text-white font-bold">{stock.ticker.replace('.NS', '')}</span>
+                        <span className="text-xs text-[#94a3b8]">{stock.name}</span>
+                      </div>
+                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#00d4a8]/10 text-[#00d4a8]">
+                        {stock.sector}
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <div className="px-5 py-4 text-center text-xs text-[#94a3b8]">
+                    No matching stocks. Try typing RELIANCE, TCS, or INFY.
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <button
             type="submit"
@@ -501,9 +593,17 @@ export default function DashboardPage({ initialTicker }) {
  
         {/* Shortcuts */}
         <div className="flex flex-col mt-4 gap-3">
-          <p className="text-xs text-[#94a3b8] uppercase tracking-wide mb-2">
-            Popular Stocks
-          </p>
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-xs text-[#94a3b8] uppercase tracking-wide font-semibold">
+              Popular Stocks
+            </p>
+            <button
+              onClick={() => setShowAllStocksModal(true)}
+              className="text-xs text-[#00d4a8] hover:text-[#00c896] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <List size={14} /> View All Stocks
+            </button>
+          </div>
           <div className="flex flex-wrap gap-3">
             {['RELIANCE.NS', 'TCS.NS', 'INFY.NS', 'HDFCBANK.NS', 'TATAMOTORS.NS'].map((shortcut) => (
               <button
@@ -517,6 +617,69 @@ export default function DashboardPage({ initialTicker }) {
           </div>
         </div>
       </div>
+
+      {/* View All Stocks Modal */}
+      {showAllStocksModal && (
+        <div className="fixed inset-0 bg-[#060814]/80 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-fade-in">
+          <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl w-full max-w-4xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
+            {/* Modal Header */}
+            <div className="p-6 border-b border-[#1e2d45] flex items-center justify-between">
+              <div>
+                <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                  <List className="text-[#00d4a8]" size={22} />
+                  Supported Market Assets
+                </h3>
+                <p className="text-xs text-[#94a3b8] mt-1">
+                  Select any stock ticker below to view its real-time quote, chart, AI predictions, and execute paper trades.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowAllStocksModal(false)}
+                className="p-2 hover:bg-[#1e2d45] rounded-lg text-[#94a3b8] hover:text-white transition-colors cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Modal Content */}
+            <div className="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 scrollbar-thin scrollbar-thumb-slate-800 bg-[#0a0f1e]/40">
+              {SUPPORTED_STOCKS.map(stock => (
+                <button
+                  key={stock.ticker}
+                  onClick={() => {
+                    selectTicker(stock.ticker)
+                    setShowAllStocksModal(false)
+                  }}
+                  className="p-3 text-left bg-[#111827] border border-[#1e2d45] hover:border-[#00d4a8]/40 hover:bg-[#1e2d45]/20 rounded-xl transition-all flex flex-col justify-between h-24 cursor-pointer group"
+                >
+                  <div className="flex items-center justify-between w-full">
+                    <span className="text-white font-bold group-hover:text-[#00d4a8] transition-colors">
+                      {stock.ticker.replace('.NS', '')}
+                    </span>
+                    <span className="text-[10px] uppercase font-bold tracking-wide px-2 py-0.5 rounded bg-slate-800 text-slate-400">
+                      {stock.sector}
+                    </span>
+                  </div>
+                  <span className="text-xs text-[#94a3b8] line-clamp-1 mt-auto font-medium">
+                    {stock.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 border-t border-[#1e2d45] bg-[#0c1224] flex justify-end">
+              <button
+                onClick={() => setShowAllStocksModal(false)}
+                className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
  
       {/* Main Stock Analysis Section */}
       {loadingStock ? (
