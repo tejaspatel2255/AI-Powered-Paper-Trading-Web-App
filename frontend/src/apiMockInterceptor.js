@@ -61,37 +61,67 @@ const generateChartData = (ticker, period) => {
   const base = getBasePrice(ticker);
   let count = 90;
   const p = period ? period.toLowerCase().trim() : '3mo';
-  if (p === 'current_day' || p === '1d') count = 24;
+  
+  const isIntraday = p === 'current_day' || p === '1d';
+  if (isIntraday) count = 24;
   else if (p === '1wk') count = 7;
   else if (p === '1mo') count = 30;
   else if (p === '3mo') count = 90;
   else if (p === '6mo') count = 180;
 
   const chartData = [];
-  let current = base * 0.95;
-  const date = new Date();
-  date.setDate(date.getDate() - count);
+  let current = base * 0.98; // closer to current base
   const nextRand = createLcg(ticker + period);
 
-  for (let i = 0; i < count; i++) {
-    const changePercent = (nextRand() - 0.49) * 0.03;
-    current = current * (1 + changePercent);
-    const openPrice = current * (1 + (nextRand() - 0.5) * 0.005);
-    const closePrice = current;
-    const highPrice = Math.max(openPrice, closePrice) * (1 + nextRand() * 0.01);
-    const lowPrice = Math.min(openPrice, closePrice) * (1 - nextRand() * 0.01);
-    
-    const formattedDate = new Date(date);
-    formattedDate.setDate(formattedDate.getDate() + i);
+  if (isIntraday) {
+    const today = new Date();
+    // Start at 9:15 AM
+    today.setHours(9, 15, 0, 0);
 
-    chartData.push({
-      date: formattedDate.toISOString().split('T')[0],
-      open: parseFloat(openPrice.toFixed(2)),
-      high: parseFloat(highPrice.toFixed(2)),
-      low: parseFloat(lowPrice.toFixed(2)),
-      close: parseFloat(closePrice.toFixed(2)),
-      volume: Math.floor(nextRand() * 1000000) + 100000
-    });
+    for (let i = 0; i < count; i++) {
+      const changePercent = (nextRand() - 0.49) * 0.004; // smaller intraday ticks
+      current = current * (1 + changePercent);
+      const openPrice = current * (1 + (nextRand() - 0.5) * 0.001);
+      const closePrice = current;
+      const highPrice = Math.max(openPrice, closePrice) * (1 + nextRand() * 0.002);
+      const lowPrice = Math.min(openPrice, closePrice) * (1 - nextRand() * 0.002);
+
+      const pointTime = new Date(today);
+      pointTime.setMinutes(today.getMinutes() + i * 15); // 15-minute intervals
+
+      chartData.push({
+        date: pointTime.toISOString(),
+        open: parseFloat(openPrice.toFixed(2)),
+        high: parseFloat(highPrice.toFixed(2)),
+        low: parseFloat(lowPrice.toFixed(2)),
+        close: parseFloat(closePrice.toFixed(2)),
+        volume: Math.floor(nextRand() * 50000) + 5000
+      });
+    }
+  } else {
+    const date = new Date();
+    date.setDate(date.getDate() - count);
+
+    for (let i = 0; i < count; i++) {
+      const changePercent = (nextRand() - 0.49) * 0.03;
+      current = current * (1 + changePercent);
+      const openPrice = current * (1 + (nextRand() - 0.5) * 0.005);
+      const closePrice = current;
+      const highPrice = Math.max(openPrice, closePrice) * (1 + nextRand() * 0.01);
+      const lowPrice = Math.min(openPrice, closePrice) * (1 - nextRand() * 0.01);
+
+      const formattedDate = new Date(date);
+      formattedDate.setDate(formattedDate.getDate() + i);
+
+      chartData.push({
+        date: formattedDate.toISOString().split('T')[0],
+        open: parseFloat(openPrice.toFixed(2)),
+        high: parseFloat(highPrice.toFixed(2)),
+        low: parseFloat(lowPrice.toFixed(2)),
+        close: parseFloat(closePrice.toFixed(2)),
+        volume: Math.floor(nextRand() * 1000000) + 100000
+      });
+    }
   }
   return chartData;
 };
