@@ -4,6 +4,18 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: {
+    port: 5173,
+    strictPort: false,       // try next available if 5173 is taken (won't jump randomly)
+    hmr: {
+      overlay: true,
+      timeout: 5000,
+    },
+    watch: {
+      // Don't watch the interceptor file itself to prevent HMR reload storms
+      ignored: ['**/apiMockInterceptor.js'],
+    },
+  },
   build: {
     rollupOptions: {
       output: {
@@ -31,3 +43,4 @@ export default defineConfig({
     include: ['react', 'react-dom', 'react-router-dom', 'recharts']
   }
 })
+

@@ -524,9 +524,18 @@ const handleMockRoute = async (urlStr, init) => {
       return jsonResponse({ success: true });
     }
     const { data: list } = await supabase.from("watchlist").select("*").eq("user_id", userId);
-    
+
+    // Seed demo watchlist for new users so the page is never empty
+    const SEED_WATCHLIST = [
+      { ticker: 'RELIANCE.NS', company_name: 'Reliance Industries Ltd.' },
+      { ticker: 'TCS.NS',      company_name: 'Tata Consultancy Services Ltd.' },
+      { ticker: 'HDFCBANK.NS', company_name: 'HDFC Bank Ltd.' },
+      { ticker: 'INFY.NS',     company_name: 'Infosys Ltd.' },
+    ];
+    const source = (list && list.length > 0) ? list : SEED_WATCHLIST;
+
     // Enrich watchlist items with live simulated prices and indicators
-    const enriched = (list || []).map(item => {
+    const enriched = source.map(item => {
       const details = getStockDetails(item.ticker);
       const signalData = calculateSignal(item.ticker);
       return {
@@ -535,10 +544,10 @@ const handleMockRoute = async (urlStr, init) => {
         current_price: details.price,
         change_percent: details.changePercent,
         signal: signalData.signal,
-        added_at: item.created_at || ""
+        added_at: item.created_at || new Date().toISOString()
       };
     });
-    
+
     return jsonResponse(enriched);
   }
 
@@ -1048,16 +1057,21 @@ IT and Automobile shares witnessed massive accumulation. Private banking heavywe
 };
 
 // Global Fetch Interceptor setup
-const originalFetch = window.fetch;
+// Store the REAL fetch once — safe across HMR reloads (prevents double-wrapping)
+if (!window.__ss_original_fetch) {
+  window.__ss_original_fetch = window.fetch;
+}
+const originalFetch = window.__ss_original_fetch;
+
 window.fetch = async function (input, init) {
-  let url = typeof input === 'string' ? input : input.url;
-  
+  const url = typeof input === 'string' ? input : (input instanceof Request ? input.url : String(input));
+
   if (url.includes('/api/')) {
     try {
       return await handleMockRoute(url, init);
     } catch (err) {
-      console.error("StockSensei Global Mock API Error:", err);
-      return new Response(JSON.stringify({ detail: err.message || "Interception failure" }), {
+      console.error('StockSensei Mock API Error:', err);
+      return new Response(JSON.stringify({ detail: err.message || 'Interception failure' }), {
         status: 500,
         headers: { 'Content-Type': 'application/json' }
       });
