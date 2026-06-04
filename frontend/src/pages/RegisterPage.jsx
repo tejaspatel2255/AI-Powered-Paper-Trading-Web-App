@@ -59,17 +59,15 @@ export default function RegisterPage({ onNavigateToLogin }) {
         <div className="absolute -top-24 -left-24 w-48 h-48 bg-[#00d4a8]/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-[#3b82f6]/10 rounded-full blur-3xl pointer-events-none" />
 
-        {/* Logo Head */}
+        {/* Logo */}
         <div className="flex flex-col items-center mb-8 relative">
           <div className="relative mb-4">
-            <div className="absolute inset-0 rounded-[28px] bg-[#00d4a8]/25 blur-2xl scale-125" />
-            <div className="relative h-28 w-28 rounded-[28px] overflow-hidden shadow-2xl shadow-[#00d4a8]/40 ring-1 ring-[#00d4a8]/20">
-              <img 
-                src="/stocksensei_logo.png" 
-                alt="StockSensei Logo" 
-                className="h-full w-full object-cover" 
-              />
-            </div>
+            <div className="absolute inset-0 bg-[#00d4a8]/15 blur-2xl scale-110 rounded-full" />
+            <img 
+              src="/stocksensei_logo.png" 
+              alt="StockSensei Logo" 
+              className="relative h-32 w-32 object-contain drop-shadow-2xl" 
+            />
           </div>
           <h2 className="text-[#00d4a8] text-2xl font-bold font-heading m-0 tracking-tight">StockSensei</h2>
           <p className="text-xs text-[#94a3b8] mt-1">Get ₹10,00,000 virtual cash instantly on signup</p>
