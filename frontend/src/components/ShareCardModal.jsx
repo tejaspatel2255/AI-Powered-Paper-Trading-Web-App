@@ -168,9 +168,10 @@ export default function ShareCardModal({ isOpen, onClose }) {
             >
               {/* Card Header */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #1e2d45', paddingBottom: '12px' }}>
-                <span style={{ color: '#00d4a8', fontWeight: 700, fontSize: '16px' }}>
-                  📈 StockSensei
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <img src="/stocksensei_logo.png" alt="StockSensei" style={{ width: '28px', height: '28px', objectFit: 'contain', borderRadius: '6px' }} />
+                  <span style={{ color: '#00d4a8', fontWeight: 700, fontSize: '16px' }}>StockSensei</span>
+                </div>
                 <span style={{ color: '#94a3b8', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '1px' }}>
                   NSE/BSE Paper Trade
                 </span>
