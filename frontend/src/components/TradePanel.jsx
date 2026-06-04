@@ -150,7 +150,7 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
             <label className="block text-xs text-[#94a3b8] font-medium mb-2">
               Quantity (Shares)
             </label>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-w-[180px] w-full">
               <button
                 type="button"
                 onClick={() => setQuantity(q => Math.max(1, q - 1))}
@@ -162,7 +162,7 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
                 step="1"
                 value={quantity}
                 onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 0))}
-                className="flex-1 h-10 text-base text-center bg-[#1a2234] border border-[#1e2d45] rounded-lg text-[#f1f5f9] font-semibold focus:outline-none focus:border-[#00d4a8] focus:ring-1 focus:ring-[#00d4a8]"
+                className="flex-1 w-full min-w-0 h-10 text-base text-center bg-[#1a2234] border border-[#1e2d45] rounded-lg text-[#f1f5f9] font-semibold focus:outline-none focus:border-[#00d4a8] focus:ring-1 focus:ring-[#00d4a8]"
                 required
               />
               <button

@@ -763,9 +763,9 @@ export default function DashboardPage({ initialTicker }) {
               {/* Header Details */}
               <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h1 className="text-lg sm:text-xl font-bold text-[#f1f5f9] leading-tight truncate max-w-[130px] min-[375px]:max-w-[170px] sm:max-w-xs">{stockData.name}</h1>
-                    <span className="px-2 py-0.5 text-xs font-medium bg-[#1a2234] text-[#94a3b8] rounded-md inline-flex items-center">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-lg sm:text-xl font-bold text-[#f1f5f9] leading-tight break-words max-w-[200px] min-[375px]:max-w-[240px] sm:max-w-xs">{stockData.name}</h1>
+                    <span className="px-2 py-0.5 text-xs font-medium bg-[#1a2234] text-[#94a3b8] rounded-md inline-flex items-center shrink-0">
                       {stockData.ticker}
                     </span>
                   </div>
