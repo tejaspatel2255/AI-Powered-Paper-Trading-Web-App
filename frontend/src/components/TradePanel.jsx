@@ -91,7 +91,7 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
   }
 
   return (
-    <div className="bg-[#111827] border border-[#1e2d45] p-6 rounded-2xl shadow-xl flex flex-col self-start">
+    <div className="bg-[#111827] border border-[#1e2d45] p-4 sm:p-6 rounded-2xl shadow-xl flex flex-col self-start w-full min-w-0 overflow-hidden">
       <div>
         <h3 className="text-lg font-bold text-[#f1f5f9] mb-5">
           Order Window

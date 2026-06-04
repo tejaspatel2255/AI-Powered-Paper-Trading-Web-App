@@ -122,7 +122,7 @@ export default function AnalyticsPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-8">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold text-[#f1f5f9] tracking-tight flex items-center gap-2.5 font-heading">
             <BarChart3 className="text-[#00d4a8]" size={28} />

@@ -27,7 +27,7 @@ export default function ExitedTradesTable({ exitedTrades }) {
   }
 
   return (
-    <div className="p-6 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl hover:border-[#00d4a8]/30 transition-all duration-300">
+    <div className="p-4 sm:p-6 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl hover:border-[#00d4a8]/30 transition-all duration-300 w-full min-w-0 overflow-hidden">
       <h3 className="text-lg font-bold text-[#f1f5f9] mb-4 font-heading flex items-center gap-2">
         <span>🚪</span> Exited Positions
       </h3>

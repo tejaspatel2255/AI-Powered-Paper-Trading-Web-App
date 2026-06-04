@@ -227,9 +227,9 @@ export default function StockChart({ chartData, isUp }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full min-w-0">
       {/* Chart Switcher Options */}
-      <div className="flex justify-end items-center gap-2 mb-1">
+      <div className="flex flex-wrap justify-between sm:justify-end items-center gap-2 mb-1 w-full min-w-0">
         <span className="text-[10px] text-[#475569] font-extrabold uppercase tracking-wider mr-1 font-heading">Chart Type:</span>
         <button
           onClick={() => setChartType('area')}

@@ -110,7 +110,7 @@ export default function PortfolioPage({ onSelectTicker }) {
   return (
     <div className="max-w-6xl mx-auto px-4 pb-12 space-y-8 text-white">
       {/* Page Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="p-2.5 bg-[#00d4a8]/10 rounded-xl text-[#00d4a8] border border-[#00d4a8]/20">
             💼

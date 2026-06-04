@@ -753,18 +753,18 @@ export default function DashboardPage({ initialTicker }) {
           ⚠️ {stockError}
         </div>
       ) : stockData ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full min-w-0">
  
           {/* Chart & Stock Info (Span 2) */}
-          <div className="lg:col-span-2 space-y-4">
+          <div className="lg:col-span-2 space-y-4 min-w-0 w-full">
             
             {/* Card 1: Stock Details & Chart */}
-            <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-5 flex flex-col justify-between h-full hover:border-[#00d4a8]/30 transition-all duration-300">
+            <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-4 sm:p-5 flex flex-col justify-between h-full hover:border-[#00d4a8]/30 transition-all duration-300 w-full min-w-0 overflow-hidden">
               {/* Header Details */}
               <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h1 className="text-xl font-bold text-[#f1f5f9] leading-tight truncate max-w-xs">{stockData.name}</h1>
+                    <h1 className="text-lg sm:text-xl font-bold text-[#f1f5f9] leading-tight truncate max-w-[130px] min-[375px]:max-w-[170px] sm:max-w-xs">{stockData.name}</h1>
                     <span className="px-2 py-0.5 text-xs font-medium bg-[#1a2234] text-[#94a3b8] rounded-md inline-flex items-center">
                       {stockData.ticker}
                     </span>
@@ -980,7 +980,7 @@ export default function DashboardPage({ initialTicker }) {
               </div>
  
               {/* Interactive Chart */}
-              <div className="min-h-96 p-6 rounded-2xl bg-[#111827] border border-[#1e2d45] shadow-xl">
+              <div className="min-h-96 p-4 sm:p-6 rounded-2xl bg-[#111827] border border-[#1e2d45] shadow-xl w-full min-w-0 overflow-hidden">
                 <StockChart chartData={stockData.chartData} isUp={stockData.change >= 0} />
               </div>
             </div>
@@ -988,7 +988,7 @@ export default function DashboardPage({ initialTicker }) {
           </div>
  
           {/* Trade Order Panel (Span 1) */}
-          <div className="lg:col-span-1 mb-8 self-start space-y-4">
+          <div className="lg:col-span-1 mb-8 self-start space-y-4 min-w-0 w-full">
             <TradePanel
               stock={stockData}
               portfolio={portfolio}
