@@ -35,8 +35,15 @@ export default function Login({ onNavigateToSignup }) {
 
         {/* Logo Head */}
         <div className="flex flex-col items-center mb-8 relative">
-          <img src="/stocksensei_logo.png" alt="StockSensei Logo" className="h-16 w-16 object-contain rounded-2xl border border-[#1e2d45] mb-3 shadow-lg" />
-          <h2 className="text-[#00d4a8] text-2xl font-bold font-heading m-0">StockSensei</h2>
+          <div className="relative mb-4">
+            <div className="absolute inset-0 rounded-3xl bg-[#00d4a8]/20 blur-xl scale-110" />
+            <img 
+              src="/stocksensei_logo.png" 
+              alt="StockSensei Logo" 
+              className="relative h-28 w-28 object-contain rounded-3xl shadow-2xl shadow-[#00d4a8]/30" 
+            />
+          </div>
+          <h2 className="text-[#00d4a8] text-2xl font-bold font-heading m-0 tracking-tight">StockSensei</h2>
           <p className="text-xs text-[#94a3b8] mt-1">Sign in to resume virtual stock trading</p>
         </div>
 
