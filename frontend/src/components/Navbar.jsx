@@ -136,7 +136,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
           className="flex items-center gap-2 cursor-pointer flex-shrink-0"
           onClick={() => go('dashboard')}
         >
-          <img src="/stocksensei_logo.png" alt="StockSensei" className="h-9 w-9 object-contain rounded-lg border border-[#1e2d45]" />
+          <img src="/stocksensei_logo.png" alt="StockSensei" className="h-9 w-9 object-contain" />
           <span className="font-bold text-xl text-[#00d4a8] tracking-tight hidden sm:block">StockSensei</span>
           <span className="bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 text-[10px] px-2 py-0.5 rounded-md font-medium hidden md:inline-block">
             NSE/BSE
