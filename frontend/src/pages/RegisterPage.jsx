@@ -6,18 +6,18 @@ import { KeyRound, Mail, User, AlertTriangle, CheckCircle, TrendingUp } from 'lu
 export default function RegisterPage({ onNavigateToLogin }) {
   const { signUp } = useAuth()
   const { track, identify } = useAnalytics()
-  
+
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  
+
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(false)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    
+
     if (password.length < 6) {
       setError('Password must be at least 6 characters long.')
       return
@@ -30,7 +30,7 @@ export default function RegisterPage({ onNavigateToLogin }) {
     try {
       const data = await signUp(email, password, username)
       setSuccess(true)
-      
+
       // Track user registration
       const registeredUser = data?.user
       if (registeredUser) {
@@ -39,7 +39,7 @@ export default function RegisterPage({ onNavigateToLogin }) {
       } else {
         track('user_registered')
       }
-      
+
       // Reset form
       setUsername('')
       setEmail('')
@@ -54,7 +54,7 @@ export default function RegisterPage({ onNavigateToLogin }) {
   return (
     <div className="min-h-[80vh] flex items-center justify-center px-4" style={{ background: 'radial-gradient(ellipse at top, #0d1f3c 0%, #0a0f1e 70%)' }}>
       <div className="w-full max-w-md bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-2xl shadow-black/50 p-8 relative overflow-hidden">
-        
+
         {/* Glow Effects */}
         <div className="absolute -top-24 -left-24 w-48 h-48 bg-[#00d4a8]/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-[#3b82f6]/10 rounded-full blur-3xl pointer-events-none" />
@@ -62,12 +62,14 @@ export default function RegisterPage({ onNavigateToLogin }) {
         {/* Logo Head */}
         <div className="flex flex-col items-center mb-8 relative">
           <div className="relative mb-4">
-            <div className="absolute inset-0 rounded-3xl bg-[#00d4a8]/20 blur-xl scale-110" />
-            <img 
-              src="/stocksensei_logo.png" 
-              alt="StockSensei Logo" 
-              className="relative h-28 w-28 object-contain rounded-3xl shadow-2xl shadow-[#00d4a8]/30" 
-            />
+            <div className="absolute inset-0 rounded-[28px] bg-[#00d4a8]/25 blur-2xl scale-125" />
+            <div className="relative h-28 w-28 rounded-[28px] overflow-hidden shadow-2xl shadow-[#00d4a8]/40 ring-1 ring-[#00d4a8]/20">
+              <img 
+                src="/stocksensei_logo.png" 
+                alt="StockSensei Logo" 
+                className="h-full w-full object-cover" 
+              />
+            </div>
           </div>
           <h2 className="text-[#00d4a8] text-2xl font-bold font-heading m-0 tracking-tight">StockSensei</h2>
           <p className="text-xs text-[#94a3b8] mt-1">Get ₹10,00,000 virtual cash instantly on signup</p>
