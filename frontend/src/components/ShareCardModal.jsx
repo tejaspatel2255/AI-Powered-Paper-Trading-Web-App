@@ -7,16 +7,19 @@ import { API_BASE_URL } from '../config'
 export default function ShareCardModal({ isOpen, onClose }) {
   const [cardData, setCardData] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [downloading, setDownloading] = useState(false)
 
   const fetchCardData = async () => {
     setLoading(true)
+    // Use pre-interceptor fetch to always reach the real backend
+    const realFetch = window.__ss_original_fetch || window.fetch
     try {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (!token) return
 
-      const response = await fetch(`${API_BASE_URL}/api/portfolio/sharecard`, {
+      const response = await realFetch(`${API_BASE_URL}/api/portfolio/sharecard`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (response.ok) {
@@ -38,19 +41,27 @@ export default function ShareCardModal({ isOpen, onClose }) {
 
   if (!isOpen) return null
 
+  // Generate canvas and return as blob + dataURL
+  const generateCardImage = async () => {
+    const cardEl = document.getElementById('share-card')
+    const canvas = await html2canvas(cardEl, {
+      backgroundColor: '#0a0f1e',
+      scale: 2,
+      useCORS: true,
+      logging: false
+    })
+    const dataUrl = canvas.toDataURL('image/png')
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+    return { dataUrl, blob }
+  }
+
   const handleDownload = async () => {
     setDownloading(true)
     try {
-      const cardEl = document.getElementById('share-card')
-      const canvas = await html2canvas(cardEl, {
-        backgroundColor: '#0a0f1e',
-        scale: 2,
-        useCORS: true,
-        logging: false
-      })
+      const { dataUrl } = await generateCardImage()
       const link = document.createElement('a')
       link.download = `StockSensei-${cardData?.full_name || 'trader'}-Portfolio.png`
-      link.href = canvas.toDataURL('image/png')
+      link.href = dataUrl
       link.click()
     } catch (err) {
       console.error('Download failed:', err)
@@ -59,14 +70,54 @@ export default function ShareCardModal({ isOpen, onClose }) {
     }
   }
 
-  const handleWhatsAppShare = () => {
+  const handleWhatsAppShare = async () => {
     if (!cardData) return
-    const text = `I'm ${cardData.total_return_percent >= 0 ? 'up' : 'down'} ` +
-      `${Math.abs(cardData.total_return_percent).toFixed(2)}% ` +
-      `on StockSensei! 🚀 Try paper trading at ` +
-      `https://ai-powered-paper-trading-web-app.vercel.app`
-    
-    window.open("https://wa.me/?text=" + encodeURIComponent(text), '_blank')
+    setSharing(true)
+
+    const shareText = `📈 My StockSensei Portfolio Performance\n\n` +
+      `👤 ${cardData.full_name}\n` +
+      `💰 Portfolio Value: ₹${Number(cardData.total_value).toLocaleString('en-IN')}\n` +
+      `${cardData.total_return_percent >= 0 ? '🟢' : '🔴'} Return: ${cardData.total_return_percent >= 0 ? '+' : ''}${Number(cardData.total_return_percent).toFixed(2)}%\n` +
+      `💹 P&L: ${cardData.total_profit_loss >= 0 ? '+' : ''}₹${Math.abs(cardData.total_profit_loss).toLocaleString('en-IN')}\n\n` +
+      `Try paper trading at https://ai-powered-paper-trading-web-app.vercel.app 🚀`
+
+    try {
+      // Try Web Share API with image file (works on mobile Chrome/Safari)
+      if (navigator.canShare) {
+        const { blob } = await generateCardImage()
+        const file = new File([blob], 'StockSensei-Portfolio.png', { type: 'image/png' })
+
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: 'My StockSensei Portfolio',
+            text: shareText
+          })
+          setSharing(false)
+          return
+        }
+      }
+
+      // Fallback for desktop: download image then open WhatsApp
+      const { dataUrl } = await generateCardImage()
+      // Trigger download so user has the image
+      const link = document.createElement('a')
+      link.download = 'StockSensei-Portfolio.png'
+      link.href = dataUrl
+      link.click()
+
+      // Small delay then open WhatsApp with text
+      setTimeout(() => {
+        window.open('https://wa.me/?text=' + encodeURIComponent(shareText), '_blank')
+      }, 800)
+
+    } catch (err) {
+      // User cancelled share or error — fallback to text only
+      console.warn('Share failed, falling back to text:', err)
+      window.open('https://wa.me/?text=' + encodeURIComponent(shareText), '_blank')
+    } finally {
+      setSharing(false)
+    }
   }
 
   const formatCurrency = (amount) => {
@@ -116,7 +167,7 @@ export default function ShareCardModal({ isOpen, onClose }) {
               }}
             >
               {/* Card Header */}
-              <div style={{ display: 'flex', justifyContent: 'between', alignItems: 'center', borderBottom: '1px solid #1e2d45', paddingBottom: '12px', display: 'flex', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #1e2d45', paddingBottom: '12px' }}>
                 <span style={{ color: '#00d4a8', fontWeight: 700, fontSize: '16px' }}>
                   📈 StockSensei
                 </span>
@@ -208,12 +259,25 @@ export default function ShareCardModal({ isOpen, onClose }) {
 
                 <button
                   onClick={handleWhatsAppShare}
-                  className="flex-1 py-3 bg-[#25d366] hover:bg-[#20ba5a] text-white font-bold rounded-xl text-xs cursor-pointer transition-colors flex items-center justify-center gap-2"
+                  disabled={sharing}
+                  className="flex-1 py-3 bg-[#25d366] hover:bg-[#20ba5a] text-white font-bold rounded-xl text-xs cursor-pointer transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                 >
-                  Share on WhatsApp
+                  {sharing ? (
+                    <>
+                      <Loader2 className="animate-spin" size={14} />
+                      Preparing...
+                    </>
+                  ) : (
+                    '📲 Share on WhatsApp'
+                  )}
                 </button>
               </div>
-              
+
+              {/* Desktop hint */}
+              <p className="text-[10px] text-[#475569] text-center">
+                📱 On mobile, the image is shared directly. On desktop, the PNG is downloaded first — then attach it in WhatsApp.
+              </p>
+
               <button
                 onClick={onClose}
                 className="py-3 bg-[#1a2234] border border-[#1e2d45] text-[#94a3b8] hover:text-[#f1f5f9] hover:bg-[#1e2d45] font-bold rounded-xl text-xs cursor-pointer transition-colors"

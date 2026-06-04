@@ -96,7 +96,7 @@ const getStockMeta = (ticker) => {
 const getDailySeries = (ticker) => {
   const base = getBasePrice(ticker);
   const nextRand = createLcg(ticker + "_daily_master");
-  
+
   const rawPoints = [];
   let current = base;
   for (let i = 0; i < 200; i++) {
@@ -109,7 +109,7 @@ const getDailySeries = (ticker) => {
     const volume = Math.floor(nextRand() * 1000000) + 100000;
     rawPoints.push({ open: openPrice, high: highPrice, low: lowPrice, close: closePrice, volume });
   }
-  
+
   const points = [];
   const today = new Date();
   for (let i = 0; i < 200; i++) {
@@ -133,24 +133,24 @@ const getIntradaySeries = (ticker, count = 24) => {
   const daily = getDailySeries(ticker);
   const yestClose = daily[daily.length - 2]?.close || daily[0].close;
   const todayClose = daily[daily.length - 1].close;
-  
+
   const nextRand = createLcg(ticker + "_intraday");
   const rawCloses = [yestClose];
   let current = yestClose;
-  
+
   for (let i = 1; i < count; i++) {
     const changePercent = (nextRand() - 0.49) * 0.003;
     current = current * (1 + changePercent);
     rawCloses.push(current);
   }
-  
+
   const rawFinal = rawCloses[count - 1];
   const diff = todayClose - rawFinal;
-  
+
   const points = [];
   const today = new Date();
   today.setHours(9, 15, 0, 0);
-  
+
   for (let i = 0; i < count; i++) {
     const adjustedClose = rawCloses[i] + (diff * (i / (count - 1)));
     const rand = nextRand();
@@ -159,10 +159,10 @@ const getIntradaySeries = (ticker, count = 24) => {
     const highPrice = Math.max(openPrice, closePrice) * (1 + rand * 0.002);
     const lowPrice = Math.min(openPrice, closePrice) * (1 - rand * 0.002);
     const volume = Math.floor(rand * 50000) + 5000;
-    
+
     const pointTime = new Date(today);
     pointTime.setMinutes(today.getMinutes() + i * 15);
-    
+
     points.push({
       date: pointTime.toISOString(),
       open: parseFloat(openPrice.toFixed(2)),
@@ -181,14 +181,14 @@ const generateChartData = (ticker, period) => {
   if (p === 'current_day' || p === '1d') {
     return getIntradaySeries(ticker, 24);
   }
-  
+
   const daily = getDailySeries(ticker);
   let count = 90;
   if (p === '1wk') count = 7;
   else if (p === '1mo') count = 30;
   else if (p === '3mo') count = 90;
   else if (p === '6mo') count = 180;
-  
+
   return daily.slice(-count);
 };
 
@@ -200,7 +200,7 @@ const getStockDetails = (ticker, period = '3mo') => {
   const prevPrice = chartData[lastIdx - 1]?.close || currentPrice * 0.98;
   const change = currentPrice - prevPrice;
   const changePercent = (change / prevPrice) * 100;
-  
+
   const meta = getStockMeta(ticker);
 
   return {
@@ -224,7 +224,7 @@ const getStockDetails = (ticker, period = '3mo') => {
 const calculateSignal = (ticker) => {
   const details = getStockDetails(ticker, '3mo');
   const chart = details.chartData;
-  
+
   let gains = 0, losses = 0;
   const periodWindow = Math.min(14, chart.length - 1);
   for (let i = chart.length - periodWindow; i < chart.length; i++) {
@@ -234,7 +234,7 @@ const calculateSignal = (ticker) => {
   }
   const rs = gains / (losses || 1);
   const rsi = 100 - (100 / (1 + rs));
-  
+
   const randVal = createLcg(ticker)();
   let signal = 'HOLD';
   let confidence = 50.0;
@@ -261,6 +261,25 @@ const calculateSignal = (ticker) => {
   };
 };
 
+// Helper to decode JWT and get user ID (sub claim)
+const getUserIdFromToken = (token) => {
+  if (!token) return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64Url = parts[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(window.atob(base64).split('').map(function (c) {
+      return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+    }).join(''));
+    const payload = JSON.parse(jsonPayload);
+    return payload.sub || null;
+  } catch (e) {
+    console.error('StockSensei Interceptor: Failed to decode token:', e);
+    return null;
+  }
+};
+
 // Interceptor Router
 const handleMockRoute = async (urlStr, init) => {
   const url = new URL(urlStr, window.location.origin);
@@ -268,10 +287,40 @@ const handleMockRoute = async (urlStr, init) => {
   const method = init?.method?.toUpperCase() || 'GET';
   const body = init?.body ? JSON.parse(init.body) : null;
 
-  // Retrieve user session
-  const { data: { session } } = await supabase.auth.getSession();
-  const user = session?.user;
-  const userId = user?.id;
+  // Extract token from headers to support direct client session states
+  let authHeader = '';
+  if (init?.headers) {
+    if (typeof init.headers.get === 'function') {
+      authHeader = init.headers.get('Authorization') || init.headers.get('authorization') || '';
+    } else if (typeof init.headers === 'object') {
+      authHeader = init.headers['Authorization'] || init.headers['authorization'] || '';
+    }
+  }
+
+  let userId = null;
+  let token = null;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.substring(7);
+    if (token && token !== 'null' && token !== 'undefined') {
+      userId = getUserIdFromToken(token);
+    }
+  }
+
+  // Fallback to supabase session if token not in headers
+  if (!userId) {
+    const { data: { session } } = await supabase.auth.getSession();
+    userId = session?.user?.id;
+    if (session?.access_token) {
+      token = session.access_token;
+    }
+  }
+
+  // Apply token to postgrest if present to respect RLS
+  if (token && token !== 'null' && token !== 'undefined') {
+    if (supabase.postgrest && typeof supabase.postgrest.auth === 'function') {
+      supabase.postgrest.auth(token);
+    }
+  }
 
   const jsonResponse = (data, status = 200) => {
     return new Response(JSON.stringify(data), {
@@ -295,13 +344,13 @@ const handleMockRoute = async (urlStr, init) => {
   // 1. STOCK ROUTES
   if (path.startsWith('/api/stock/')) {
     const remaining = path.replace('/api/stock/', '');
-    
+
     // GET /api/stock/:ticker/signal
     if (remaining.endsWith('/signal')) {
       const ticker = remaining.split('/')[0];
       return jsonResponse(calculateSignal(ticker));
     }
-    
+
     // GET /api/stock/:ticker
     const ticker = remaining;
     const period = url.searchParams.get('period') || '3mo';
@@ -313,7 +362,7 @@ const handleMockRoute = async (urlStr, init) => {
     const ticker = path.replace('/api/signal/explain/', '');
     const details = getStockDetails(ticker);
     const signalData = calculateSignal(ticker);
-    
+
     return jsonResponse({
       signal: signalData.signal,
       confidence: signalData.confidence,
@@ -358,10 +407,10 @@ const handleMockRoute = async (urlStr, init) => {
       const insertRes = await supabase.from("portfolios").insert({ user_id: userId, cash: 1000000.00 }).select();
       portfolio = insertRes.data?.[0];
     }
-    
+
     // Get holdings
     const { data: holdings } = await supabase.from("holdings").select("*").eq("portfolio_id", portfolio.id);
-    
+
     // Fetch live prices and compute stats
     let totalHoldingsVal = 0;
     let totalCostBasis = 0;
@@ -372,10 +421,10 @@ const handleMockRoute = async (urlStr, init) => {
       const costBasis = avgPrice * h.quantity;
       const pnl = currentVal - costBasis;
       const pnlPercent = costBasis > 0 ? (pnl / costBasis) * 100 : 0;
-      
+
       totalHoldingsVal += currentVal;
       totalCostBasis += costBasis;
-      
+
       return {
         id: h.id,
         portfolio_id: h.portfolio_id,
@@ -406,9 +455,154 @@ const handleMockRoute = async (urlStr, init) => {
     let { data: portfolios } = await supabase.from("portfolios").select("id").eq("user_id", userId);
     const portfolioId = portfolios?.[0]?.id;
     if (!portfolioId) return jsonResponse([]);
-    
+
     const { data: trades } = await supabase.from("trades").select("*").eq("portfolio_id", portfolioId).order("timestamp", { ascending: false });
     return jsonResponse(trades || []);
+  }
+
+  if (path === '/api/trades/exited') {
+    let { data: portfolios } = await supabase.from("portfolios").select("id").eq("user_id", userId);
+    const portfolioId = portfolios?.[0]?.id;
+    if (!portfolioId) return jsonResponse([]);
+
+    let { data: exitedTrades } = await supabase.from("exited_trades").select("*").eq("portfolio_id", portfolioId).order("closed_at", { ascending: false });
+
+    if (!exitedTrades || exitedTrades.length === 0) {
+      const { data: trades } = await supabase.from("trades").select("*").eq("portfolio_id", portfolioId).order("timestamp", { ascending: true });
+      if (trades && trades.length > 0) {
+        const holdingsState = {};
+        const reconstructed = [];
+
+        for (const t of trades) {
+          const ticker = t.ticker;
+          const qty = parseFloat(t.quantity);
+          const price = parseFloat(t.price);
+          const timestamp = t.timestamp;
+
+          if (!holdingsState[ticker]) {
+            holdingsState[ticker] = { quantity: 0, avg_price: 0 };
+          }
+
+          const state = holdingsState[ticker];
+
+          if (t.trade_type === 'BUY') {
+            const newQty = state.quantity + qty;
+            const newAvg = newQty > 0 ? ((state.quantity * state.avg_price) + (qty * price)) / newQty : 0;
+            state.quantity = newQty;
+            state.avg_price = newAvg;
+          } else if (t.trade_type === 'SELL') {
+            const avgBuy = state.avg_price;
+            const pnl = (price - avgBuy) * qty;
+            const pnlPercent = avgBuy > 0 ? ((price - avgBuy) / avgBuy * 100) : 0;
+
+            state.quantity = Math.max(0, state.quantity - qty);
+            if (state.quantity === 0) {
+              state.avg_price = 0;
+            }
+
+            reconstructed.push({
+              portfolio_id: portfolioId,
+              ticker: ticker,
+              quantity: qty,
+              avg_buy_price: parseFloat((avgBuy > 0 ? avgBuy : price).toFixed(2)),
+              exit_price: parseFloat(price.toFixed(2)),
+              profit_loss: parseFloat(pnl.toFixed(2)),
+              profit_loss_percent: parseFloat(pnlPercent.toFixed(2)),
+              closed_at: timestamp
+            });
+          }
+        }
+
+        if (reconstructed.length > 0) {
+          try {
+            await supabase.from("exited_trades").insert(reconstructed);
+            const refetched = await supabase.from("exited_trades").select("*").eq("portfolio_id", portfolioId).order("closed_at", { ascending: false });
+            exitedTrades = refetched.data || [];
+          } catch (e) {
+            console.error("Failed to insert reconstructed exited trades:", e);
+          }
+        }
+      }
+    }
+
+    return jsonResponse(exitedTrades || []);
+  }
+
+  // POST /api/trade/exit
+  if (path === '/api/trade/exit' && method === 'POST') {
+    const { ticker } = body;
+    const normTicker = ticker.toUpperCase().trim();
+
+    let { data: portfolios } = await supabase.from("portfolios").select("*").eq("user_id", userId);
+    let portfolio = portfolios?.[0];
+    if (!portfolio) return jsonResponse({ detail: "Portfolio not found" }, 404);
+
+    const { data: holdings } = await supabase.from("holdings").select("*").eq("portfolio_id", portfolio.id).eq("ticker", normTicker);
+    const h = holdings?.[0];
+    if (!h) {
+      return jsonResponse({ detail: "No holding found for this ticker" }, 404);
+    }
+
+    const quantity = h.quantity;
+    const avgBuyPrice = h.avg_buy_price || h.avg_price || 0;
+    const currentPrice = getStockDetails(normTicker).price;
+
+    const totalProceeds = quantity * currentPrice;
+    const totalCost = quantity * avgBuyPrice;
+    const profitLoss = totalProceeds - totalCost;
+    const profitLossPercent = totalCost > 0 ? (profitLoss / totalCost) * 100 : 0;
+
+    const newCash = portfolio.cash + totalProceeds;
+
+    // Update portfolios cash
+    await supabase.from("portfolios").update({ cash: newCash }).eq("id", portfolio.id);
+
+    // Delete holding completely
+    await supabase.from("holdings").delete().eq("id", h.id);
+
+    // Record trade log
+    await supabase.from("trades").insert({
+      portfolio_id: portfolio.id,
+      ticker: normTicker,
+      quantity: quantity,
+      price: currentPrice,
+      trade_type: "SELL",
+      timestamp: new Date().toISOString()
+    });
+
+    // Record exited trade log
+    await supabase.from("exited_trades").insert({
+      portfolio_id: portfolio.id,
+      ticker: normTicker,
+      quantity: quantity,
+      avg_buy_price: parseFloat(avgBuyPrice.toFixed(2)),
+      exit_price: parseFloat(currentPrice.toFixed(2)),
+      profit_loss: parseFloat(profitLoss.toFixed(2)),
+      profit_loss_percent: parseFloat(profitLossPercent.toFixed(2)),
+      closed_at: new Date().toISOString()
+    });
+
+    // Record notification
+    const pnlText = profitLoss >= 0 ? `+₹${profitLoss.toFixed(2)}` : `-₹${Math.abs(profitLoss).toFixed(2)}`;
+    const pnlEmoji = profitLoss >= 0 ? "🟢" : "🔴";
+    await supabase.from("notifications").insert({
+      user_id: userId,
+      title: `${pnlEmoji} Position Closed: ${normTicker}`,
+      message: `Exited ${quantity} shares of ${normTicker} at ₹${currentPrice.toFixed(2)}. P&L: ${pnlText} (${profitLossPercent.toFixed(2)}%)`,
+      type: "info",
+      is_read: false
+    });
+
+    return jsonResponse({
+      message: "Position closed successfully",
+      ticker: normTicker,
+      quantity: quantity,
+      exit_price: parseFloat(currentPrice.toFixed(2)),
+      total_proceeds: parseFloat(totalProceeds.toFixed(2)),
+      profit_loss: parseFloat(profitLoss.toFixed(2)),
+      profit_loss_percent: parseFloat(profitLossPercent.toFixed(2)),
+      avg_buy_price: parseFloat(avgBuyPrice.toFixed(2))
+    });
   }
 
   // POST /api/trade
@@ -416,7 +610,7 @@ const handleMockRoute = async (urlStr, init) => {
     const { trade_type, ticker, quantity } = body;
     const normTicker = ticker.toUpperCase().trim();
     const qty = parseInt(quantity);
-    
+
     let { data: portfolios } = await supabase.from("portfolios").select("*").eq("user_id", userId);
     let portfolio = portfolios?.[0];
     if (!portfolio) return jsonResponse({ detail: "Portfolio not found" }, 404);
@@ -428,11 +622,11 @@ const handleMockRoute = async (urlStr, init) => {
       if (portfolio.cash < totalCost) {
         return jsonResponse({ detail: "Insufficient cash balance" }, 400);
       }
-      
+
       // Update cash
       const newCash = portfolio.cash - totalCost;
       await supabase.from("portfolios").update({ cash: newCash }).eq("id", portfolio.id);
-      
+
       // Check existing holding
       const { data: existing } = await supabase.from("holdings").select("*").eq("portfolio_id", portfolio.id).eq("ticker", normTicker);
       if (existing && existing.length > 0) {
@@ -528,9 +722,9 @@ const handleMockRoute = async (urlStr, init) => {
     // Seed demo watchlist for new users so the page is never empty
     const SEED_WATCHLIST = [
       { ticker: 'RELIANCE.NS', company_name: 'Reliance Industries Ltd.' },
-      { ticker: 'TCS.NS',      company_name: 'Tata Consultancy Services Ltd.' },
+      { ticker: 'TCS.NS', company_name: 'Tata Consultancy Services Ltd.' },
       { ticker: 'HDFCBANK.NS', company_name: 'HDFC Bank Ltd.' },
-      { ticker: 'INFY.NS',     company_name: 'Infosys Ltd.' },
+      { ticker: 'INFY.NS', company_name: 'Infosys Ltd.' },
     ];
     const source = (list && list.length > 0) ? list : SEED_WATCHLIST;
 
@@ -935,8 +1129,61 @@ IT and Automobile shares witnessed massive accumulation. Private banking heavywe
 
   // 15. SHARE CARD
   if (path === '/api/portfolio/sharecard') {
+    let { data: portfolios } = await supabase.from("portfolios").select("*").eq("user_id", userId);
+    let portfolio = portfolios?.[0];
+    if (!portfolio) {
+      const insertRes = await supabase.from("portfolios").insert({ user_id: userId, cash: 1000000.00 }).select();
+      portfolio = insertRes.data?.[0];
+    }
+
+    // Get profile for full name
+    let { data: profiles } = await supabase.from("profiles").select("*").eq("id", userId);
+    const fullName = profiles?.[0]?.full_name || profiles?.[0]?.username || "Anonymous Trader";
+
+    // Get holdings
+    const { data: holdings } = await supabase.from("holdings").select("*").eq("portfolio_id", portfolio.id);
+
+    // Get trades count
+    const { data: trades } = await supabase.from("trades").select("id").eq("portfolio_id", portfolio.id);
+    const totalTrades = trades?.length || 0;
+
+    let totalHoldingsVal = 0;
+    let holdingsGains = [];
+
+    (holdings || []).forEach(h => {
+      const livePrice = getStockDetails(h.ticker).price;
+      const currentVal = livePrice * h.quantity;
+      const avgPrice = h.avg_buy_price || h.avg_price || 0;
+      const gainPercent = avgPrice > 0 ? ((livePrice - avgPrice) / avgPrice * 100) : 0;
+
+      totalHoldingsVal += currentVal;
+      holdingsGains.push({
+        ticker: h.ticker,
+        gain_percent: parseFloat(gainPercent.toFixed(2))
+      });
+    });
+
+    let bestHolding = null;
+    let worstHolding = null;
+    if (holdingsGains.length > 0) {
+      holdingsGains.sort((a, b) => a.gain_percent - b.gain_percent);
+      worstHolding = holdingsGains[0];
+      bestHolding = holdingsGains[holdingsGains.length - 1];
+    }
+
+    const totalValue = portfolio.cash + totalHoldingsVal;
+    const totalProfitLoss = totalValue - 1000000.00;
+    const totalReturnPercent = (totalProfitLoss / 1000000.00) * 100;
+
     return jsonResponse({
-      card_url: "https://stocksensei.vercel.app/share/card_mock.png"
+      full_name: fullName,
+      total_value: parseFloat(totalValue.toFixed(2)),
+      total_return_percent: parseFloat(totalReturnPercent.toFixed(2)),
+      total_profit_loss: parseFloat(totalProfitLoss.toFixed(2)),
+      best_holding: bestHolding,
+      worst_holding: worstHolding,
+      total_trades: totalTrades,
+      generated_at: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
     });
   }
 
@@ -952,20 +1199,20 @@ IT and Automobile shares witnessed massive accumulation. Private banking heavywe
   if (path === '/api/compare') {
     const tickersParam = url.searchParams.get('tickers') || '';
     const tickersList = tickersParam.split(',').map(t => t.trim().toUpperCase()).filter(t => t.length > 0);
-    
+
     const comparedStocks = [];
     for (const ticker of tickersList) {
       const normTicker = ticker.endsWith('.NS') ? ticker : ticker + '.NS';
       const details = getStockDetails(normTicker);
       const sigObj = calculateSignal(normTicker);
       const lcg = createLcg(normTicker + "compare");
-      
+
       const return1m = parseFloat(((lcg() - 0.45) * 10).toFixed(2));
       const return3m = parseFloat(((lcg() - 0.45) * 25).toFixed(2));
       const pe = parseFloat((15 + lcg() * 35).toFixed(1));
       const mktCap = (1.2 + lcg() * 15).toFixed(1) + "T";
       const vol = 1.5 + lcg() * 3.5;
-      
+
       const compareChartData = [];
       const chartPoints = details.chartData;
       const startPrice = chartPoints[0]?.close || details.price;
@@ -976,7 +1223,7 @@ IT and Automobile shares witnessed massive accumulation. Private banking heavywe
           return: parseFloat(retPct.toFixed(2))
         });
       }
-      
+
       comparedStocks.push({
         ticker: details.ticker,
         company_name: details.name,
@@ -1063,10 +1310,22 @@ if (!window.__ss_original_fetch) {
 }
 const originalFetch = window.__ss_original_fetch;
 
+// Routes that bypass the mock and go directly to the real FastAPI backend.
+// These routes all have working backend implementations and need real DB auth.
+const PASSTHROUGH_ROUTES = [
+  '/api/portfolio/sharecard',
+  '/api/portfolio',
+  '/api/trades/exited',
+  '/api/trades',
+];
+
 window.fetch = async function (input, init) {
   const url = typeof input === 'string' ? input : (input instanceof Request ? input.url : String(input));
 
-  if (url.includes('/api/')) {
+  // Check if this route should be passed through to the real backend
+  const isPassthrough = PASSTHROUGH_ROUTES.some(route => url.includes(route));
+
+  if (url.includes('/api/') && !isPassthrough) {
     try {
       return await handleMockRoute(url, init);
     } catch (err) {

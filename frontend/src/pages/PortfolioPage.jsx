@@ -4,17 +4,27 @@ import { Loader2, RefreshCw } from 'lucide-react'
 import PortfolioSummary from '../components/PortfolioSummary'
 import HoldingsTable from '../components/HoldingsTable'
 import TradeHistory from '../components/TradeHistory'
+import ExitedTradesTable from '../components/ExitedTradesTable'
 import { API_BASE_URL } from '../config'
 import ShareCardModal from '../components/ShareCardModal'
 
 export default function PortfolioPage({ onSelectTicker }) {
   const [portfolio, setPortfolio] = useState(null)
   const [tradeHistory, setTradeHistory] = useState([])
+  const [exitedTrades, setExitedTrades] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   
   // Share Card Modal State
   const [showShareCard, setShowShareCard] = useState(false)
+
+  // Exit trade states
+  const [exitingTicker, setExitingTicker] = useState(null)
+  const [exitResult, setExitResult] = useState(null)
+  const [showExitModal, setShowExitModal] = useState(false)
+
+  // Use the original (pre-interceptor) fetch to always hit the real backend
+  const realFetch = window.__ss_original_fetch || window.fetch
 
   const fetchPortfolioData = async () => {
     setLoading(true)
@@ -25,7 +35,7 @@ export default function PortfolioPage({ onSelectTicker }) {
       if (!token) throw new Error("No session token found. Please log in.")
 
       // Fetch Portfolio
-      const portfolioRes = await fetch(`${API_BASE_URL}/api/portfolio`, {
+      const portfolioRes = await realFetch(`${API_BASE_URL}/api/portfolio`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (!portfolioRes.ok) throw new Error("Failed to load portfolio")
@@ -33,17 +43,63 @@ export default function PortfolioPage({ onSelectTicker }) {
       setPortfolio(portfolioData)
 
       // Fetch Trade History
-      const tradesRes = await fetch(`${API_BASE_URL}/api/trades`, {
+      const tradesRes = await realFetch(`${API_BASE_URL}/api/trades`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (tradesRes.ok) {
         const tradesData = await tradesRes.json()
         setTradeHistory(tradesData)
       }
+
+      // Fetch Exited Trades History
+      const exitedRes = await realFetch(`${API_BASE_URL}/api/trades/exited`, {
+        headers: { Authorization: "Bearer " + token }
+      })
+      if (exitedRes.ok) {
+        const exitedData = await exitedRes.json()
+        setExitedTrades(exitedData)
+      }
     } catch (err) {
       setError(err.message)
     } finally {
       setLoading(false)
+    }
+  }
+
+
+  const handleExitTrade = async (ticker) => {
+    const confirmClose = window.confirm(`Are you sure you want to close your entire position in ${ticker}?`)
+    if (!confirmClose) return
+
+    setExitingTicker(ticker)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const token = session?.access_token
+      if (!token) throw new Error("No session token found. Please log in.")
+
+      const res = await realFetch(`${API_BASE_URL}/api/trade/exit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ ticker })
+      })
+
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.detail || "Failed to exit trade")
+      }
+
+      setExitResult(data)
+      setShowExitModal(true)
+      
+      // Refresh portfolio data
+      await fetchPortfolioData()
+    } catch (err) {
+      alert(`Error exiting trade: ${err.message}`)
+    } finally {
+      setExitingTicker(null)
     }
   }
 
@@ -108,11 +164,17 @@ export default function PortfolioPage({ onSelectTicker }) {
               <HoldingsTable 
                 holdings={portfolio.holdings} 
                 onSelectTicker={onSelectTicker} 
+                onExitTrade={handleExitTrade}
+                exitingTicker={exitingTicker}
               />
             </div>
 
             <div>
               <TradeHistory trades={tradeHistory} />
+            </div>
+
+            <div>
+              <ExitedTradesTable exitedTrades={exitedTrades} />
             </div>
           </div>
         </div>
@@ -123,6 +185,68 @@ export default function PortfolioPage({ onSelectTicker }) {
         isOpen={showShareCard} 
         onClose={() => setShowShareCard(false)} 
       />
+
+      {/* Exit Result Modal */}
+      {showExitModal && exitResult && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-8 max-w-sm w-full text-center text-white">
+            <div className="text-5xl mb-4">
+              {exitResult.profit_loss >= 0 ? '🟢' : '🔴'}
+            </div>
+            
+            <h2 className="text-xl font-bold text-[#f1f5f9] mb-1">
+              Position Closed!
+            </h2>
+            <p className="text-[#94a3b8] text-sm mb-6">
+              {exitResult.ticker} — {exitResult.quantity} shares exited
+            </p>
+            
+            <div className="space-y-3 mb-6">
+              <div className="flex justify-between items-center py-2 border-b border-[#1e2d45]">
+                <span className="text-[#94a3b8] text-sm">Exit Price</span>
+                <span className="text-[#f1f5f9] font-mono font-semibold">
+                  ₹{exitResult.exit_price.toLocaleString('en-IN')}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-2 border-b border-[#1e2d45]">
+                <span className="text-[#94a3b8] text-sm">Avg Buy Price</span>
+                <span className="text-[#f1f5f9] font-mono font-semibold">
+                  ₹{exitResult.avg_buy_price.toLocaleString('en-IN')}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-2 border-b border-[#1e2d45]">
+                <span className="text-[#94a3b8] text-sm">Total Proceeds</span>
+                <span className="text-[#f1f5f9] font-mono font-semibold">
+                  ₹{exitResult.total_proceeds.toLocaleString('en-IN', {maximumFractionDigits: 2})}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-2">
+                <span className="text-[#94a3b8] text-sm font-medium">Profit / Loss</span>
+                <div className="text-right">
+                  <span className={`font-mono font-bold text-lg ${exitResult.profit_loss >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
+                    {exitResult.profit_loss >= 0 ? '+' : ''}
+                    ₹{Math.abs(exitResult.profit_loss).toLocaleString('en-IN', {maximumFractionDigits: 2})}
+                  </span>
+                  <p className={`text-xs mt-0.5 ${exitResult.profit_loss >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
+                    {exitResult.profit_loss >= 0 ? '+' : ''}
+                    {exitResult.profit_loss_percent.toFixed(2)}%
+                  </p>
+                </div>
+              </div>
+            </div>
+            
+            <button
+              onClick={() => {
+                setShowExitModal(false)
+                setExitResult(null)
+              }}
+              className="w-full py-3 bg-[#00d4a8] hover:bg-[#00c896] text-[#0a0f1e] font-bold rounded-xl transition-colors cursor-pointer"
+            >
+              Done ✓
+            </button>
+          </div>
+        </div>
+      )}
 
     </div>
   )

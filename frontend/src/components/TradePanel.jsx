@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { Wallet, Info, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { API_BASE_URL } from '../config'
+import { supabase } from '../supabaseClient'
 
 export default function TradePanel({ stock, portfolio, onTradeSuccess, initialType = 'BUY' }) {
   const [tradeType, setTradeType] = useState(initialType) // 'BUY' or 'SELL'
@@ -39,15 +40,16 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
     setMessage(null)
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/trade`, {
+      const { data: { session } } = await supabase.auth.getSession()
+      const token = session?.access_token
+      if (!token) throw new Error('No session found. Please log in again.')
+
+      const realFetch = window.__ss_original_fetch || window.fetch
+      const response = await realFetch(`${API_BASE_URL}/api/trade`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${await (async () => {
-            // Fetch token dynamically. Since App.jsx injects token retrieval, we'll get it from local state or direct call
-            const sessionStr = localStorage.getItem('sb-token') // Fallback or retrieve from auth
-            return sessionStr || ''
-          })()}`
+          'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
           ticker: stock.ticker,

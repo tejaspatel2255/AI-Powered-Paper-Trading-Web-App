@@ -1,6 +1,6 @@
 import React from 'react'
 
-export default function HoldingsTable({ holdings, onSelectTicker }) {
+export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, exitingTicker }) {
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
@@ -32,7 +32,7 @@ export default function HoldingsTable({ holdings, onSelectTicker }) {
                 <th className="py-2.5 pb-2.5 text-right w-[14%] pr-3">Invested</th>
                 <th className="py-2.5 pb-2.5 text-right w-[14%] pr-3">Current Value</th>
                 <th className="py-2.5 pb-2.5 text-right w-[12%] pr-3">P&L (%)</th>
-                <th className="py-2.5 pb-2.5 text-center w-[8%] pr-3">Action</th>
+                <th className="py-2.5 pb-2.5 text-center w-[12%] pr-3">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1e2d45]/50 text-xs">
@@ -65,15 +65,34 @@ export default function HoldingsTable({ holdings, onSelectTicker }) {
                     </td>
                     <td className={`py-3 text-right pr-3 font-bold font-mono ${isGain ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
                       <div>{isGain ? '+' : ''}{formatCurrency(holding.pnl)}</div>
-                      <div className="text-[10px] font-medium">{isGain ? '▲' : '▼'} {holding.pnlPercent.toFixed(2)}%</div>
+                      <div className="text-[10px] font-medium">{isGain ? '▲' : '▼'} {(holding.pnlPercent ?? 0).toFixed(2)}%</div>
                     </td>
                     <td className="py-3 text-center pr-3">
-                      <button
-                        onClick={() => onSelectTicker(holding.ticker)}
-                        className="px-2.5 py-1 rounded bg-[#1a2234] border border-[#1e2d45] hover:border-[#00d4a8]/30 text-[10px] font-bold text-[#f1f5f9] hover:text-[#00d4a8] transition-colors cursor-pointer"
-                      >
-                        TRADE
-                      </button>
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          onClick={() => onSelectTicker(holding.ticker)}
+                          className="px-2 py-1 rounded bg-[#1a2234] border border-[#1e2d45] hover:border-[#00d4a8]/30 text-[10px] font-bold text-[#f1f5f9] hover:text-[#00d4a8] transition-colors cursor-pointer"
+                        >
+                          TRADE
+                        </button>
+                        <button
+                          onClick={() => onExitTrade(holding.ticker)}
+                          disabled={exitingTicker === holding.ticker}
+                          className={`px-2 py-1 rounded text-[10px] font-bold 
+                          border transition-all flex items-center justify-center 
+                          gap-1 cursor-pointer
+                          ${exitingTicker === holding.ticker
+                            ? 'border-[#1e2d45] text-[#475569] cursor-not-allowed'
+                            : 'border-[#ff4757] text-[#ff4757] hover:bg-[#ff4757] hover:text-white'
+                          }`}
+                        >
+                          {exitingTicker === holding.ticker ? (
+                            <span className="w-3 h-3 border-2 border-[#475569] border-t-transparent rounded-full animate-spin" />
+                          ) : (
+                            '🚪 Exit'
+                          )}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 )

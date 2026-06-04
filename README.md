@@ -1,87 +1,126 @@
 # StockSensei — AI-Powered Paper Trading Web App
 
-A production-ready virtual stock trading platform focused on the Indian stock market (NSE/BSE). Practice trading with ₹10,00,000 of virtual money with real-time stock quotes, charts, an AI Signal Engine (Random Forest classifier) predicting Buy/Hold/Sell signals, a personal Watchlist, and a Portfolio Analytics dashboard.
+> Practice Indian stock market trading with ₹10,00,000 of virtual money. Get real-time NSE/BSE quotes, AI signal engine predictions, price alerts, a personal watchlist, and in-depth portfolio performance analytics with zero risk.
+
+**Live Demo**: [ai-powered-paper-trading-web-app.vercel.app](https://ai-powered-paper-trading-web-app.vercel.app)
 
 ---
 
-## Key Production Features Added
+## 🛠️ Tech Stack & Key Integrations
 
-### 📱 1. Viewport & Responsive Layout Setup
-- **Mobile First Viewports**: Configured the standard `<meta name="viewport">` scaling tag for robust layout rendering across all display boundaries.
-- **Fluid Layout Boundaries**: Replaced hardcoded width limits on parent containers with dynamic CSS grid tracks (`repeat(auto-fit, minmax(280px, 1fr))`) and Flexbox layouts.
-- **Glassmorphic Navigation Bar**: Collapses into a responsive hamburger panel on viewport widths under `768px` for smooth mobile browsing.
-
-### 🔍 2. Live Search Autocomplete & Supported Assets Catalog
-- **Interactive Autocomplete**: Predicts and filters stocks dynamically based on ticker symbols, company names, or sectors as you type in the search bar.
-- **Market Assets Directory**: A beautiful, popover overlay modal listing all predefined Indian Nifty 50 assets grouped with sectors, making asset selection seamless.
-
-### 🛡️ 3. Production Rate Limiting
-- **Thread-safe Rate Limiter**: Added a custom python class inside the FastAPI server tracking IP request frequencies.
-- **Protected Endpoints**:
-  - `GET /api/signal/explain/{ticker}` (5 requests per 60s)
-  - `GET /api/market-summary` (10 requests per 60s)
-  - `POST /api/trade` (3 requests per 60s, dynamically tracked for `BUY` and `SELL`)
-  - `GET /api/screener` (10 requests per 60s)
-- **Error Response Protocol**: Triggers an HTTP 429 Too Many Requests response carrying client error notices and custom `Retry-After` headers.
-
-### 📲 4. Progressive Web App (PWA) Integration
-- **Web App Manifest (`manifest.json`)**: Outlines stock-trading application colors, name properties, PWA modes, and launcher icon assets.
-- **Vector Branding Icon (`favicon.svg`)**: Polished SVG icon used for multi-resolution browser favicons and splash-screens.
-- **PWA Install Banner (`PWAInstallBanner.jsx`)**: Displays custom prompt overlays asking users to add StockSensei to their homescreen after their 3rd session visit (tracked via `localStorage`).
-
-### 📈 5. PostHog Client Analytics
-- **Identity Dispatching**: Connects registered emails to client metrics profiles on signup actions.
-- **Feature Interaction Tracking**: Records stock lookup commands and analytics tab visits.
-- **Trading Fetch Interceptor**: Uses a global native fetch hook that logs completed trade events with ticker, trade action, and quantities without changing pre-existing dashboard components.
-
-### ⚡ 6. Rolldown Build Chunk Splitting
-- **Optimized Compilation**: Configured Vite's default Rolldown engine in `vite.config.js` to split monolithic bundles into separate chunks:
-  - `vendor` (React core & Router modules)
-  - `charts` (Recharts visualization library)
-  - `supabase` (Supabase database client)
-  - `vendor-helpers` (Supporting packages like PostHog)
-
-### 🛡️ 7. Error Boundaries & Fallback Pages
-- **JavaScript Error Boundary (`ErrorBoundary.jsx`)**: Catches React component render crashes and presents a clean error UI with recovery mechanisms (automatic or manual reload options).
-- **Custom 404 Page (`NotFoundPage.jsx`)**: Returns an aligned 404 response screen when navigating to dead URL locations.
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 18, Vite, Tailwind CSS, Recharts |
+| **Backend** | FastAPI (Python 3.11), Uvicorn |
+| **Database** | Supabase (PostgreSQL with Row Level Security - RLS) |
+| **AI Engine** | Random Forest Classifier (scikit-learn) + Groq (LLaMA 3.3 explanations) |
+| **PWA** | Service Worker, web app manifest, offline capability, install promotion banner |
+| **Analytics** | PostHog (identity mapping and event-based execution tracking) |
+| **Deployment** | Vercel (Frontend), Render (Backend) |
 
 ---
 
-## Folder Structure
+## 📂 Project Directory Structure
+
+Here is an overview of the workspace files and directories:
 
 ```text
-/paper-trading-app
-  /backend             → FastAPI (Python) web server with custom IP Rate Limiter
-  /frontend            → React client with PostHog analytics & PWA manifest
-  supabase_schema.sql  → SQL schema for database tables, RLS policies, & trigger functions
-  phase2_schema.sql    → SQL schema for alert system and journal entries
-  notifications_schema.sql → SQL schema for the in-app notification bell system
-  phase3_schema.sql    → SQL schema for copy trading and onboarding flags
-  README.md            → Deployment and running guide
+paper-trading-app/
+├── backend/                  # Python FastAPI Backend
+│   ├── main.py               # Main application entry point & API endpoints
+│   ├── auth.py               # Supabase JWT token verification dependency
+│   ├── database.py           # Supabase client instantiation
+│   ├── ai_engine.py          # Random Forest ML model training & evaluation
+│   ├── requirements.txt      # Python dependencies
+│   ├── .env.example          # Template for environment configuration
+│   └── .env                  # Local secret storage (git-ignored)
+├── frontend/                 # React Frontend
+│   ├── public/               # Static assets & PWA manifest.json
+│   ├── src/
+│   │   ├── assets/           # Dynamic images & logo marks
+│   │   ├── components/       # Reusable React components
+│   │   │   ├── ErrorBoundary.jsx      # Fallback UI handler for runtime errors
+│   │   │   ├── ExitedTradesTable.jsx   # List of closed position logs
+│   │   │   ├── HoldingsTable.jsx       # Active positions list
+│   │   │   ├── Navbar.jsx              # Responsive header navigation
+│   │   │   ├── NewsSection.jsx         # Live stock news list
+│   │   │   ├── OnboardingModal.jsx     # First-time user tour guide
+│   │   │   ├── PortfolioSummary.jsx    # General metrics cards
+│   │   │   ├── PWAInstallBanner.jsx    # Promotion bar for desktop/mobile installs
+│   │   │   ├── ShareCardModal.jsx      # Canvas PNG card WhatsApp generator
+│   │   │   ├── StockChart.jsx          # Recharts technical charts
+│   │   │   ├── TradeHistory.jsx        # Raw transaction log table
+│   │   │   └── TradePanel.jsx          # Live Buy/Sell window
+│   │   ├── context/
+│   │   │   └── AuthContext.jsx         # Context provider for user session
+│   │   ├── hooks/
+│   │   │   └── useAnalytics.js         # Analytics trigger wrapper (PostHog)
+│   │   ├── pages/            # Core dashboard routing pages
+│   │   │   ├── AlertsPage.jsx          # Price alert manager
+│   │   │   ├── AnalyticsPage.jsx       # P&L tracking visualization
+│   │   │   ├── ComparePage.jsx         # Compare two assets side-by-side
+│   │   │   ├── CopyTradingPage.jsx     # Mirror trading profiles
+│   │   │   ├── DashboardPage.jsx       # Main trading workspace
+│   │   │   ├── EarningsPage.jsx        # Corporate announcements list
+│   │   │   ├── HeatmapPage.jsx         # Performance color map
+│   │   │   ├── JournalPage.jsx         # Reflective trade diary
+│   │   │   ├── LandingPage.jsx         # App marketing landing page
+│   │   │   ├── LeaderboardPage.jsx     # Performance rankings
+│   │   │   ├── Login.jsx               # Login validation page
+│   │   │   ├── MarketSummaryPage.jsx   # Broader indices monitor
+│   │   │   ├── NotFoundPage.jsx        # Dead route fallback (404)
+│   │   │   ├── PortfolioPage.jsx       # Real-time holdings dashboard
+│   │   │   ├── RegisterPage.jsx        # Register form validation
+│   │   │   ├── ScreenerPage.jsx        # Multi-factor stocks scanner
+│   │   │   └── WatchlistPage.jsx       # Tracked assets monitor
+│   │   ├── App.jsx           # Routing configuration & setup
+│   │   ├── apiMockInterceptor.js # Interceptor that handles offline/dev mocking
+│   │   ├── config.js         # Global constant configurations
+│   │   ├── index.css         # Custom stylesheet & global styles
+│   │   ├── main.jsx          # React app DOM mount point
+│   │   └── supabaseClient.js # Supabase JavaScript client
+│   ├── .env.example          # Vite environment variable template
+│   ├── .env.local            # Local client secrets (git-ignored)
+│   ├── package.json          # Node dependencies
+│   ├── vite.config.js        # Vite config & Rolldown code-splitting settings
+│   └── vercel.json           # Vercel deployment rewrite rules
+├── supabase_schema.sql       # Profiles, portfolios, active holdings & trades
+├── supabase_schema_update.sql # Watchlist schema & RLS rules
+├── watchlist_schema.sql      # Watchlist table creation
+├── onboarding_schema.sql     # Onboarding column patch
+├── notifications_schema.sql  # In-app alerts bell notifications
+├── phase2_schema.sql         # Price alerts and trade journals
+├── phase3_schema.sql         # Copy trading and onboarding columns
+├── exited_trades_schema.sql  # Realized trade history table
+├── .gitignore                # Global ignore pattern definitions
+└── README.md                 # Project guide
 ```
 
 ---
 
-## Getting Started
+## 🗃️ Database Setup (Supabase)
 
-### 1. Database Setup (Supabase)
-1. Create a free account at [Supabase](https://supabase.com/).
-2. Create a new project.
-3. Once the database is ready, go to the **SQL Editor** tab in the Supabase Dashboard.
-4. Run the SQL files in the following order:
-   1. **`supabase_schema.sql`** (Creates core user profile, portfolio, holdings, and trade logs).
-   2. **`phase2_schema.sql`** (Creates alert conditions and journal entries tables).
-   3. **`notifications_schema.sql`** (Creates the in-app notifications system).
-   4. **`phase3_schema.sql`** (Creates copy trading tracking and profiles onboarding column).
+To initialize the database, create a project on [Supabase](https://supabase.com) and execute the SQL files in the workspace root in the following order:
+
+1. **`supabase_schema.sql`** — Initializes core profiles, portfolios, active holdings, and trade records tables along with signup trigger functions.
+2. **`supabase_schema_update.sql`** — Appends watchlist tables with row-level policies.
+3. **`onboarding_schema.sql`** — Appends onboarding column to profiles.
+4. **`notifications_schema.sql`** — Initializes in-app notification center logs.
+5. **`phase2_schema.sql`** — Appends alerts tracker and trade journal logs.
+6. **`phase3_schema.sql`** — Appends copy trading structures.
+7. **`exited_trades_schema.sql`** — Creates the closed positions database layout for realized P&L records.
 
 ---
 
-### 2. Backend Local Setup (FastAPI)
+## 🚀 Running the Project Locally
+
+### 1. Backend Setup (FastAPI)
+
 1. Navigate to the backend directory:
    ```bash
    cd backend
    ```
-2. Create a virtual environment and activate it:
+2. Create and activate a Python virtual environment:
    ```bash
    python -m venv venv
    # On Windows:
@@ -93,77 +132,60 @@ A production-ready virtual stock trading platform focused on the Indian stock ma
    ```bash
    pip install -r requirements.txt
    ```
-4. Configure environment variables. Copy `.env.example` to `.env`:
-   ```bash
-   copy .env.example .env
+4. Copy `.env.example` to `.env` and configure:
+   ```env
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+   SUPABASE_JWT_SECRET=your-jwt-secret
+   NEWS_API_KEY=your-news-api-key
+   GROQ_API_KEY=gsk_your-groq-key
    ```
-   Provide the credentials:
-   - `SUPABASE_URL`: Found in Supabase API settings.
-   - `SUPABASE_SERVICE_ROLE_KEY`: Service role API key from settings.
-   - `SUPABASE_JWT_SECRET`: JWT secret used to verify client tokens.
-   - `NEWS_API_KEY`: NewsAPI key for company news feeds.
-   - `GROQ_API_KEY`: Groq API key for LLaMA 3.3 technical signal explanations.
-   - `PORT`: (Optional, defaults to 8000).
-5. Start the FastAPI dev server:
+5. Start the FastAPI development server:
    ```bash
    python main.py
    ```
-   The backend will be running at `http://localhost:8000`.
+   *The backend will run at `http://localhost:8000`.*
 
----
+### 2. Frontend Setup (React/Vite)
 
-### 3. Frontend Local Setup (React)
 1. Navigate to the frontend directory:
    ```bash
    cd ../frontend
    ```
-2. Install npm dependencies:
+2. Install npm modules:
    ```bash
    npm install
    ```
-3. Configure environment variables. Copy `.env.example` to `.env.local`:
-   ```bash
-   copy .env.example .env.local
+3. Copy `.env.example` to `.env.local` and configure:
+   ```env
+   VITE_SUPABASE_URL=https://your-project.supabase.co
+   VITE_SUPABASE_ANON_KEY=your-anon-key
+   VITE_API_URL=http://localhost:8000
+   VITE_POSTHOG_KEY=your-posthog-project-key
    ```
-   Provide the credentials:
-   - `VITE_SUPABASE_URL`: Your Supabase API URL.
-   - `VITE_SUPABASE_ANON_KEY`: Your Supabase public anonymous API key.
-   - `VITE_API_URL`: URL of your backend (locally `http://localhost:8000`).
-4. Start the frontend:
+4. Run the frontend build server:
    ```bash
    npm run dev
    ```
-   The app will open at `http://localhost:5173`.
+   *The application will open at `http://localhost:5173`.*
 
 ---
 
-## Deployment Guide
+## ☁️ Production Deployment
 
-### Backend Deployment (Render - Free Tier)
-1. Create a [Render](https://render.com/) account and select **New Web Service**.
-2. Connect your Git repository.
-3. Configure settings:
-   - **Environment**: `Python 3`
-   - **Build Command**: `pip install -r backend/requirements.txt`
-   - **Start Command**: `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT`
-4. In the **Environment Variables** tab, add:
-   - `SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `SUPABASE_JWT_SECRET`
-   - `NEWS_API_KEY`
-   - `GROQ_API_KEY`
-5. Click **Deploy**. Copy the public URL (e.g. `https://xxx.onrender.com`).
+### Backend on Render
+- **Build Command**: `pip install -r backend/requirements.txt`
+- **Start Command**: `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT`
+- Configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, `NEWS_API_KEY`, and `GROQ_API_KEY` under the Web Service Environment variables.
 
-### Frontend Deployment (Vercel - Free Tier)
-1. Create a [Vercel](https://vercel.com/) account.
-2. Select **Add New** -> **Project** and import your repository.
-3. Configure project settings:
-   - **Framework Preset**: `Vite`
-   - **Root Directory**: `paper-trading-app/frontend`
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-4. Add the following **Environment Variables**:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_API_URL` (Set to your Render backend URL)
-5. Click **Deploy**.
+### Frontend on Vercel
+- **Root Directory**: `frontend`
+- **Build Command**: `npm run build`
+- **Output Directory**: `dist`
+- Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_URL` (points to your Render URL).
+
+---
+
+## 🛡️ RLS & Security Model
+- **Portfolios / Holdings / Trades**: RLS policies restrict manual database writes to the client, routing mutations strictly through the FastAPI backend using Supabase service-role keys.
+- **Client Passthrough Routes**: Direct API calls to `portfolio`, `trades`, and `exited` endpoints bypass browser intercept mocks to fetch backend-calculated calculations directly.

@@ -9,6 +9,7 @@ import StockChart from '../components/StockChart'
 import TradePanel from '../components/TradePanel'
 import HoldingsTable from '../components/HoldingsTable'
 import TradeHistory from '../components/TradeHistory'
+import ExitedTradesTable from '../components/ExitedTradesTable'
 import NewsSection from '../components/NewsSection'
 import { API_BASE_URL } from '../config'
 
@@ -59,6 +60,11 @@ export default function DashboardPage({ initialTicker }) {
   const [aiSignal, setAiSignal] = useState(null)
   const [portfolio, setPortfolio] = useState(null)
   const [tradeHistory, setTradeHistory] = useState([])
+  const [exitedTrades, setExitedTrades] = useState([])
+  // Exit trade states
+  const [exitingTicker, setExitingTicker] = useState(null)
+  const [exitResult, setExitResult] = useState(null)
+  const [showExitModal, setShowExitModal] = useState(false)
   const [watchedTickers, setWatchedTickers] = useState([])
   const [toastMsg, setToastMsg] = useState("")
   const [showToastFlag, setShowToastFlag] = useState(false)
@@ -97,15 +103,16 @@ export default function DashboardPage({ initialTicker }) {
   }, [])
 
 
-  // Intercept trade requests to log trade executed events
+  // Real (pre-interceptor) fetch — bypasses mock interceptor & analytics wrapper
+  const realFetch = window.__ss_original_fetch || window.fetch
+
+  // Intercept trade requests to log trade executed events (analytics only)
   useEffect(() => {
-    const originalFetch = window.fetch
+    const prevFetch = window.fetch
     window.fetch = async function(...args) {
       const url = args[0]
       const options = args[1]
-      
-      const response = await originalFetch.apply(this, args)
-      
+      const response = await prevFetch.apply(this, args)
       if (typeof url === 'string' && url.includes('/api/trade') && options && options.method === 'POST') {
         try {
           if (response.ok) {
@@ -119,9 +126,7 @@ export default function DashboardPage({ initialTicker }) {
       }
       return response
     }
-    return () => {
-      window.fetch = originalFetch
-    }
+    return () => { window.fetch = prevFetch }
   }, [track])
 
   // Fetch watchlist data
@@ -231,11 +236,8 @@ export default function DashboardPage({ initialTicker }) {
       if (token) {
         localStorage.setItem('sb-token', token)
       }
-
-      const response = await fetch(`${API_BASE_URL}/api/portfolio`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+      const response = await realFetch(`${API_BASE_URL}/api/portfolio`, {
+        headers: { 'Authorization': `Bearer ${token}` }
       })
       if (!response.ok) throw new Error('Failed to fetch portfolio')
       const data = await response.json()
@@ -258,15 +260,34 @@ export default function DashboardPage({ initialTicker }) {
     }
     try {
       const token = await getToken()
-      const response = await fetch(`${API_BASE_URL}/api/trades`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+      const response = await realFetch(`${API_BASE_URL}/api/trades`, {
+        headers: { 'Authorization': `Bearer ${token}` }
       })
       if (!response.ok) throw new Error('Failed to fetch trades')
       const data = await response.json()
       setTradeHistory(data)
       localStorage.setItem('stocksensei_trades', JSON.stringify(data))
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  const fetchExitedTrades = async () => {
+    const cached = localStorage.getItem('stocksensei_exited_trades')
+    if (cached) {
+      try {
+        setExitedTrades(JSON.parse(cached))
+      } catch (e) {}
+    }
+    try {
+      const token = await getToken()
+      const response = await realFetch(`${API_BASE_URL}/api/trades/exited`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+      if (!response.ok) throw new Error('Failed to fetch exited trades')
+      const data = await response.json()
+      setExitedTrades(data)
+      localStorage.setItem('stocksensei_exited_trades', JSON.stringify(data))
     } catch (err) {
       console.error(err)
     }
@@ -466,13 +487,53 @@ export default function DashboardPage({ initialTicker }) {
     fetchStockData(targetTicker)
     fetchPortfolio()
     fetchTradeHistory()
+    fetchExitedTrades()
     fetchWatchlist()
   }, [initialTicker])
 
   const handleTradeSuccess = () => {
     fetchPortfolio()
     fetchTradeHistory()
+    fetchExitedTrades()
     setShowJournalToast(true)
+  }
+
+  const handleDashboardExit = async (ticker) => {
+    const confirmClose = window.confirm(`Are you sure you want to close your entire position in ${ticker}?`)
+    if (!confirmClose) return
+
+    setExitingTicker(ticker)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const token = session?.access_token
+      if (!token) throw new Error("No session token found. Please log in.")
+
+      const res = await fetch(`${API_BASE_URL}/api/trade/exit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ ticker })
+      })
+
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.detail || "Failed to exit trade")
+      }
+
+      setExitResult(data)
+      setShowExitModal(true)
+      
+      // Refresh portfolio data, trade history, and exited trades history
+      await fetchPortfolio()
+      await fetchTradeHistory()
+      await fetchExitedTrades()
+    } catch (err) {
+      alert(`Error exiting trade: ${err.message}`)
+    } finally {
+      setExitingTicker(null)
+    }
   }
 
   const getSignalColor = (sig) => {
@@ -927,12 +988,53 @@ export default function DashboardPage({ initialTicker }) {
           </div>
  
           {/* Trade Order Panel (Span 1) */}
-          <div className="lg:col-span-1 mb-8 self-start">
+          <div className="lg:col-span-1 mb-8 self-start space-y-4">
             <TradePanel
               stock={stockData}
               portfolio={portfolio}
               onTradeSuccess={handleTradeSuccess}
             />
+            {portfolio?.holdings?.find(h => h.ticker === currentTicker) && (
+              <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-5 hover:border-[#ff4757]/30 transition-all duration-300">
+                <h4 className="text-sm font-bold uppercase tracking-wider text-[#94a3b8] mb-3">
+                  Active Position
+                </h4>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <span className="text-xs text-[#94a3b8]">Held Quantity</span>
+                    <p className="text-lg font-bold text-white font-mono">
+                      {portfolio.holdings.find(h => h.ticker === currentTicker).quantity} Shares
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-xs text-[#94a3b8]">Avg Cost / LTP</span>
+                    <p className="text-sm font-semibold text-white font-mono">
+                      ₹{portfolio.holdings.find(h => h.ticker === currentTicker).avgBuyPrice?.toFixed(2)} / ₹{portfolio.holdings.find(h => h.ticker === currentTicker).currentPrice?.toFixed(2)}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => handleDashboardExit(currentTicker)}
+                  disabled={exitingTicker === currentTicker}
+                  className={`w-full py-3 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer
+                    ${exitingTicker === currentTicker
+                      ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                      : 'bg-[#ff4757] hover:bg-[#ff4757]/90 text-white shadow-lg shadow-[#ff4757]/15'
+                    }`}
+                >
+                  {exitingTicker === currentTicker ? (
+                    <>
+                      <span className="w-4 h-4 border-2 border-slate-500 border-t-transparent rounded-full animate-spin" />
+                      <span>Exiting Position...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>🚪 Exit Entire Position</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
  
         </div>
@@ -954,12 +1056,19 @@ export default function DashboardPage({ initialTicker }) {
               <HoldingsTable 
                 holdings={portfolio.holdings} 
                 onSelectTicker={selectTicker} 
+                onExitTrade={handleDashboardExit}
+                exitingTicker={exitingTicker}
               />
             </div>
  
             {/* Trade Logs Table */}
             <div>
               <TradeHistory trades={tradeHistory} />
+            </div>
+
+            {/* Exited Positions Table */}
+            <div>
+              <ExitedTradesTable exitedTrades={exitedTrades} />
             </div>
  
             {/* Shifted: News & Company Profile */}
@@ -985,6 +1094,68 @@ export default function DashboardPage({ initialTicker }) {
           </div>
         </div>
       ) : null}
+
+      {/* Exit Result Modal */}
+      {showExitModal && exitResult && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-8 max-w-sm w-full text-center text-white">
+            <div className="text-5xl mb-4">
+              {exitResult.profit_loss >= 0 ? '🟢' : '🔴'}
+            </div>
+            
+            <h2 className="text-xl font-bold text-[#f1f5f9] mb-1">
+              Position Closed!
+            </h2>
+            <p className="text-[#94a3b8] text-sm mb-6">
+              {exitResult.ticker} — {exitResult.quantity} shares exited
+            </p>
+            
+            <div className="space-y-3 mb-6">
+              <div className="flex justify-between items-center py-2 border-b border-[#1e2d45]">
+                <span className="text-[#94a3b8] text-sm">Exit Price</span>
+                <span className="text-[#f1f5f9] font-mono font-semibold">
+                  ₹{exitResult.exit_price.toLocaleString('en-IN')}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-2 border-b border-[#1e2d45]">
+                <span className="text-[#94a3b8] text-sm">Avg Buy Price</span>
+                <span className="text-[#f1f5f9] font-mono font-semibold">
+                  ₹{exitResult.avg_buy_price.toLocaleString('en-IN')}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-2 border-b border-[#1e2d45]">
+                <span className="text-[#94a3b8] text-sm">Total Proceeds</span>
+                <span className="text-[#f1f5f9] font-mono font-semibold">
+                  ₹{exitResult.total_proceeds.toLocaleString('en-IN', {maximumFractionDigits: 2})}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-2">
+                <span className="text-[#94a3b8] text-sm font-medium">Profit / Loss</span>
+                <div className="text-right">
+                  <span className={`font-mono font-bold text-lg ${exitResult.profit_loss >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
+                    {exitResult.profit_loss >= 0 ? '+' : ''}
+                    ₹{Math.abs(exitResult.profit_loss).toLocaleString('en-IN', {maximumFractionDigits: 2})}
+                  </span>
+                  <p className={`text-xs mt-0.5 ${exitResult.profit_loss >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
+                    {exitResult.profit_loss >= 0 ? '+' : ''}
+                    {exitResult.profit_loss_percent.toFixed(2)}%
+                  </p>
+                </div>
+              </div>
+            </div>
+            
+            <button
+              onClick={() => {
+                setShowExitModal(false)
+                setExitResult(null)
+              }}
+              className="w-full py-3 bg-[#00d4a8] hover:bg-[#00c896] text-[#0a0f1e] font-bold rounded-xl transition-colors cursor-pointer"
+            >
+              Done ✓
+            </button>
+          </div>
+        </div>
+      )}
  
     </div>
   )
