@@ -32,6 +32,12 @@ export default function LandingPage() {
 
           <div className="flex items-center gap-4">
             <button 
+              onClick={() => navigate('/guide')}
+              className="text-[#94a3b8] hover:text-[#00d4a8] text-sm font-semibold transition-colors cursor-pointer px-3 py-2"
+            >
+              User Guide 🎓
+            </button>
+            <button 
               onClick={() => navigate('/login')}
               className="text-[#94a3b8] hover:text-[#f1f5f9] text-sm font-semibold transition-colors cursor-pointer px-3 py-2"
             >
@@ -290,6 +296,8 @@ export default function LandingPage() {
             
             <div className="flex flex-row gap-6 md:justify-center items-center">
               <button onClick={() => navigate('/dashboard')} className="text-[#94a3b8] hover:text-[#00d4a8] text-sm transition-colors cursor-pointer">Dashboard</button>
+              <span className="text-[#1e2d45]">|</span>
+              <button onClick={() => navigate('/guide')} className="text-[#94a3b8] hover:text-[#00d4a8] text-sm transition-colors cursor-pointer">User Guide</button>
               <span className="text-[#1e2d45]">|</span>
               <button onClick={() => navigate('/login')} className="text-[#94a3b8] hover:text-[#00d4a8] text-sm transition-colors cursor-pointer">Login</button>
               <span className="text-[#1e2d45]">|</span>

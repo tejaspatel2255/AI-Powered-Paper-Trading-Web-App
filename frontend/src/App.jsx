@@ -23,6 +23,8 @@ import EarningsPage from './pages/EarningsPage'
 import MarketSummaryPage from './pages/MarketSummaryPage'
 import ComparePage from './pages/ComparePage'
 import HeatmapPage from './pages/HeatmapPage'
+import GuidePage from './pages/GuidePage'
+
 
 // Import new elements
 import ErrorBoundary from './components/ErrorBoundary'
@@ -52,6 +54,7 @@ function AppContent() {
     if (path === '/market-summary') return 'market-summary'
     if (path === '/compare') return 'compare'
     if (path === '/heatmap') return 'heatmap'
+    if (path === '/guide') return 'guide'
     return 'dashboard'
   })()
   
@@ -133,6 +136,7 @@ function AppContent() {
               <RegisterPage onNavigateToLogin={() => navigate('/login')} />
             </div>
           } />
+          <Route path="/guide" element={<div className="container mx-auto px-4 py-8"><GuidePage /></div>} />
           <Route path="/dashboard" element={<Navigate to="/login" replace />} />
           <Route path="/watchlist" element={<Navigate to="/login" replace />} />
           <Route path="/alerts" element={<Navigate to="/login" replace />} />
@@ -191,6 +195,7 @@ function AppContent() {
           <Route path="/market-summary" element={<MarketSummaryPage />} />
           <Route path="/compare" element={<ComparePage />} />
           <Route path="/heatmap" element={<HeatmapPage />} />
+          <Route path="/guide" element={<GuidePage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
