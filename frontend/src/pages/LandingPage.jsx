@@ -35,7 +35,7 @@ export default function LandingPage() {
               onClick={() => navigate('/guide')}
               className="text-[#94a3b8] hover:text-[#00d4a8] text-sm font-semibold transition-colors cursor-pointer px-3 py-2"
             >
-              User Guide 🎓
+              User Guide
             </button>
             <button 
               onClick={() => navigate('/login')}

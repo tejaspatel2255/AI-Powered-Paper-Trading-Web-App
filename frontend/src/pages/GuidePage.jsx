@@ -135,7 +135,7 @@ export default function GuidePage() {
         <div className="absolute top-0 right-0 w-80 h-80 bg-[#00d4a8]/5 rounded-full blur-3xl pointer-events-none" />
         <div className="relative z-10 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#00d4a8]/10 border border-[#00d4a8]/30 text-[#00d4a8] text-xs font-semibold mb-4">
-            <span>🎓</span> StockSensei Academy
+            <span>💡</span> StockSensei Academy
           </div>
           <h1 className="text-3xl md:text-4xl font-extrabold font-heading text-white tracking-tight mb-3">
             User Guide & Learning Center
