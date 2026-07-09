@@ -1420,7 +1420,7 @@ def get_portfolio_analytics(user_id: str = Depends(get_user_id)):
         
         portfolio_value_over_time = []
         try:
-            profile_res = supabase.table("profiles").select("created_at").eq("user_id", user_id).execute()
+            profile_res = supabase.table("profiles").select("created_at").eq("id", user_id).execute()
             if profile_res.data:
                 created_at_str = profile_res.data[0]["created_at"]
                 start_date = datetime.fromisoformat(created_at_str.replace("Z", "+00:00")).date()
