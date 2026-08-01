@@ -137,6 +137,7 @@ To initialize the database, create a project on [Supabase](https://supabase.com)
    SUPABASE_URL=https://your-project.supabase.co
    SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
    SUPABASE_JWT_SECRET=your-jwt-secret
+   ALLOWED_ORIGINS=http://localhost:5173,https://your-frontend.vercel.app
    NEWS_API_KEY=your-news-api-key
    GROQ_API_KEY=gsk_your-groq-key
    ```
@@ -161,6 +162,7 @@ To initialize the database, create a project on [Supabase](https://supabase.com)
    VITE_SUPABASE_URL=https://your-project.supabase.co
    VITE_SUPABASE_ANON_KEY=your-anon-key
    VITE_API_URL=http://localhost:8000
+   VITE_USE_MOCK=false
    VITE_POSTHOG_KEY=your-posthog-project-key
    ```
 4. Run the frontend build server:
@@ -176,13 +178,13 @@ To initialize the database, create a project on [Supabase](https://supabase.com)
 ### Backend on Render
 - **Build Command**: `pip install -r backend/requirements.txt`
 - **Start Command**: `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT`
-- Configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, `NEWS_API_KEY`, and `GROQ_API_KEY` under the Web Service Environment variables.
+- Configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, `ALLOWED_ORIGINS`, `NEWS_API_KEY`, and `GROQ_API_KEY` under the Web Service Environment variables.
 
 ### Frontend on Vercel
 - **Root Directory**: `frontend`
 - **Build Command**: `npm run build`
 - **Output Directory**: `dist`
-- Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_URL` (points to your Render URL).
+- Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL` (points to your Render URL), and `VITE_USE_MOCK=false`.
 
 ---
 

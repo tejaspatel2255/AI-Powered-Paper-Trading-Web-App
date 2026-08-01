@@ -1303,38 +1303,43 @@ IT and Automobile shares witnessed massive accumulation. Private banking heavywe
   return jsonResponse({ detail: "Endpoint Not Found" }, 404);
 };
 
-// Global Fetch Interceptor setup
-// Store the REAL fetch once — safe across HMR reloads (prevents double-wrapping)
-if (!window.__ss_original_fetch) {
-  window.__ss_original_fetch = window.fetch;
-}
-const originalFetch = window.__ss_original_fetch;
+// Enable interceptor conditionally based on environment variable (default: OFF in production unless VITE_USE_MOCK=true)
+const ENABLE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
-// Routes that bypass the mock and go directly to the real FastAPI backend.
-// These routes all have working backend implementations and need real DB auth.
-const PASSTHROUGH_ROUTES = [
-  '/api/portfolio/sharecard',
-  '/api/portfolio',
-  '/api/trades/exited',
-  '/api/trades',
-];
-
-window.fetch = async function (input, init) {
-  const url = typeof input === 'string' ? input : (input instanceof Request ? input.url : String(input));
-
-  // Check if this route should be passed through to the real backend
-  const isPassthrough = PASSTHROUGH_ROUTES.some(route => url.includes(route));
-
-  if (url.includes('/api/') && !isPassthrough) {
-    try {
-      return await handleMockRoute(url, init);
-    } catch (err) {
-      console.error('StockSensei Mock API Error:', err);
-      return new Response(JSON.stringify({ detail: err.message || 'Interception failure' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' }
-      });
-    }
+if (ENABLE_MOCK) {
+  console.log("StockSensei: Client-Side API Interceptor Active (VITE_USE_MOCK=true). Bypassing Python server.")
+  
+  if (!window.__ss_original_fetch) {
+    window.__ss_original_fetch = window.fetch;
   }
-  return originalFetch.apply(this, arguments);
-};
+  const originalFetch = window.__ss_original_fetch;
+
+  const PASSTHROUGH_ROUTES = [
+    '/api/portfolio/sharecard',
+    '/api/portfolio',
+    '/api/trades/exited',
+    '/api/trades',
+  ];
+
+  window.fetch = async function (input, init) {
+    const url = typeof input === 'string' ? input : (input instanceof Request ? input.url : String(input));
+
+    const isPassthrough = PASSTHROUGH_ROUTES.some(route => url.includes(route));
+
+    if (url.includes('/api/') && !isPassthrough) {
+      try {
+        return await handleMockRoute(url, init);
+      } catch (err) {
+        console.error('StockSensei Mock API Error:', err);
+        return new Response(JSON.stringify({ detail: err.message || 'Interception failure' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+    return originalFetch.apply(this, arguments);
+  };
+} else {
+  console.log("StockSensei: Connected to Live Backend API Server.");
+}
+

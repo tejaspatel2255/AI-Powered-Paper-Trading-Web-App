@@ -18,14 +18,21 @@ from ai_engine import train_and_predict_signal
 
 app = FastAPI(title="StockSensei API", version="1.0.0")
 
-# Enable CORS for frontend communication
+# Configure CORS for frontend communication securely
+ALLOWED_ORIGINS = [
+    origin.strip() 
+    for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") 
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
+    allow_origins=ALLOWED_ORIGINS if "*" not in ALLOWED_ORIGINS else ["*"],
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 # Initialize Groq client
 groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
@@ -218,20 +225,14 @@ class JournalRequest(BaseModel):
     entry_text: str
     emotion: str
 
-# New JWT token extraction dependency
+# JWT token extraction dependency with cryptographic signature verification
 def get_user_id(authorization: str = Header(...)) -> str:
-    try:
-        token = authorization.replace("Bearer ", "").strip()
-        payload = jwt.decode(
-            token,
-            options={"verify_signature": False}
-        )
-        user_id = payload.get("sub")
-        if not user_id:
-            raise HTTPException(status_code=401, detail="Invalid token")
-        return user_id
-    except Exception as e:
-        raise HTTPException(status_code=401, detail=f"Token error: {str(e)}")
+    payload = get_current_user(authorization)
+    user_id = payload.get("sub")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Invalid authorization token payload: missing user ID")
+    return user_id
+
 
 # Helper function to get current stock price securely
 def get_current_price(ticker: str) -> float:

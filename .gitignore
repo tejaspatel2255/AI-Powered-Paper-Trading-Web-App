@@ -5,9 +5,12 @@ node_modules/
 frontend/node_modules/
 dist/
 frontend/dist/
+dist-ssr/
+frontend/dist-ssr/
 .eslintcache
 .rolldown/
 .vite/
+frontend/.vite/
 
 # ========================================================
 # Python / Backend Environments & Cache
@@ -29,12 +32,14 @@ backend/env/
 # Environment Variables & Secrets — NEVER commit these
 # ========================================================
 .env
-.env.local
-.env.*.local
-backend/.env
+.env.*
+!.env.example
 frontend/.env
-frontend/.env.local
-frontend/.env.*.local
+frontend/.env.*
+!frontend/.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
 .secrets
 *.key
 *.pem
@@ -50,7 +55,7 @@ pnpm-debug.log*
 lerna-debug.log*
 
 # ========================================================
-# IDEs and Editors
+# IDEs, System & Editor Files
 # ========================================================
 .vscode/
 !.vscode/extensions.json
@@ -64,10 +69,6 @@ lerna-debug.log*
 .project
 .classpath
 .settings/
-
-# ========================================================
-# OS / System Specific
-# ========================================================
 .DS_Store
 .DS_Store?
 ._*
@@ -77,9 +78,10 @@ ehthumbs.db
 Thumbs.db
 
 # ========================================================
-# Testing / Debug Scripts (not needed in repo)
+# Scratch & Debug Scripts
 # ========================================================
 backend/scratch_jwt.py
 backend/test_supabase.py
 backend/test_endpoints.py
 backend/test_ai_engine.py
+
