@@ -1162,6 +1162,63 @@ def get_stock_news(ticker: str, response: Response):
         print(f"Error fetching news for {ticker}: {e}")
         return []
 
+# FREE DIVIDEND HISTORY & METRICS
+@app.get("/api/dividends/{ticker}")
+def get_dividend_history(ticker: str, response: Response):
+    response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=7200"
+    norm_ticker = normalize_ticker(ticker)
+    cache_key = f"dividends_{norm_ticker}"
+    cached = get_cached(cache_key, duration_minutes=60)
+    if cached is not None:
+        return cached
+
+    try:
+        yf_ticker = yf.Ticker(norm_ticker)
+        divs = yf_ticker.dividends
+        
+        info = {}
+        try:
+            info = yf_ticker.info or {}
+        except Exception:
+            pass
+
+        history = []
+        if divs is not None and not divs.empty:
+            divs_sorted = divs.sort_index(ascending=False)
+            for dt, val in divs_sorted.items():
+                date_str = dt.strftime('%Y-%m-%d')
+                history.append({
+                    "date": date_str,
+                    "amount": round(float(val), 2)
+                })
+
+        div_yield = info.get("dividendYield")
+        if div_yield is not None:
+            div_yield_percent = round(float(div_yield) * 100, 2)
+        else:
+            div_yield_percent = 0.0
+
+        res = {
+            "ticker": norm_ticker,
+            "dividend_yield_percent": div_yield_percent,
+            "ex_dividend_date": str(info.get("exDividendDate", "-")),
+            "payout_ratio": round(float(info.get("payoutRatio", 0) or 0) * 100, 2),
+            "history": history[:15]
+        }
+
+        set_cached(cache_key, res)
+        return res
+    except Exception as e:
+        print(f"Error fetching dividends for {ticker}: {e}")
+        return {
+            "ticker": norm_ticker,
+            "dividend_yield_percent": 0.0,
+            "ex_dividend_date": "-",
+            "payout_ratio": 0.0,
+            "history": []
+        }
+
+
 # 2. WATCHLIST: Add ticker
 @app.post("/api/watchlist")
 def add_to_watchlist(req: WatchlistRequest, user_id: str = Depends(get_user_id)):

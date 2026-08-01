@@ -1,6 +1,9 @@
-import React from 'react'
+import React, { useState } from 'react'
+import DividendHistoryModal from './DividendHistoryModal'
 
 export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, exitingTicker }) {
+  const [selectedDivTicker, setSelectedDivTicker] = useState(null)
+
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
@@ -70,6 +73,13 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
                     <td className="py-3 text-center pr-3">
                       <div className="flex items-center justify-center gap-1.5">
                         <button
+                          onClick={() => setSelectedDivTicker(holding.ticker)}
+                          className="px-2 py-1 rounded bg-slate-800 border border-slate-700 hover:border-emerald-500/30 text-[10px] font-bold text-emerald-400 transition-colors cursor-pointer"
+                          title="View Dividends"
+                        >
+                          🪙 Divs
+                        </button>
+                        <button
                           onClick={() => onSelectTicker(holding.ticker)}
                           className="px-2 py-1 rounded bg-[#1a2234] border border-[#1e2d45] hover:border-[#00d4a8]/30 text-[10px] font-bold text-[#f1f5f9] hover:text-[#00d4a8] transition-colors cursor-pointer"
                         >
@@ -93,6 +103,7 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
                           )}
                         </button>
                       </div>
+
                     </td>
                   </tr>
                 )
@@ -101,6 +112,14 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
           </table>
         </div>
       )}
+
+      {/* Dividend History Modal */}
+      <DividendHistoryModal
+        ticker={selectedDivTicker}
+        isOpen={Boolean(selectedDivTicker)}
+        onClose={() => setSelectedDivTicker(null)}
+      />
     </div>
   )
 }
+
