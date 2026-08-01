@@ -34,13 +34,44 @@ export default function AlertsPage() {
   }
 
   useEffect(() => {
-    fetchAlerts()
-  }, [])
+    fetchAlerts();
+    if ('Notification' in window && Notification.permission !== 'granted') {
+      Notification.requestPermission();
+    }
+  }, []);
+
+  const handleTestNotification = () => {
+    if (!('Notification' in window)) {
+      showToast("Browser push notifications not supported", "error");
+      return;
+    }
+
+    if (Notification.permission === 'granted') {
+      new Notification("🔔 StockSensei Target Alert!", {
+        body: "RELIANCE.NS crossed target price of ₹2,600! Live alert verified.",
+        icon: "/favicon.ico"
+      });
+      showToast("Test push notification sent!", "success");
+    } else if (Notification.permission !== 'denied') {
+      Notification.requestPermission().then((perm) => {
+        if (perm === 'granted') {
+          new Notification("🔔 StockSensei Target Alert!", {
+            body: "RELIANCE.NS crossed target price of ₹2,600! Live alert verified.",
+            icon: "/favicon.ico"
+          });
+          showToast("Test push notification sent!", "success");
+        }
+      });
+    } else {
+      showToast("Notifications are blocked in your browser settings", "error");
+    }
+  };
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 4000)
   }
+
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -148,15 +179,25 @@ export default function AlertsPage() {
       )}
 
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-heading font-bold text-[#f1f5f9] flex items-center gap-3">
-          <Bell className="text-[#00d4a8] stroke-[2]" />
-          Price Alerts
-        </h1>
-        <p className="text-sm text-[#94a3b8] mt-1.5 font-medium">
-          Get notified instantly when stocks hit your target price
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-heading font-bold text-[#f1f5f9] flex items-center gap-3">
+            <Bell className="text-[#00d4a8] stroke-[2]" />
+            Price Alerts
+          </h1>
+          <p className="text-sm text-[#94a3b8] mt-1.5 font-medium">
+            Get notified instantly when stocks hit your target price
+          </p>
+        </div>
+
+        <button
+          onClick={handleTestNotification}
+          className="flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer w-fit"
+        >
+          🔔 Test Live Notification
+        </button>
       </div>
+
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Create Alert Form */}
