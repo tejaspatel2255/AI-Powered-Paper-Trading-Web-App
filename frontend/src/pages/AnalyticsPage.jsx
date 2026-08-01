@@ -14,6 +14,7 @@ const COLORS = ['#00d4a8', '#3b82f6', '#ffa502', '#8b5cf6', '#ff4757', '#06b6d4'
 export default function AnalyticsPage() {
   const { user, getToken } = useAuth();
   const [data, setData] = useState(null);
+  const [riskData, setRiskData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -27,20 +28,22 @@ export default function AnalyticsPage() {
         setLoading(false);
         return;
       }
-      const response = await fetch(`${API_BASE_URL}/api/analytics`, {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
-      if (!response.ok) throw new Error('Failed to load portfolio analytics.');
-      const result = await response.json();
-      setData(result);
+      const [res1, res2] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/analytics`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_BASE_URL}/api/analytics/risk`, { headers: { Authorization: `Bearer ${token}` } })
+      ]);
+      if (!res1.ok) throw new Error('Failed to load portfolio analytics.');
+      const result1 = await res1.json();
+      const result2 = res2.ok ? await res2.json() : null;
+      setData(result1);
+      setRiskData(result2);
     } catch (err) {
       setError(err.message || 'Failed to fetch analytics.');
     } finally {
       setLoading(false);
     }
   };
+
 
   useEffect(() => {
     if (user) {
@@ -231,6 +234,58 @@ export default function AnalyticsPage() {
               </div>
             </div>
           </div>
+
+          {/* Quantitative Risk & Sharpe Analysis Grid */}
+          {riskData && (
+            <div className="p-6 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#1e2d45] pb-3">
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-[#f1f5f9] flex items-center gap-2">
+                    🛡️ Quantitative Risk & Sharpe Analysis
+                  </h3>
+                  <p className="text-xs text-[#94a3b8]">Institutional risk-adjusted performance metrics vs Nifty 50 benchmark</p>
+                </div>
+                <span className={`px-3 py-1 rounded-full text-xs font-bold w-fit ${
+                  riskData.risk_rating === 'Low Risk' ? 'bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30' :
+                  riskData.risk_rating === 'Moderate Risk' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' :
+                  'bg-[#ff4757]/10 text-[#ff4757] border border-[#ff4757]/30'
+                }`}>
+                  {riskData.risk_rating}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-2">
+                {/* Sharpe Ratio */}
+                <div className="p-4 bg-[#1a2234]/80 border border-[#1e2d45] rounded-xl">
+                  <span className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-wide block">Sharpe Ratio</span>
+                  <span className="text-xl font-extrabold text-[#00d4a8] mt-1 block font-mono">{riskData.sharpe_ratio}</span>
+                  <span className="text-[10px] text-[#64748b] block mt-1">Target: &gt; 1.0 (Good)</span>
+                </div>
+
+                {/* Sortino Ratio */}
+                <div className="p-4 bg-[#1a2234]/80 border border-[#1e2d45] rounded-xl">
+                  <span className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-wide block">Sortino Ratio</span>
+                  <span className="text-xl font-extrabold text-[#3b82f6] mt-1 block font-mono">{riskData.sortino_ratio}</span>
+                  <span className="text-[10px] text-[#64748b] block mt-1">Downside risk-adjusted</span>
+                </div>
+
+                {/* Max Drawdown */}
+                <div className="p-4 bg-[#1a2234]/80 border border-[#1e2d45] rounded-xl">
+                  <span className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-wide block">Max Drawdown</span>
+                  <span className="text-xl font-extrabold text-[#ff4757] mt-1 block font-mono">-{riskData.max_drawdown_percent}%</span>
+                  <span className="text-[10px] text-[#64748b] block mt-1">Peak-to-trough decline</span>
+                </div>
+
+                {/* Beta */}
+                <div className="p-4 bg-[#1a2234]/80 border border-[#1e2d45] rounded-xl">
+                  <span className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-wide block">Portfolio Beta</span>
+                  <span className="text-xl font-extrabold text-amber-400 mt-1 block font-mono">{riskData.beta}</span>
+                  <span className="text-[10px] text-[#64748b] block mt-1">vs Nifty 50 (^NSEI)</span>
+                </div>
+              </div>
+            </div>
+          )}
+
 
           {/* Portfolio Value History Line Chart */}
           {portfolio_value_over_time && portfolio_value_over_time.length > 1 && (
