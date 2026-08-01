@@ -1,5 +1,6 @@
 import os
-from fastapi import FastAPI, Depends, HTTPException, Header, status, Request
+from fastapi import FastAPI, Depends, HTTPException, Header, status, Request, Response
+
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any
@@ -1011,8 +1012,10 @@ def get_exited_trades(user_id: str = Depends(get_user_id)):
 
 # 6. LEADERBOARD: Fetch global user rankings
 @app.get("/api/leaderboard")
-def get_leaderboard():
+def get_leaderboard(response: Response):
+    response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=120"
     cache_key = "global_leaderboard_data"
+
     cached = get_cached(cache_key, duration_minutes=2)
     if cached is not None:
         return cached
@@ -1128,8 +1131,10 @@ def generate_signal(ticker: str):
 
 # 1. STOCK NEWS: Fetch top 5 news articles using NewsAPI
 @app.get("/api/news/{ticker}")
-def get_stock_news(ticker: str):
+def get_stock_news(ticker: str, response: Response):
+    response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=600"
     clean_ticker = ticker.upper().replace(".NS", "").replace(".BO", "")
+
     news_api_key = os.getenv("NEWS_API_KEY")
     if not news_api_key or news_api_key.strip() == "":
         return []

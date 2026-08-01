@@ -5,8 +5,10 @@ import { supabase } from '../supabaseClient'
 import { API_BASE_URL } from '../config'
 
 import BadgesGrid from '../components/BadgesGrid'
+import { getCachedData, setCachedData } from '../utils/cache'
 
 export default function LeaderboardPage() {
+
 
   const { user: currentUser } = useAuth()
   const [data, setData] = useState([])
@@ -33,28 +35,37 @@ export default function LeaderboardPage() {
   }
 
   const fetchLeaderboard = async () => {
-    setLoading(true)
-    setError(null)
+
+    const cached = getCachedData('leaderboard_data', 2);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    setError(null);
     try {
-      const leaderboardPromise = fetch(`${API_BASE_URL}/api/leaderboard`)
-      const followingPromise = fetchFollowing()
+      const leaderboardPromise = fetch(`${API_BASE_URL}/api/leaderboard`);
+      const followingPromise = fetchFollowing();
 
       const [leaderboardRes, followingIds] = await Promise.all([
         leaderboardPromise,
         followingPromise
-      ])
+      ]);
 
-      if (!leaderboardRes.ok) throw new Error('Failed to load leaderboard data')
-      const result = await leaderboardRes.json()
+      if (!leaderboardRes.ok) throw new Error('Failed to load leaderboard data');
+      const result = await leaderboardRes.json();
       
-      setData(result)
-      setFollowing(followingIds)
+      setData(result);
+      setCachedData('leaderboard_data', result);
+      setFollowing(followingIds);
     } catch (err) {
-      setError(err.message)
+      if (!cached) setError(err.message);
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }
+  };
+
 
   const handleCopyToggle = async (leaderId, leaderName) => {
     const isCopying = following.includes(leaderId)
