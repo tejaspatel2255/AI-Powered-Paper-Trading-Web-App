@@ -31,6 +31,8 @@ import ErrorBoundary from './components/ErrorBoundary'
 import LandingPage from './pages/LandingPage'
 import NotFoundPage from './pages/NotFoundPage'
 import PWAInstallBanner from './components/PWAInstallBanner'
+import AIChatAssistant from './components/AIChatAssistant'
+
 
 const API_URL = API_BASE_URL
 
@@ -201,15 +203,18 @@ function AppContent() {
       </main>
 
       {showOnboarding && (
+
         <OnboardingModal 
           onComplete={() => setShowOnboarding(false)} 
         />
       )}
 
+      <AIChatAssistant />
       <PWAInstallBanner />
     </div>
   )
 }
+
 
 export default function App() {
   return (

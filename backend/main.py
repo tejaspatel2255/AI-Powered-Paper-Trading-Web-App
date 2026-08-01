@@ -2943,7 +2943,61 @@ def run_alert_checker():
 # Start background alert checker thread
 Thread(target=run_alert_checker, daemon=True).start()
 
+# ========================================================
+# AI CHATBOT ASSISTANT ENDPOINT
+# ========================================================
+class AssistantChatRequest(BaseModel):
+    message: str
+    ticker_context: str = ""
+
+@app.post("/api/chat/assistant")
+def chat_with_ai_assistant(req: AssistantChatRequest, user_id: str = Depends(get_user_id)):
+    if not req.message.strip():
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+        
+    try:
+        # Fetch user's current portfolio context
+        portfolio_res = supabase.table("portfolios").select("*").eq("user_id", user_id).execute()
+        cash = 1000000.00
+        holdings_summary = "No active holdings."
+        if portfolio_res.data:
+            p_id = portfolio_res.data[0]["id"]
+            cash = float(portfolio_res.data[0]["cash"])
+            holdings_res = supabase.table("holdings").select("ticker, quantity, avg_buy_price").eq("portfolio_id", p_id).execute()
+            if holdings_res.data:
+                h_items = [f"{h['ticker']} ({h['quantity']} shares @ ₹{h['avg_buy_price']})" for h in holdings_res.data]
+                holdings_summary = ", ".join(h_items)
+                
+        system_prompt = f"""You are StockSensei AI, a smart, friendly, and expert financial trading assistant for Indian stock market investors (NSE/BSE).
+User Portfolio Context:
+- Virtual Available Cash: ₹{cash:,.2f}
+- Current Holdings: {holdings_summary}
+- Selected Ticker Context: {req.ticker_context if req.ticker_context else 'None'}
+
+Instructions:
+- Provide concise, actionable, and clear answers in bullet points or short paragraphs.
+- Keep responses under 150 words.
+- Give educational financial insights, technical analysis breakdowns (RSI, MACD, Moving Averages), and stock analysis.
+- Always include a friendly disclaimer: "This is for paper trading education, not formal financial advice."
+"""
+        
+        completion = groq_client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": req.message}
+            ],
+            max_tokens=250,
+            temperature=0.6
+        )
+        reply = completion.choices[0].message.content.strip()
+        return {"reply": reply}
+    except Exception as e:
+        print(f"AI Assistant Error: {e}")
+        return {"reply": "I'm experiencing a brief network pause. As a general rule: Always check RSI and MACD crossovers before entering any position!"}
+
 # Startup Event Seeding
+
 @app.on_event("startup")
 def startup_event():
     seed_challenges()
