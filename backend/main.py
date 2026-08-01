@@ -1012,8 +1012,14 @@ def get_exited_trades(user_id: str = Depends(get_user_id)):
 # 6. LEADERBOARD: Fetch global user rankings
 @app.get("/api/leaderboard")
 def get_leaderboard():
+    cache_key = "global_leaderboard_data"
+    cached = get_cached(cache_key, duration_minutes=2)
+    if cached is not None:
+        return cached
+
     try:
         profiles_res = supabase.table("profiles").select("id, username").execute()
+
         profiles = {p["id"]: p["username"] for p in profiles_res.data} if profiles_res.data else {}
         
         portfolios_res = supabase.table("portfolios").select("id, user_id, cash").execute()
@@ -1095,9 +1101,12 @@ def get_leaderboard():
         for idx, entry in enumerate(leaderboard_data):
             entry["rank"] = idx + 1
             
-        return leaderboard_data[:50]
+        result = leaderboard_data[:50]
+        set_cached(cache_key, result)
+        return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate leaderboard: {str(e)}")
+
 
 # ========================================================
 # WATCHLIST & NEWS & ANALYTICS FEATURES
