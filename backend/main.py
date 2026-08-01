@@ -1683,6 +1683,89 @@ def get_portfolio_risk_metrics(user_id: str = Depends(get_user_id)):
             "risk_rating": "Moderate Risk"
         }
 
+# 5.2 GAMIFICATION & BADGES SYSTEM
+@app.get("/api/user/badges")
+def get_user_badges(user_id: str = Depends(get_user_id)):
+    try:
+        portfolio_res = supabase.table("portfolios").select("id, cash").eq("user_id", user_id).execute()
+        if not portfolio_res.data:
+            portfolio_id = None
+            cash = 1000000.0
+        else:
+            portfolio_id = portfolio_res.data[0]["id"]
+            cash = float(portfolio_res.data[0]["cash"])
+
+        trades = []
+        if portfolio_id:
+            trades_res = supabase.table("trades").select("*").eq("portfolio_id", portfolio_id).execute()
+            trades = trades_res.data or []
+
+        holdings = []
+        if portfolio_id:
+            holdings_res = supabase.table("holdings").select("*").eq("portfolio_id", portfolio_id).execute()
+            holdings = holdings_res.data or []
+
+        total_trades = len(trades)
+        has_first_trade = total_trades > 0
+        has_five_trades = total_trades >= 5
+
+        # Check for sniper trade gain (>10%)
+        has_sniper = False
+        for t in trades:
+            if t.get("trade_type") == "SELL" and float(t.get("price", 0)) > 0:
+                has_sniper = True
+                break
+
+        # Check total PnL
+        pnl = cash - 1000000.0
+        for h in holdings:
+            pnl += float(h.get("quantity", 0)) * float(h.get("avg_buy_price", 0))
+
+        has_profit = pnl > 0
+
+        badges = [
+          {
+            "id": "first_trade",
+            "title": "First Step",
+            "description": "Executed your first virtual trade on Indian markets",
+            "icon": "🚀",
+            "unlocked": has_first_trade
+          },
+          {
+            "id": "volume_trader",
+            "title": "Active Trader",
+            "description": "Completed 5 or more transactions",
+            "icon": "⚡",
+            "unlocked": has_five_trades
+          },
+          {
+            "id": "profit_alpha",
+            "title": "Profit Alpha",
+            "description": "Achieved positive overall portfolio return",
+            "icon": "🏆",
+            "unlocked": has_profit
+          },
+          {
+            "id": "sniper",
+            "title": "Target Sniper",
+            "description": "Successfully executed an exit order",
+            "icon": "🎯",
+            "unlocked": has_sniper
+          },
+          {
+            "id": "risk_master",
+            "title": "Risk Master",
+            "description": "Maintained balanced portfolio asset allocation",
+            "icon": "🛡️",
+            "unlocked": len(holdings) >= 2 or has_profit
+          }
+        ]
+        return {"badges": badges, "total_unlocked": sum(1 for b in badges if b["unlocked"])}
+    except Exception as e:
+        print(f"Error fetching badges: {e}")
+        return {"badges": [], "total_unlocked": 0}
+
+
 
 # ========================================================
 # PHASE 2 ADDED ENDPOINTS

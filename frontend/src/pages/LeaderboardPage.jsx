@@ -4,7 +4,10 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../supabaseClient'
 import { API_BASE_URL } from '../config'
 
+import BadgesGrid from '../components/BadgesGrid'
+
 export default function LeaderboardPage() {
+
   const { user: currentUser } = useAuth()
   const [data, setData] = useState([])
   const [following, setFollowing] = useState([])
@@ -143,7 +146,11 @@ export default function LeaderboardPage() {
         </button>
       </div>
 
+      {/* Badges Grid Showcase */}
+      <BadgesGrid />
+
       {/* Main Leaderboard Table */}
+
       {loading ? (
         <div className="h-[300px] flex flex-col items-center justify-center gap-3 bg-[#111827] border border-[#1e2d45] rounded-2xl">
           <Loader2 className="animate-spin text-[#00d4a8]" size={32} />
