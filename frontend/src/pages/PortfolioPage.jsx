@@ -6,9 +6,10 @@ import HoldingsTable from '../components/HoldingsTable'
 import TradeHistory from '../components/TradeHistory'
 import ExitedTradesTable from '../components/ExitedTradesTable'
 import { API_BASE_URL } from '../config'
-import ShareCardModal from '../components/ShareCardModal'
+import ExportPNLButton from '../components/ExportPNLButton'
 
 export default function PortfolioPage({ onSelectTicker }) {
+
   const [portfolio, setPortfolio] = useState(null)
   const [tradeHistory, setTradeHistory] = useState([])
   const [exitedTrades, setExitedTrades] = useState([])
@@ -125,13 +126,16 @@ export default function PortfolioPage({ onSelectTicker }) {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <ExportPNLButton />
+          
           <button
             onClick={() => setShowShareCard(true)}
             className="flex items-center gap-2 px-4 py-2 bg-[#00d4a8] hover:bg-[#00c896] text-[#0a0f1e] font-bold text-sm rounded-xl transition-colors cursor-pointer"
           >
             📤 Share My Performance
           </button>
+
 
           <button
             onClick={fetchPortfolioData}
