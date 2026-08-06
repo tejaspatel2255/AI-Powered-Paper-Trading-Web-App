@@ -161,13 +161,17 @@ export default function EarningsPage() {
                           {row.eps_estimate !== null ? `₹${row.eps_estimate.toFixed(2)}` : "—"}
                         </td>
                         <td className="p-5 text-center">
-                          {row.is_soon ? (
+                          {row.days_until > 0 && row.days_until <= 7 ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-bold font-mono bg-[#ffa502]/10 text-[#ffa502] border border-[#ffa502]/20 animate-pulse">
                               ⚠️ Soon ({row.days_until} days)
                             </span>
-                          ) : (
+                          ) : row.days_until > 7 ? (
                             <span className="inline-block px-2.5 py-0.5 rounded-lg text-xs font-semibold font-mono bg-[#1a2234] text-[#94a3b8] border border-[#1e2d45]">
                               {row.days_until} days
+                            </span>
+                          ) : (
+                            <span className="inline-block px-2.5 py-0.5 rounded-lg text-xs font-semibold font-mono bg-[#00c896]/10 text-[#00c896] border border-[#00c896]/20">
+                              Reported Today
                             </span>
                           )}
                         </td>
