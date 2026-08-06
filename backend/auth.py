@@ -1,6 +1,7 @@
 import os
+import base64
+import requests
 import jwt
-from jwt import PyJWKClient
 from fastapi import HTTPException, Header
 from dotenv import load_dotenv
 
@@ -9,81 +10,138 @@ load_dotenv()
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "")
 
-# Supabase JWKS endpoint — provides the correct public key for ES256 verification
-# This handles automatic key rotation and works with both HS256 and ES256 tokens
-_jwks_client = None
+# Cache JWKS so we don't fetch on every request
+_jwks_cache = None
 
-def _get_jwks_client():
-    global _jwks_client
-    if _jwks_client is None and SUPABASE_URL:
+def _fetch_jwks() -> dict:
+    global _jwks_cache
+    if _jwks_cache is not None:
+        return _jwks_cache
+    try:
+        resp = requests.get(f"{SUPABASE_URL}/.well-known/jwks.json", timeout=10)
+        resp.raise_for_status()
+        _jwks_cache = resp.json()
+        print(f"[AUTH] JWKS fetched: {len(_jwks_cache.get('keys', []))} key(s)")
+        return _jwks_cache
+    except Exception as e:
+        print(f"[AUTH] Failed to fetch JWKS: {e}")
+        return {"keys": []}
+
+
+def _verify_es256(token: str) -> dict:
+    """Verify ES256 (ECC P-256) token using Supabase JWKS public keys."""
+    from jwt.algorithms import ECAlgorithm
+
+    jwks = _fetch_jwks()
+    keys = jwks.get("keys", [])
+    if not keys:
+        raise ValueError("No JWKS keys available")
+
+    # Try to get the kid from the token header to find the right key
+    try:
+        header = jwt.get_unverified_header(token)
+        kid = header.get("kid")
+    except Exception:
+        kid = None
+
+    # Try each key in JWKS
+    last_error = None
+    for key_data in keys:
+        if kid and key_data.get("kid") != kid:
+            continue
         try:
-            _jwks_client = PyJWKClient(f"{SUPABASE_URL}/.well-known/jwks.json", cache_keys=True)
-        except Exception as e:
-            print(f"[AUTH] Failed to initialize JWKS client: {e}")
-    return _jwks_client
-
-
-def get_current_user(authorization: str = Header(None)):
-    """
-    Decodes the Supabase JWT token from the frontend.
-    Supports both:
-    - ES256 (ECC P-256) — Supabase's new default asymmetric key (verified via JWKS)
-    - HS256 — Legacy shared secret (verified via SUPABASE_JWT_SECRET env var)
-    """
-    if not authorization:
-        raise HTTPException(status_code=401, detail="Authorization header is missing")
-
-    token = authorization
-    if authorization.lower().startswith("bearer "):
-        token = authorization[7:]
-    token = token.strip()
-
-    # --- Attempt 1: JWKS-based verification (ES256 / ECC P-256) ---
-    # This is the modern Supabase approach. Fetches the correct public key automatically.
-    jwks_client = _get_jwks_client()
-    if jwks_client:
-        try:
-            signing_key = jwks_client.get_signing_key_from_jwt(token)
+            public_key = ECAlgorithm.from_jwk(key_data)
             payload = jwt.decode(
                 token,
-                signing_key.key,
-                algorithms=["ES256", "RS256", "HS256"],
+                public_key,
+                algorithms=["ES256"],
                 options={"verify_aud": False}
             )
             return payload
         except jwt.ExpiredSignatureError:
-            raise HTTPException(status_code=401, detail="Token session has expired. Please log in again.")
+            raise  # Re-raise immediately
         except Exception as e:
-            print(f"[AUTH] JWKS verification failed: {e}. Trying HS256 fallback...")
+            last_error = e
+            continue
 
-    # --- Attempt 2: Legacy HS256 shared secret fallback ---
-    if SUPABASE_JWT_SECRET:
-        import base64
-        secrets_to_try = [SUPABASE_JWT_SECRET]
+    raise ValueError(f"ES256 verification failed with all JWKS keys: {last_error}")
+
+
+def _verify_hs256(token: str) -> dict:
+    """Verify legacy HS256 (shared secret) token."""
+    if not SUPABASE_JWT_SECRET:
+        raise ValueError("SUPABASE_JWT_SECRET not set")
+
+    secrets = [SUPABASE_JWT_SECRET]
+    # Also try base64-decoded variants
+    for pad in ["", "=="]:
         try:
-            padded = SUPABASE_JWT_SECRET + "=" * (-len(SUPABASE_JWT_SECRET) % 4)
-            secrets_to_try.append(base64.b64decode(padded))
+            secrets.append(base64.b64decode(SUPABASE_JWT_SECRET + pad))
         except Exception:
             pass
-        try:
-            padded = SUPABASE_JWT_SECRET + "=" * (-len(SUPABASE_JWT_SECRET) % 4)
-            secrets_to_try.append(base64.urlsafe_b64decode(padded))
-        except Exception:
-            pass
+    try:
+        secrets.append(base64.urlsafe_b64decode(SUPABASE_JWT_SECRET + "=="))
+    except Exception:
+        pass
 
-        for secret in secrets_to_try:
+    last_error = None
+    for secret in secrets:
+        try:
+            payload = jwt.decode(
+                token,
+                secret,
+                algorithms=["HS256"],
+                options={"verify_aud": False}
+            )
+            return payload
+        except jwt.ExpiredSignatureError:
+            raise
+        except Exception as e:
+            last_error = e
+            continue
+
+    raise ValueError(f"HS256 verification failed: {last_error}")
+
+
+def get_current_user(authorization: str = Header(None)):
+    """
+    Decodes Supabase JWT tokens.
+    - ES256 (ECC P-256): verified via Supabase JWKS public keys (new default)
+    - HS256 (shared secret): verified via SUPABASE_JWT_SECRET env var (legacy)
+    """
+    if not authorization:
+        raise HTTPException(status_code=401, detail="Authorization header is missing")
+
+    token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else authorization.strip()
+
+    # Step 1: Peek at the algorithm WITHOUT verifying signature
+    try:
+        header = jwt.get_unverified_header(token)
+        alg = header.get("alg", "HS256")
+    except Exception as e:
+        print(f"[AUTH] Could not decode JWT header: {e}")
+        raise HTTPException(status_code=401, detail="Malformed authorization token.")
+
+    print(f"[AUTH] Token algorithm: {alg}")
+
+    try:
+        # Step 2: Route to correct verifier based on algorithm
+        if alg in ("ES256", "RS256"):
+            payload = _verify_es256(token)
+        else:
+            # HS256 or unknown — try HS256 first, then JWKS as fallback
             try:
-                payload = jwt.decode(
-                    token,
-                    secret,
-                    algorithms=["HS256"],
-                    options={"verify_aud": False}
-                )
-                return payload
+                payload = _verify_hs256(token)
             except jwt.ExpiredSignatureError:
-                raise HTTPException(status_code=401, detail="Token session has expired. Please log in again.")
+                raise
             except Exception:
-                continue
+                # Last resort: try JWKS even for HS256 tokens
+                payload = _verify_es256(token)
 
-    print(f"[AUTH] All JWT verification methods failed.")
-    raise HTTPException(status_code=401, detail="Invalid authorization token. Please log in again.")
+        return payload
+
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token session has expired. Please log in again.")
+    except Exception as e:
+        print(f"[AUTH] All verification methods failed: {e}")
+        raise HTTPException(status_code=401, detail="Invalid authorization token. Please log in again.")
