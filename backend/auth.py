@@ -1,16 +1,34 @@
 import os
-import base64
+import jwt
+from jwt import PyJWKClient
 from fastapi import HTTPException, Header
 from dotenv import load_dotenv
 
 load_dotenv()
 
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "")
+
+# Supabase JWKS endpoint — provides the correct public key for ES256 verification
+# This handles automatic key rotation and works with both HS256 and ES256 tokens
+_jwks_client = None
+
+def _get_jwks_client():
+    global _jwks_client
+    if _jwks_client is None and SUPABASE_URL:
+        try:
+            _jwks_client = PyJWKClient(f"{SUPABASE_URL}/.well-known/jwks.json", cache_keys=True)
+        except Exception as e:
+            print(f"[AUTH] Failed to initialize JWKS client: {e}")
+    return _jwks_client
+
 
 def get_current_user(authorization: str = Header(None)):
     """
-    Decodes the Supabase JWT token passed from the frontend client.
-    Supabase JWT secrets are base64-encoded strings - must decode to raw bytes before verifying.
+    Decodes the Supabase JWT token from the frontend.
+    Supports both:
+    - ES256 (ECC P-256) — Supabase's new default asymmetric key (verified via JWKS)
+    - HS256 — Legacy shared secret (verified via SUPABASE_JWT_SECRET env var)
     """
     if not authorization:
         raise HTTPException(status_code=401, detail="Authorization header is missing")
@@ -20,63 +38,52 @@ def get_current_user(authorization: str = Header(None)):
         token = authorization[7:]
     token = token.strip()
 
-    if not SUPABASE_JWT_SECRET:
-        raise HTTPException(
-            status_code=500,
-            detail="SUPABASE_JWT_SECRET environment variable is missing on backend"
-        )
-
-    # Try all three possible secret formats that Supabase/Render might use
-    import jwt as pyjwt
-
-    decode_opts = {"verify_aud": False}
-
-    # Format 1: Plain string (as stored in env)
-    # Format 2: Base64-decoded bytes (Supabase internally stores base64-encoded secrets)
-    # Format 3: Base64url-decoded bytes
-    secrets = []
-
-    # Raw string form
-    secrets.append(SUPABASE_JWT_SECRET)
-
-    # Standard base64 decoded
-    try:
-        padded = SUPABASE_JWT_SECRET + "=" * (-len(SUPABASE_JWT_SECRET) % 4)
-        secrets.append(base64.b64decode(padded))
-    except Exception:
-        pass
-
-    # URL-safe base64 decoded
-    try:
-        padded = SUPABASE_JWT_SECRET + "=" * (-len(SUPABASE_JWT_SECRET) % 4)
-        secrets.append(base64.urlsafe_b64decode(padded))
-    except Exception:
-        pass
-
-    last_error = None
-    for secret in secrets:
+    # --- Attempt 1: JWKS-based verification (ES256 / ECC P-256) ---
+    # This is the modern Supabase approach. Fetches the correct public key automatically.
+    jwks_client = _get_jwks_client()
+    if jwks_client:
         try:
-            payload = pyjwt.decode(
+            signing_key = jwks_client.get_signing_key_from_jwt(token)
+            payload = jwt.decode(
                 token,
-                secret,
-                algorithms=["HS256"],
-                options=decode_opts
+                signing_key.key,
+                algorithms=["ES256", "RS256", "HS256"],
+                options={"verify_aud": False}
             )
             return payload
-        except pyjwt.ExpiredSignatureError:
-            raise HTTPException(
-                status_code=401,
-                detail="Token session has expired. Please log in again."
-            )
-        except pyjwt.DecodeError as e:
-            last_error = e
-            continue
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(status_code=401, detail="Token session has expired. Please log in again.")
         except Exception as e:
-            last_error = e
-            continue
+            print(f"[AUTH] JWKS verification failed: {e}. Trying HS256 fallback...")
 
-    print(f"[AUTH] JWT decode failed. Secret length: {len(SUPABASE_JWT_SECRET)}. Last error: {last_error}")
-    raise HTTPException(
-        status_code=401,
-        detail="Invalid authorization token. Please log in again."
-    )
+    # --- Attempt 2: Legacy HS256 shared secret fallback ---
+    if SUPABASE_JWT_SECRET:
+        import base64
+        secrets_to_try = [SUPABASE_JWT_SECRET]
+        try:
+            padded = SUPABASE_JWT_SECRET + "=" * (-len(SUPABASE_JWT_SECRET) % 4)
+            secrets_to_try.append(base64.b64decode(padded))
+        except Exception:
+            pass
+        try:
+            padded = SUPABASE_JWT_SECRET + "=" * (-len(SUPABASE_JWT_SECRET) % 4)
+            secrets_to_try.append(base64.urlsafe_b64decode(padded))
+        except Exception:
+            pass
+
+        for secret in secrets_to_try:
+            try:
+                payload = jwt.decode(
+                    token,
+                    secret,
+                    algorithms=["HS256"],
+                    options={"verify_aud": False}
+                )
+                return payload
+            except jwt.ExpiredSignatureError:
+                raise HTTPException(status_code=401, detail="Token session has expired. Please log in again.")
+            except Exception:
+                continue
+
+    print(f"[AUTH] All JWT verification methods failed.")
+    raise HTTPException(status_code=401, detail="Invalid authorization token. Please log in again.")
