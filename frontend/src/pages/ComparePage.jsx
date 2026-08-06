@@ -181,7 +181,7 @@ export default function ComparePage() {
       </div>
 
       {/* Ticker Form */}
-      <form onSubmit={handleSubmit} className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-6 shadow-xl">
+      <form onSubmit={handleSubmit} className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-6 shadow-xl space-y-3">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="flex-1">
             <input
@@ -189,7 +189,7 @@ export default function ComparePage() {
               placeholder="Enter up to 3 stock tickers separated by commas (e.g. RELIANCE, TCS, HDFCBANK)"
               value={tickerInput}
               onChange={(e) => setTickerInput(e.target.value)}
-              className="bg-[#1a2234] border border-[#1e2d45] rounded-xl px-4 py-3 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] w-full"
+              className="bg-[#1a2234] border border-[#1e2d45] rounded-xl px-4 py-3 text-sm text-[#f1f5f9] focus:outline-none focus:border-[#00d4a8] w-full font-mono"
             />
             <p className="text-[10px] text-[#475569] font-medium mt-1.5 ml-1">
               Supports Indian NSE tickers automatically (e.g. 'TCS' gets processed as 'TCS.NS')
@@ -198,10 +198,33 @@ export default function ComparePage() {
           <button
             type="submit"
             disabled={loading}
-            className="px-6 py-3 bg-[#00d4a8] hover:bg-[#00c896] disabled:opacity-50 text-[#0a0f1e] font-bold text-xs rounded-xl transition-all cursor-pointer shadow-lg shadow-[#00d4a8]/10 h-fit"
+            className="px-6 py-3 bg-[#00d4a8] hover:bg-[#00c896] disabled:opacity-50 text-[#0a0f1e] font-bold text-xs rounded-xl transition-all cursor-pointer shadow-lg shadow-[#00d4a8]/10 h-fit shrink-0"
           >
             {loading ? "Analyzing..." : "Compare Stocks ⚖️"}
           </button>
+        </div>
+
+        {/* Quick Sector Presets */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#1e2d45]/40">
+          <span className="text-[10px] text-[#94a3b8] uppercase font-bold tracking-wider font-mono">Quick Presets:</span>
+          {[
+            { label: "IT Giants", query: "TCS, INFY, WIPRO" },
+            { label: "Top Banks", query: "HDFCBANK, ICICIBANK, SBIN" },
+            { label: "Auto Leaders", query: "TATAMOTORS, MARUTI, EICHERMOT" },
+            { label: "Energy Titans", query: "RELIANCE, NTPC, POWERGRID" }
+          ].map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => {
+                setTickerInput(preset.query)
+                handleCompare(preset.query)
+              }}
+              className="px-2.5 py-1 bg-[#1a2234] hover:bg-[#1e2d45] hover:border-[#00d4a8]/40 border border-[#1e2d45] rounded-lg text-[11px] font-semibold text-[#94a3b8] hover:text-[#f1f5f9] transition-all cursor-pointer"
+            >
+              {preset.label}
+            </button>
+          ))}
         </div>
       </form>
 
@@ -380,6 +403,100 @@ export default function ComparePage() {
                     ))}
                   </LineChart>
                 </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Detailed Comparison Matrix Table */}
+            <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-6 shadow-xl space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-[#f1f5f9] m-0">Detailed Head-to-Head Comparison Matrix</h3>
+                <p className="text-[10px] text-[#94a3b8] mt-1">
+                  Side-by-side metric comparison to evaluate fundamental and statistical strength.
+                </p>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#1e2d45] text-[#94a3b8] text-[10px] uppercase font-bold tracking-wider bg-[#0a0f1e]/40">
+                      <th className="p-4">Metric</th>
+                      {stocks.map((s, idx) => (
+                        <th key={s.ticker} className="p-4 font-mono font-bold text-xs" style={{ color: colors[idx % colors.length] }}>
+                          {s.ticker}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1e2d45] text-xs font-mono">
+                    <tr className="hover:bg-[#1a2234]/30">
+                      <td className="p-4 text-[#94a3b8] font-sans font-semibold">Live Share Price</td>
+                      {stocks.map(s => (
+                        <td key={s.ticker} className="p-4 font-bold text-[#f1f5f9]">₹{s.current_price?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                      ))}
+                    </tr>
+                    <tr className="hover:bg-[#1a2234]/30">
+                      <td className="p-4 text-[#94a3b8] font-sans font-semibold">1-Month Return</td>
+                      {stocks.map(s => (
+                        <td key={s.ticker} className={`p-4 font-bold ${s.return_1m >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
+                          {s.return_1m >= 0 ? `+${s.return_1m.toFixed(2)}%` : `${s.return_1m.toFixed(2)}%`}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr className="hover:bg-[#1a2234]/30">
+                      <td className="p-4 text-[#94a3b8] font-sans font-semibold">3-Month Return</td>
+                      {stocks.map(s => (
+                        <td key={s.ticker} className={`p-4 font-bold ${s.return_3m >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
+                          {s.return_3m >= 0 ? `+${s.return_3m.toFixed(2)}%` : `${s.return_3m.toFixed(2)}%`}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr className="hover:bg-[#1a2234]/30">
+                      <td className="p-4 text-[#94a3b8] font-sans font-semibold">Market Capitalization</td>
+                      {stocks.map(s => (
+                        <td key={s.ticker} className="p-4 text-[#f1f5f9] font-semibold">{s.market_cap}</td>
+                      ))}
+                    </tr>
+                    <tr className="hover:bg-[#1a2234]/30">
+                      <td className="p-4 text-[#94a3b8] font-sans font-semibold">P/E Valuation Ratio</td>
+                      {stocks.map(s => (
+                        <td key={s.ticker} className="p-4 text-[#f1f5f9] font-semibold">{s.pe_ratio ?? "N/A"}</td>
+                      ))}
+                    </tr>
+                    <tr className="hover:bg-[#1a2234]/30">
+                      <td className="p-4 text-[#94a3b8] font-sans font-semibold">Volatility (Risk Level)</td>
+                      {stocks.map(s => (
+                        <td key={s.ticker} className="p-4 text-[#f1f5f9] font-semibold">{s.volatility?.toFixed(2)}%</td>
+                      ))}
+                    </tr>
+                    <tr className="hover:bg-[#1a2234]/30">
+                      <td className="p-4 text-[#94a3b8] font-sans font-semibold">AI Sentiment Signal</td>
+                      {stocks.map(s => (
+                        <td key={s.ticker} className="p-4">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                            s.signal === 'BUY' || s.signal === 'STRONG BUY' ? 'bg-[#00c896]/10 text-[#00c896] border-[#00c896]/20' :
+                            s.signal === 'SELL' ? 'bg-[#ff4757]/10 text-[#ff4757] border-[#ff4757]/20' :
+                            'bg-[#ffa502]/10 text-[#ffa502] border-[#ffa502]/20'
+                          }`}>
+                            {s.signal} ({s.confidence}%)
+                          </span>
+                        </td>
+                      ))}
+                    </tr>
+                    <tr className="hover:bg-[#1a2234]/30">
+                      <td className="p-4 text-[#94a3b8] font-sans font-semibold">Trade Action</td>
+                      {stocks.map(s => (
+                        <td key={s.ticker} className="p-4 font-sans">
+                          <button
+                            onClick={() => navigate('/dashboard', { state: { ticker: s.ticker } })}
+                            className="px-3 py-1 bg-[#1a2234] hover:bg-[#1e2d45] text-[#00d4a8] font-bold text-xs rounded-lg transition-colors cursor-pointer border border-[#1e2d45]"
+                          >
+                            Trade {s.short_name || s.ticker.replace('.NS','')} →
+                          </button>
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
