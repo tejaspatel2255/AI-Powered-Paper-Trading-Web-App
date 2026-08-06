@@ -341,6 +341,51 @@ const handleMockRoute = async (urlStr, init) => {
     return params;
   };
 
+  // 0. DIVIDEND ROUTE
+  if (path.startsWith('/api/dividends/')) {
+    const ticker = path.replace('/api/dividends/', '');
+    const normTicker = ticker.toUpperCase().trim();
+    
+    // Generate deterministic mock dividends matching the backend logic
+    let charSum = 0;
+    for (let i = 0; i < normTicker.length; i++) {
+      charSum += normTicker.charCodeAt(i);
+    }
+    
+    const divYieldPercent = parseFloat((0.5 + (charSum % 35) / 10).toFixed(2));
+    const payoutRatio = parseFloat((15.0 + (charSum % 45)).toFixed(2));
+    
+    const today = new Date();
+    const exDate = new Date(today);
+    exDate.setDate(today.getDate() - ((charSum % 45) - 20));
+    const exDateStr = exDate.toISOString().split('T')[0];
+    
+    const price = getStockDetails(normTicker).price || 500;
+    const annualDiv = price * (divYieldPercent / 100);
+    let divAmount = parseFloat((annualDiv / 2).toFixed(2));
+    if (divAmount <= 0) {
+      divAmount = parseFloat((1.5 + (charSum % 5)).toFixed(2));
+    }
+    
+    const history = [];
+    for (let i = 1; i <= 8; i++) {
+      const payDate = new Date(today);
+      payDate.setDate(today.getDate() - (i * 182));
+      history.push({
+        date: payDate.toISOString().split('T')[0],
+        amount: divAmount
+      });
+    }
+    
+    return jsonResponse({
+      ticker: normTicker,
+      dividend_yield_percent: divYieldPercent,
+      ex_dividend_date: exDateStr,
+      payout_ratio: payoutRatio,
+      history: history.slice(0, 15)
+    });
+  }
+
   // 1. STOCK ROUTES
   if (path.startsWith('/api/stock/')) {
     const remaining = path.replace('/api/stock/', '');

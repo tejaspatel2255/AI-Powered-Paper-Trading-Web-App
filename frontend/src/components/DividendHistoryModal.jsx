@@ -5,26 +5,35 @@ import { API_BASE_URL } from '../config';
 export default function DividendHistoryModal({ ticker, isOpen, onClose }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  const fetchDividends = async () => {
+    if (!ticker) return;
+    setLoading(true);
+    setError(false);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/dividends/${ticker}`);
+      if (res.ok) {
+        const result = await res.json();
+        setData(result);
+      } else {
+        setError(true);
+      }
+    } catch (err) {
+      console.error("Dividend fetch error:", err);
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    if (!isOpen || !ticker) return;
-
-    const fetchDividends = async () => {
-      setLoading(true);
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/dividends/${ticker}`);
-        if (res.ok) {
-          const result = await res.json();
-          setData(result);
-        }
-      } catch (err) {
-        console.error("Dividend fetch error:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchDividends();
+    if (isOpen && ticker) {
+      fetchDividends();
+    } else {
+      setData(null);
+      setError(false);
+    }
   }, [isOpen, ticker]);
 
   if (!isOpen) return null;
@@ -58,7 +67,17 @@ export default function DividendHistoryModal({ ticker, isOpen, onClose }) {
             <Loader2 className="animate-spin text-emerald-400 w-7 h-7" />
             <span className="text-xs text-slate-400 font-semibold">Fetching dividend payouts...</span>
           </div>
-        ) : data ? (
+        ) : error || !data ? (
+          <div className="h-48 flex flex-col items-center justify-center gap-3 p-4 bg-[#1a2234]/40 rounded-xl border border-rose-500/10 text-center">
+            <span className="text-xs text-rose-400 font-medium">⚠️ Could not retrieve dividend history. Please try again.</span>
+            <button
+              onClick={fetchDividends}
+              className="px-3.5 py-1.5 bg-[#1a2234] hover:bg-[#23304a] text-xs font-bold text-[#00d4a8] border border-[#1e2d45] hover:border-[#00d4a8]/30 rounded-xl transition-all cursor-pointer shadow-md"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
           <div className="space-y-4">
             {/* Quick Metrics */}
             <div className="grid grid-cols-2 gap-3">
@@ -111,7 +130,7 @@ export default function DividendHistoryModal({ ticker, isOpen, onClose }) {
               )}
             </div>
           </div>
-        ) : null}
+        )}
       </div>
     </div>
   );

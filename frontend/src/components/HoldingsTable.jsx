@@ -43,13 +43,23 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
                 const isGain = holding.pnl >= 0
                 return (
                   <tr key={holding.id} className="hover:bg-[#1a2234]/40 transition-colors duration-200">
-                    <td className="py-3 text-left pl-3 font-semibold text-[#f1f5f9] truncate">
-                      <button
-                        onClick={() => onSelectTicker(holding.ticker)}
-                        className="hover:underline text-xs font-bold text-[#00d4a8] text-left cursor-pointer font-mono"
-                      >
-                        {holding.ticker}
-                      </button>
+                    <td className="py-3 text-left pl-3 font-semibold text-[#f1f5f9]">
+                      <div className="flex flex-col items-start justify-center">
+                        <button
+                          onClick={() => onSelectTicker(holding.ticker)}
+                          className="hover:underline text-xs font-bold text-[#00d4a8] text-left cursor-pointer font-mono"
+                        >
+                          {holding.ticker}
+                        </button>
+                        <button
+                          onClick={() => setSelectedDivTicker(holding.ticker)}
+                          className="mt-1 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/20 text-[9px] font-bold text-emerald-400 flex items-center gap-1 transition-all cursor-pointer"
+                          title="View Dividends"
+                        >
+                          <span>🪙</span>
+                          <span>Divs</span>
+                        </button>
+                      </div>
                     </td>
                     <td className="py-3 text-right pr-3 font-medium text-[#94a3b8] font-mono">
                       {holding.quantity}
@@ -72,13 +82,6 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
                     </td>
                     <td className="py-3 text-center pr-3">
                       <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          onClick={() => setSelectedDivTicker(holding.ticker)}
-                          className="px-2 py-1 rounded bg-slate-800 border border-slate-700 hover:border-emerald-500/30 text-[10px] font-bold text-emerald-400 transition-colors cursor-pointer"
-                          title="View Dividends"
-                        >
-                          🪙 Divs
-                        </button>
                         <button
                           onClick={() => onSelectTicker(holding.ticker)}
                           className="px-2 py-1 rounded bg-[#1a2234] border border-[#1e2d45] hover:border-[#00d4a8]/30 text-[10px] font-bold text-[#f1f5f9] hover:text-[#00d4a8] transition-colors cursor-pointer"
@@ -103,7 +106,6 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
                           )}
                         </button>
                       </div>
-
                     </td>
                   </tr>
                 )
