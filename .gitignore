@@ -43,9 +43,13 @@ backend/.env.*
 .secrets
 *.key
 *.pem
+*.pfx
+*.p12
+credentials.json
+service_account.json
 
 # ========================================================
-# Log Files
+# Log & Temporary Files
 # ========================================================
 *.log
 npm-debug.log*
@@ -53,6 +57,8 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+*.tmp
+*.temp
 
 # ========================================================
 # IDEs, System & Editor Files
@@ -84,4 +90,6 @@ backend/scratch_jwt.py
 backend/test_supabase.py
 backend/test_endpoints.py
 backend/test_ai_engine.py
+scratch/
+*.scratch
 

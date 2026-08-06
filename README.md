@@ -57,22 +57,23 @@ paper-trading-app/
 │   │   │   └── useAnalytics.js         # Analytics trigger wrapper (PostHog)
 │   │   ├── pages/            # Core dashboard routing pages
 │   │   │   ├── AlertsPage.jsx          # Price alert manager
-│   │   │   ├── AnalyticsPage.jsx       # P&L tracking visualization
-│   │   │   ├── ComparePage.jsx         # Compare two assets side-by-side
-│   │   │   ├── CopyTradingPage.jsx     # Mirror trading profiles
-│   │   │   ├── DashboardPage.jsx       # Main trading workspace
-│   │   │   ├── EarningsPage.jsx        # Corporate announcements list
-│   │   │   ├── HeatmapPage.jsx         # Performance color map
-│   │   │   ├── JournalPage.jsx         # Reflective trade diary
-│   │   │   ├── LandingPage.jsx         # App marketing landing page
-│   │   │   ├── LeaderboardPage.jsx     # Performance rankings
-│   │   │   ├── Login.jsx               # Login validation page
-│   │   │   ├── MarketSummaryPage.jsx   # Broader indices monitor
+│   │   │   ├── AnalyticsPage.jsx       # P&L tracking & performance analytics
+│   │   │   ├── ComparePage.jsx         # Head-to-head stock comparison matrix & presets
+│   │   │   ├── CopyTradingPage.jsx     # Mirror trading profiles & leaderboards
+│   │   │   ├── DashboardPage.jsx       # Main trading workspace & technical charts
+│   │   │   ├── EarningsPage.jsx        # Quarterly earnings calendar (P&L beats/misses)
+│   │   │   ├── GuidePage.jsx           # User guide, interactive simulator & academy
+│   │   │   ├── HeatmapPage.jsx         # NIFTY 50 sector performance color map
+│   │   │   ├── JournalPage.jsx         # Reflective trading psychology diary
+│   │   │   ├── LandingPage.jsx         # Application landing & features overview
+│   │   │   ├── LeaderboardPage.jsx     # Global user rankings & win-rate metrics
+│   │   │   ├── Login.jsx               # User authentication login page
+│   │   │   ├── MarketSummaryPage.jsx   # Broader indices monitor & AI market summary
 │   │   │   ├── NotFoundPage.jsx        # Dead route fallback (404)
-│   │   │   ├── PortfolioPage.jsx       # Real-time holdings dashboard
-│   │   │   ├── RegisterPage.jsx        # Register form validation
-│   │   │   ├── ScreenerPage.jsx        # Multi-factor stocks scanner
-│   │   │   └── WatchlistPage.jsx       # Tracked assets monitor
+│   │   │   ├── PortfolioPage.jsx       # Real-time holdings dashboard & cash balance
+│   │   │   ├── RegisterPage.jsx        # User signup registration page
+│   │   │   ├── ScreenerPage.jsx        # Multi-factor technical stock scanner
+│   │   │   └── WatchlistPage.jsx       # Tracked stock assets monitor
 │   │   ├── App.jsx           # Routing configuration & setup
 │   │   ├── apiMockInterceptor.js # Interceptor that handles offline/dev mocking
 │   │   ├── config.js         # Global constant configurations
