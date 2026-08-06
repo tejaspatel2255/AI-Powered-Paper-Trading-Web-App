@@ -187,55 +187,105 @@ export default function GuidePage() {
           {/* TAB 1: GETTING STARTED */}
           {activeTab === 'getting-started' && (
             <div className="space-y-6 animate-fadeIn">
-              <h2 className="text-2xl font-bold font-heading text-white flex items-center gap-2">
-                <BookOpen className="text-[#00d4a8]" size={22} />
-                Getting Started with StockSensei
-              </h2>
-              <p className="text-[#94a3b8] text-sm leading-relaxed">
-                StockSensei allows you to trade NSE/BSE equities with virtual capital. Whether you are a beginner learning the ropes or a pro testing a strategy, our risk-free environment helps you master the markets.
-              </p>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                <div className="bg-[#111827]/50 border border-[#1e2d45] rounded-xl p-5 hover:border-[#00d4a8]/30 transition-all">
-                  <div className="w-8 h-8 rounded-lg bg-[#00d4a8]/10 flex items-center justify-center text-[#00d4a8] mb-3 font-bold">1</div>
-                  <h3 className="font-bold text-white text-sm mb-2">Virtual Starting Balance</h3>
-                  <p className="text-xs text-[#94a3b8] leading-relaxed">
-                    Every new user is credited with <span className="font-mono text-white font-semibold">₹10,00,000</span> virtual cash. You can track this balance and your active portfolio returns on the Portfolio page.
-                  </p>
-                </div>
-                
-                <div className="bg-[#111827]/50 border border-[#1e2d45] rounded-xl p-5 hover:border-[#00d4a8]/30 transition-all">
-                  <div className="w-8 h-8 rounded-lg bg-[#00d4a8]/10 flex items-center justify-center text-[#00d4a8] mb-3 font-bold">2</div>
-                  <h3 className="font-bold text-white text-sm mb-2">Real-time NSE/BSE Pricing</h3>
-                  <p className="text-xs text-[#94a3b8] leading-relaxed">
-                    Search standard stock tickers like <span className="font-mono text-white">RELIANCE</span>, <span className="font-mono text-white">TCS</span>, or <span className="font-mono text-white">INFY</span>. During market hours (9:15 AM - 3:30 PM), prices update instantly.
-                  </p>
-                </div>
-
-                <div className="bg-[#111827]/50 border border-[#1e2d45] rounded-xl p-5 hover:border-[#00d4a8]/30 transition-all">
-                  <div className="w-8 h-8 rounded-lg bg-[#00d4a8]/10 flex items-center justify-center text-[#00d4a8] mb-3 font-bold">3</div>
-                  <h3 className="font-bold text-white text-sm mb-2">Executing Buy / Sell Trades</h3>
-                  <p className="text-xs text-[#94a3b8] leading-relaxed">
-                    Use the trading panel on the dashboard. Simply specify the quantity, check the total estimated trade cost, and hit Buy or Sell. Your holdings list updates instantly.
-                  </p>
-                </div>
-
-                <div className="bg-[#111827]/50 border border-[#1e2d45] rounded-xl p-5 hover:border-[#00d4a8]/30 transition-all">
-                  <div className="w-8 h-8 rounded-lg bg-[#00d4a8]/10 flex items-center justify-center text-[#00d4a8] mb-3 font-bold">4</div>
-                  <h3 className="font-bold text-white text-sm mb-2">Psychology Trading Journal</h3>
-                  <p className="text-xs text-[#94a3b8] leading-relaxed">
-                    Log your trades and jot down the feelings/reasons. Successful trading is 80% psychology. Journaling helps you discover patterns in your behavior and eliminate FOMO.
-                  </p>
-                </div>
+              <div className="border-b border-[#1e2d45] pb-4">
+                <h2 className="text-2xl font-bold font-heading text-white flex items-center gap-2">
+                  <BookOpen className="text-[#00d4a8]" size={24} />
+                  Getting Started with StockSensei
+                </h2>
+                <p className="text-[#cbd5e1] text-sm leading-relaxed mt-2">
+                  StockSensei lets you practice trading real Indian stocks (NSE & BSE) using virtual money with <strong>zero financial risk</strong>.
+                </p>
               </div>
 
-              <div className="bg-[#1a2234]/40 border border-[#1e2d45] rounded-xl p-4 flex gap-3 mt-6">
-                <Info size={20} className="text-[#00d4a8] shrink-0 mt-0.5" />
+              {/* 4 Simple Steps */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-4">
+                
+                <div className="bg-[#141e33] border border-[#263750] rounded-2xl p-6 shadow-lg flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center gap-3 mb-3">
+                      <span className="w-9 h-9 rounded-xl bg-[#00d4a8]/20 border border-[#00d4a8]/40 text-[#00d4a8] font-mono font-extrabold flex items-center justify-center text-sm shadow-md">
+                        1
+                      </span>
+                      <h3 className="font-bold text-white text-base">₹10,00,000 Free Cash</h3>
+                    </div>
+                    <p className="text-xs text-[#cbd5e1] leading-relaxed">
+                      Every account gets <strong>₹10 Lakhs in virtual cash</strong> to practice buying and selling without risking real savings.
+                    </p>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-[#1e2d45]/60 flex items-center justify-between text-[11px] font-mono text-[#00d4a8]">
+                    <span>Virtual Starting Capital</span>
+                    <span>₹10,00,000.00</span>
+                  </div>
+                </div>
+
+                <div className="bg-[#141e33] border border-[#263750] rounded-2xl p-6 shadow-lg flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center gap-3 mb-3">
+                      <span className="w-9 h-9 rounded-xl bg-[#00d4a8]/20 border border-[#00d4a8]/40 text-[#00d4a8] font-mono font-extrabold flex items-center justify-center text-sm shadow-md">
+                        2
+                      </span>
+                      <h3 className="font-bold text-white text-base">Live Stock Prices</h3>
+                    </div>
+                    <p className="text-xs text-[#cbd5e1] leading-relaxed">
+                      Search any Indian stock (like <strong>RELIANCE</strong>, <strong>TCS</strong>, or <strong>INFY</strong>). Prices update live during market hours (9:15 AM – 3:30 PM IST).
+                    </p>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-[#1e2d45]/60 flex items-center justify-between text-[11px] font-mono text-[#38bdf8]">
+                    <span>Market Hours</span>
+                    <span>9:15 AM - 3:30 PM IST</span>
+                  </div>
+                </div>
+
+                <div className="bg-[#141e33] border border-[#263750] rounded-2xl p-6 shadow-lg flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center gap-3 mb-3">
+                      <span className="w-9 h-9 rounded-xl bg-[#00d4a8]/20 border border-[#00d4a8]/40 text-[#00d4a8] font-mono font-extrabold flex items-center justify-center text-sm shadow-md">
+                        3
+                      </span>
+                      <h3 className="font-bold text-white text-base">Easy Buy / Sell Trades</h3>
+                    </div>
+                    <p className="text-xs text-[#cbd5e1] leading-relaxed">
+                      Go to the Dashboard, enter the quantity, and click <strong>BUY</strong> or <strong>SELL</strong>. Your portfolio balance and active holdings update instantly.
+                    </p>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-[#1e2d45]/60 flex items-center justify-between text-[11px] font-mono text-[#f59e0b]">
+                    <span>Execution Speed</span>
+                    <span>Instant (1-Click)</span>
+                  </div>
+                </div>
+
+                <div className="bg-[#141e33] border border-[#263750] rounded-2xl p-6 shadow-lg flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center gap-3 mb-3">
+                      <span className="w-9 h-9 rounded-xl bg-[#00d4a8]/20 border border-[#00d4a8]/40 text-[#00d4a8] font-mono font-extrabold flex items-center justify-center text-sm shadow-md">
+                        4
+                      </span>
+                      <h3 className="font-bold text-white text-base">AI Trading Signals</h3>
+                    </div>
+                    <p className="text-xs text-[#cbd5e1] leading-relaxed">
+                      Unsure when to enter? Check our live <strong>AI Signals (BUY, HOLD, SELL)</strong> which analyze technical charts automatically for every stock.
+                    </p>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-[#1e2d45]/60 flex items-center justify-between text-[11px] font-mono text-[#a855f7]">
+                    <span>AI Analysis</span>
+                    <span>Real-time Technical Scan</span>
+                  </div>
+                </div>
+
+              </div>
+
+              {/* Quick Summary Tip */}
+              <div className="bg-gradient-to-r from-[#00d4a8]/15 via-[#00d4a8]/5 to-transparent border border-[#00d4a8]/30 rounded-2xl p-5 flex items-start gap-4 shadow-lg">
+                <div className="p-2.5 bg-[#00d4a8] text-[#0a0f1e] rounded-xl font-bold shrink-0 text-lg">
+                  💡
+                </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white">💡 Pro Tip</h4>
-                  <p className="text-[11px] text-[#94a3b8] leading-relaxed mt-1">
-                    When you exit a trade, the platform registers it under the "Exited Trades Table" showing your net profit, ROI percentage, and trade holding duration!
-                  </p>
+                  <h4 className="text-sm font-bold text-white">How to place your first trade in 30 seconds:</h4>
+                  <ol className="text-xs text-[#cbd5e1] leading-relaxed mt-1 space-y-1 list-decimal list-inside">
+                    <li>Click <strong>Dashboard</strong> in the top navigation bar.</li>
+                    <li>Type a stock name like <strong>TCS</strong> into the search bar.</li>
+                    <li>Enter quantity (e.g. 5) and click the green <strong>BUY</strong> button.</li>
+                  </ol>
                 </div>
               </div>
             </div>
