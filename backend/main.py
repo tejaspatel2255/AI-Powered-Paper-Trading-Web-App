@@ -997,7 +997,7 @@ def get_trade_history(user_id: str = Depends(get_user_id), db: Client = Depends(
 
 def reconstruct_exited_trades(portfolio_id: str):
     try:
-        # Fetch all trades sorted by timestamp ascending
+        # Fetch all trades sorted by timestamp ascending using administrative client to ensure full history reading
         trades_res = supabase.table("trades").select("*").eq("portfolio_id", portfolio_id).order("timestamp", desc=False).execute()
         trades = trades_res.data or []
         
@@ -1007,10 +1007,10 @@ def reconstruct_exited_trades(portfolio_id: str):
         
         for t in trades:
             ticker = t["ticker"]
-            trade_type = t["trade_type"]
+            trade_type = t["trade_type"].upper()
             qty = float(t["quantity"])
             price = float(t["price"])
-            timestamp = t["timestamp"]
+            timestamp = t.get("timestamp") or t.get("created_at") or datetime.utcnow().isoformat()
             
             if ticker not in holdings_state:
                 holdings_state[ticker] = {"quantity": 0.0, "avg_price": 0.0}
@@ -1026,12 +1026,11 @@ def reconstruct_exited_trades(portfolio_id: str):
                 holdings_state[ticker] = {"quantity": new_qty, "avg_price": new_avg}
             elif trade_type == "SELL":
                 avg_buy = state["avg_price"]
-                if avg_buy > 0:
-                    pnl = (price - avg_buy) * qty
-                    pnl_percent = ((price - avg_buy) / avg_buy) * 100
-                else:
-                    pnl = 0.0
-                    pnl_percent = 0.0
+                if avg_buy <= 0:
+                    avg_buy = price
+                    
+                pnl = (price - avg_buy) * qty
+                pnl_percent = ((price - avg_buy) / avg_buy) * 100 if avg_buy > 0 else 0.0
                     
                 state["quantity"] = max(0.0, state["quantity"] - qty)
                 if state["quantity"] == 0.0:
@@ -1041,18 +1040,25 @@ def reconstruct_exited_trades(portfolio_id: str):
                     "portfolio_id": portfolio_id,
                     "ticker": ticker,
                     "quantity": qty,
-                    "avg_buy_price": round(avg_buy if avg_buy > 0 else price, 2),
+                    "avg_buy_price": round(avg_buy, 2),
                     "exit_price": round(price, 2),
                     "profit_loss": round(pnl, 2),
                     "profit_loss_percent": round(pnl_percent, 2),
                     "closed_at": timestamp
                 })
                 
-        # Insert reconstructed trades into database if any
+        # Clear previous partial data and re-insert reconstructed set
         if reconstructed:
-            supabase.table("exited_trades").insert(reconstructed).execute()
+            try:
+                supabase.table("exited_trades").delete().eq("portfolio_id", portfolio_id).execute()
+                supabase.table("exited_trades").insert(reconstructed).execute()
+            except Exception as db_err:
+                print(f"Error persisting reconstructed exited trades: {db_err}")
+                
+        return reconstructed
     except Exception as ex:
         print(f"Error in reconstruct_exited_trades: {ex}")
+        return []
 
 @app.get("/api/trades/exited", response_model=List[Dict[str, Any]])
 def get_exited_trades(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
@@ -1066,21 +1072,18 @@ def get_exited_trades(user_id: str = Depends(get_user_id), db: Client = Depends(
         sell_trades_res = db.table("trades").select("id").eq("portfolio_id", portfolio_id).eq("trade_type", "SELL").execute()
         sell_count = len(sell_trades_res.data) if sell_trades_res.data else 0
         
-        # Check current exited_trades table
+        # Fetch current exited_trades from database
         res = db.table("exited_trades").select("*").eq("portfolio_id", portfolio_id).order("closed_at", desc=True).execute()
         exited_data = res.data or []
         
-        # If exited_trades count is less than SELL trades count, reconstruct and sync
+        # If database records are missing or out of sync with SELL count, reconstruct dynamically
         if len(exited_data) < sell_count or not exited_data:
-            try:
-                # Clean up incomplete state and reconstruct from trade logs
-                db.table("exited_trades").delete().eq("portfolio_id", portfolio_id).execute()
-            except Exception:
-                pass
-            reconstruct_exited_trades(portfolio_id)
-            res = db.table("exited_trades").select("*").eq("portfolio_id", portfolio_id).order("closed_at", desc=True).execute()
-            exited_data = res.data or []
-            
+            reconstructed = reconstruct_exited_trades(portfolio_id)
+            if reconstructed:
+                # Return in reverse chronological order
+                reconstructed.sort(key=lambda x: x.get("closed_at", ""), reverse=True)
+                return reconstructed
+                
         return exited_data
     except Exception as e:
         print(f"Error fetching exited trades: {e}")
