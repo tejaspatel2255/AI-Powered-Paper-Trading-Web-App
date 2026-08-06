@@ -86,6 +86,29 @@ export default function ScreenerPage() {
     fetchScreener(false)
   }
 
+  // Filter stocks locally to guarantee filters work instantly even when using fallback/cached data
+  const filteredStocks = stocks.filter(stock => {
+    if (sector !== "All" && stock.sector.toLowerCase() !== sector.toLowerCase()) {
+      return false
+    }
+    if (signal !== "All" && stock.signal.toLowerCase() !== signal.toLowerCase()) {
+      return false
+    }
+    if (minPrice && stock.current_price < parseFloat(minPrice)) {
+      return false
+    }
+    if (maxPrice && stock.current_price > parseFloat(maxPrice)) {
+      return false
+    }
+    if (minChange && stock.change_percent < parseFloat(minChange)) {
+      return false
+    }
+    if (maxChange && stock.change_percent > parseFloat(maxChange)) {
+      return false
+    }
+    return true
+  })
+
   return (
     <div className="max-w-6xl mx-auto px-4 pb-12 space-y-8 text-white">
       {/* Header */}
@@ -208,7 +231,7 @@ export default function ScreenerPage() {
       <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl overflow-hidden">
         <div className="p-5 border-b border-[#1e2d45] flex justify-between items-center bg-[#111827]">
           <span className="text-xs font-semibold text-[#94a3b8]">
-            {loading ? "Scanning..." : `Showing ${stocks.length} of 50 stocks`}
+            {loading ? "Scanning..." : `Showing ${filteredStocks.length} of ${stocks.length} stocks`}
           </span>
         </div>
 
@@ -232,7 +255,7 @@ export default function ScreenerPage() {
               </div>
             ))}
           </div>
-        ) : !error && stocks.length === 0 ? (
+        ) : !error && filteredStocks.length === 0 ? (
           <div className="p-12 text-center text-[#94a3b8] text-sm">
             🔍 No stocks match your filters
           </div>
@@ -250,7 +273,7 @@ export default function ScreenerPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1e2d45] text-sm">
-                {stocks.map((row) => (
+                {filteredStocks.map((row) => (
                   <tr key={row.ticker} className="hover:bg-[#1a2234]/30 transition-colors">
                     {/* Stock Name & Ticker */}
                     <td className="p-5">
