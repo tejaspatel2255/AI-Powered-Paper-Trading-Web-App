@@ -2579,7 +2579,7 @@ def get_screener(
     if max_change is not None:
         filtered = [x for x in filtered if x["change_percent"] <= max_change]
         
-    return filtered[:20]
+    return filtered
 
 # FEATURE 2: GET EARNINGS
 @app.get("/api/earnings")
