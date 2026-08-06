@@ -1,9 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
-import { fetchWithTimeout } from '../utils/api'
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
+import { API_BASE_URL as API_URL } from '../config'
 
 export default function HeatmapPage() {
   const navigate = useNavigate()
