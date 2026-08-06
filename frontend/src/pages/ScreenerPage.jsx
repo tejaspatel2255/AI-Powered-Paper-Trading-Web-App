@@ -257,12 +257,14 @@ export default function ScreenerPage() {
 
                     {/* Price */}
                     <td className="p-5 text-right font-mono font-bold text-[#f1f5f9]">
-                      ₹{row.current_price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      ₹{typeof row.current_price === 'number' 
+                        ? row.current_price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) 
+                        : '0.00'}
                     </td>
 
                     {/* Change % */}
                     <td className={`p-5 text-right font-mono font-bold ${row.change_percent >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
-                      {row.change_percent >= 0 ? `▲ +${row.change_percent.toFixed(2)}%` : `▼ ${row.change_percent.toFixed(2)}%`}
+                      {row.change_percent >= 0 ? '▲ +' : '▼ '}{typeof row.change_percent === 'number' ? Math.abs(row.change_percent).toFixed(2) : '0.00'}%
                     </td>
 
                     {/* Signal & Confidence */}

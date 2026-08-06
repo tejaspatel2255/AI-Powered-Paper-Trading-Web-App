@@ -154,16 +154,20 @@ export default function MarketSummaryPage() {
                   <div className="flex justify-between items-start">
                     <span className="text-xs font-bold text-[#94a3b8] tracking-wider uppercase font-mono">NIFTY 50</span>
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
-                      data.nifty.change >= 0 
+                      (data?.nifty?.change ?? 0) >= 0 
                         ? 'bg-[#00c896]/10 text-[#00c896] border-[#00c896]/20' 
                         : 'bg-[#ff4757]/10 text-[#ff4757] border-[#ff4757]/20'
                     }`}>
-                      {data.nifty.change >= 0 ? `▲ +${data.nifty.change.toFixed(2)}%` : `▼ ${data.nifty.change.toFixed(2)}%`}
+                      {typeof data?.nifty?.change === 'number' 
+                        ? (data.nifty.change >= 0 ? `▲ +${data.nifty.change.toFixed(2)}%` : `▼ ${data.nifty.change.toFixed(2)}%`) 
+                        : 'Flat'}
                     </span>
                   </div>
                   <div className="mt-4">
                     <h2 className="text-2xl font-bold font-mono text-[#f1f5f9] m-0">
-                      ₹{data.nifty.value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      ₹{typeof data?.nifty?.value === 'number' 
+                        ? data.nifty.value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) 
+                        : '0.00'}
                     </h2>
                     <p className="text-[10px] text-[#475569] font-medium mt-1">National Stock Exchange of India Index</p>
                   </div>
@@ -174,16 +178,20 @@ export default function MarketSummaryPage() {
                   <div className="flex justify-between items-start">
                     <span className="text-xs font-bold text-[#94a3b8] tracking-wider uppercase font-mono">SENSEX</span>
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
-                      data.sensex.change >= 0 
+                      (data?.sensex?.change ?? 0) >= 0 
                         ? 'bg-[#00c896]/10 text-[#00c896] border-[#00c896]/20' 
                         : 'bg-[#ff4757]/10 text-[#ff4757] border-[#ff4757]/20'
                     }`}>
-                      {data.sensex.change >= 0 ? `▲ +${data.sensex.change.toFixed(2)}%` : `▼ ${data.sensex.change.toFixed(2)}%`}
+                      {typeof data?.sensex?.change === 'number' 
+                        ? (data.sensex.change >= 0 ? `▲ +${data.sensex.change.toFixed(2)}%` : `▼ ${data.sensex.change.toFixed(2)}%`) 
+                        : 'Flat'}
                     </span>
                   </div>
                   <div className="mt-4">
                     <h2 className="text-2xl font-bold font-mono text-[#f1f5f9] m-0">
-                      ₹{data.sensex.value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      ₹{typeof data?.sensex?.value === 'number' 
+                        ? data.sensex.value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) 
+                        : '0.00'}
                     </h2>
                     <p className="text-[10px] text-[#475569] font-medium mt-1">Bombay Stock Exchange Index</p>
                   </div>

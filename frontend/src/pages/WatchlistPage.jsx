@@ -187,11 +187,13 @@ export default function WatchlistPage({ onSelectTicker }) {
                         {stock.company_name}
                       </td>
                       <td className="py-4 px-6 text-right text-sm font-bold text-[#f1f5f9] price font-mono">
-                        ₹{stock.current_price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        ₹{typeof stock.current_price === 'number' 
+                          ? stock.current_price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) 
+                          : '0.00'}
                       </td>
                       <td className="py-4 px-6 text-right">
                         <span className={`inline-flex items-center gap-1 text-xs font-bold ${isPositive ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
-                          {isPositive ? '▲' : '▼'} {Math.abs(stock.change_percent).toFixed(2)}%
+                          {isPositive ? '▲' : '▼'} {typeof stock.change_percent === 'number' ? Math.abs(stock.change_percent).toFixed(2) : '0.00'}%
                         </span>
                       </td>
                       <td className="py-4 px-6 text-center" onClick={(e) => e.stopPropagation()}>

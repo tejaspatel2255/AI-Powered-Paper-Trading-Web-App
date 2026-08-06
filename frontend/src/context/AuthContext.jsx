@@ -18,20 +18,37 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     // Check active session on mount
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session)
-      setUser(session?.user ?? null)
-      setLoading(false)
-    })
+    supabase.auth.getSession()
+      .then(({ data: { session } }) => {
+        setSession(session)
+        setUser(session?.user ?? null)
+      })
+      .catch((err) => {
+        console.error("Error getting session on mount:", err)
+      })
+      .finally(() => {
+        setLoading(false)
+      })
 
     // Listen for auth state changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session)
-      setUser(session?.user ?? null)
+    let subscription = null
+    try {
+      const authListener = supabase.auth.onAuthStateChange((_event, session) => {
+        setSession(session)
+        setUser(session?.user ?? null)
+        setLoading(false)
+      })
+      subscription = authListener.data?.subscription
+    } catch (err) {
+      console.error("Error setting up auth state listener:", err)
       setLoading(false)
-    })
+    }
 
-    return () => subscription.unsubscribe()
+    return () => {
+      if (subscription) {
+        subscription.unsubscribe()
+      }
+    }
   }, [])
 
   // SignUp function
@@ -67,8 +84,13 @@ export const AuthProvider = ({ children }) => {
 
   // Get active session JWT token to authorize backend requests
   const getToken = async () => {
-    const { data: { session } } = await supabase.auth.getSession()
-    return session?.access_token ?? null
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      return session?.access_token ?? null
+    } catch (err) {
+      console.error("Error in getToken:", err)
+      return null
+    }
   }
 
   return (

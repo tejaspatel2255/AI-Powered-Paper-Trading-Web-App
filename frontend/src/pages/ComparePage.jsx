@@ -182,10 +182,12 @@ export default function ComparePage() {
                       {/* Current Price */}
                       <div className="mt-4 flex items-baseline gap-2">
                         <span className="text-2xl font-bold font-mono text-[#f1f5f9]">
-                          ₹{stock.current_price.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          ₹{typeof stock.current_price === 'number' 
+                            ? stock.current_price.toLocaleString('en-IN', { minimumFractionDigits: 2 }) 
+                            : '0.00'}
                         </span>
                         <span className={`text-xs font-bold font-mono ${stock.change_percent >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
-                          {stock.change_percent >= 0 ? `+${stock.change_percent.toFixed(2)}%` : `${stock.change_percent.toFixed(2)}%`}
+                          {stock.change_percent >= 0 ? '+' : ''}{typeof stock.change_percent === 'number' ? stock.change_percent.toFixed(2) : '0.00'}%
                         </span>
                       </div>
                     </div>
@@ -195,8 +197,8 @@ export default function ComparePage() {
                       {/* 52w range */}
                       <div className="space-y-1.5">
                         <div className="flex justify-between text-[10px] text-[#94a3b8] font-semibold">
-                          <span>52W Low (₹{stock.week52_low.toFixed(1)})</span>
-                          <span>52W High (₹{stock.week52_high.toFixed(1)})</span>
+                          <span>52W Low (₹{typeof stock.week52_low === 'number' ? stock.week52_low.toFixed(1) : '0.00'})</span>
+                          <span>52W High (₹{typeof stock.week52_high === 'number' ? stock.week52_high.toFixed(1) : '0.00'})</span>
                         </div>
                         <div className="w-full bg-[#1a2234] h-1.5 rounded-full overflow-hidden relative border border-[#1e2d45]/40">
                           <div
