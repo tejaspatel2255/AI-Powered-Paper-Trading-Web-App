@@ -13,7 +13,7 @@ from groq import Groq
 from threading import Thread
 import time
 
-from database import supabase
+from database import supabase, get_user_supabase
 from auth import get_current_user
 from ai_engine import train_and_predict_signal
 
@@ -241,6 +241,16 @@ def get_user_id(authorization: str = Header(...)) -> str:
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid authorization token payload: missing user ID")
     return user_id
+
+
+# Dependency to retrieve an RLS-enforced Supabase client instance authenticated as the user
+def get_user_db(authorization: str = Header(...)) -> Any:
+    payload = get_current_user(authorization)
+    token = authorization
+    if authorization.lower().startswith("bearer "):
+        token = authorization[7:]
+    token = token.strip()
+    return get_user_supabase(token)
 
 
 # Helper function to get current stock price securely with 60s fast caching
@@ -510,9 +520,10 @@ def get_stock_ai_signal(ticker: str):
 
 # 3. GET PORTFOLIO: Retrieve current user cash, holdings, and calculate live P&L
 @app.get("/api/portfolio")
-def get_portfolio(user_id: str = Depends(get_user_id)):
-    portfolio_res = supabase.table("portfolios").select("*").eq("user_id", user_id).execute()
+def get_portfolio(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
+    portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
     if not portfolio_res.data:
+        # Writes are restricted to service role, so use admin supabase client for initialization
         portfolio_res = supabase.table("portfolios").insert({"user_id": user_id, "cash": 1000000.00}).execute()
         if not portfolio_res.data:
             raise HTTPException(status_code=500, detail="Failed to initialize virtual trading portfolio.")
@@ -521,7 +532,7 @@ def get_portfolio(user_id: str = Depends(get_user_id)):
     portfolio_id = portfolio["id"]
     cash = float(portfolio["cash"])
     
-    holdings_res = supabase.table("holdings").select("*").eq("portfolio_id", portfolio_id).execute()
+    holdings_res = db.table("holdings").select("*").eq("portfolio_id", portfolio_id).execute()
     holdings = holdings_res.data or []
     
     updated_holdings = []
@@ -575,7 +586,7 @@ def get_portfolio(user_id: str = Depends(get_user_id)):
 
 # 4. EXECUTE TRADE: Buy or Sell stocks at current price
 @app.post("/api/trade")
-def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(get_user_id)):
+def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     norm_ticker = normalize_ticker(trade.ticker)
     trade_type = trade.trade_type.strip().upper()
     qty = trade.quantity
@@ -591,7 +602,7 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     price = get_current_price(norm_ticker)
     total_cost = price * qty
     
-    portfolio_res = supabase.table("portfolios").select("*").eq("user_id", user_id).execute()
+    portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
     if not portfolio_res.data:
         raise HTTPException(status_code=404, detail="Portfolio not found.")
         
@@ -599,13 +610,13 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     portfolio_id = portfolio["id"]
     cash = float(portfolio["cash"])
     
-    holding_res = supabase.table("holdings").select("*").eq("portfolio_id", portfolio_id).eq("ticker", norm_ticker).execute()
+    holding_res = db.table("holdings").select("*").eq("portfolio_id", portfolio_id).eq("ticker", norm_ticker).execute()
     holding = holding_res.data[0] if holding_res.data else None
     
     # ─── EXTRA PHASE 4 CHALLENGE VALIDATIONS ───
     if trade_type == "BUY":
         try:
-            active_parts = supabase.table("challenge_participants")\
+            active_parts = db.table("challenge_participants")\
                 .select("challenge_id, challenges!inner(title, challenge_type, target_tickers)")\
                 .eq("user_id", user_id)\
                 .execute().data or []
@@ -695,6 +706,9 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     trade_data = trade_res.data[0] if trade_res.data else {}
 
     # COPY TRADING EXECUTION
+    # NOTE: We use the global admin `supabase` client (service_role) here because copy-trading 
+    # executes writes on behalf of followers' portfolios, which the leader does not own 
+    # and cannot mutate using their own RLS token.
     try:
         followers = supabase.table("copy_trading")\
             .select("follower_id")\
@@ -816,19 +830,19 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
 
 # NEW API EXIT TRADE ROUTE
 @app.post("/api/trade/exit")
-def exit_trade(req: ExitTradeRequest, request: Request, user_id: str = Depends(get_user_id)):
+def exit_trade(req: ExitTradeRequest, request: Request, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     ticker = req.ticker
     try:
         norm_ticker = normalize_ticker(ticker)
-        # Step 1 — Fetch current holding
-        portfolio_res = supabase.table("portfolios").select("*").eq("user_id", user_id).execute()
+        # Step 1 — Fetch current holding using user's RLS-enforced client
+        portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
         if not portfolio_res.data:
             raise HTTPException(status_code=404, detail="Portfolio not found")
         portfolio_data = portfolio_res.data[0]
         portfolio_id = portfolio_data["id"]
         current_cash = float(portfolio_data["cash"])
         
-        holding = supabase.table("holdings")\
+        holding = db.table("holdings")\
           .select("*")\
           .eq("portfolio_id", portfolio_id)\
           .eq("ticker", norm_ticker)\
@@ -878,7 +892,7 @@ def exit_trade(req: ExitTradeRequest, request: Request, user_id: str = Depends(g
         }).execute()
         
         # Step 6.5 — Log in exited_trades table (with dedup guard)
-        existing_exit = supabase.table("exited_trades").select("id").eq(
+        existing_exit = db.table("exited_trades").select("id").eq(
             "portfolio_id", portfolio_id
         ).eq("ticker", norm_ticker).gte(
             "closed_at", (datetime.utcnow() - timedelta(seconds=30)).isoformat()
@@ -933,12 +947,12 @@ def exit_trade(req: ExitTradeRequest, request: Request, user_id: str = Depends(g
 
 # 5. TRADE HISTORY: Fetch past transactions
 @app.get("/api/trades", response_model=List[Dict[str, Any]])
-def get_trade_history(user_id: str = Depends(get_user_id)):
-    portfolio_res = supabase.table("portfolios").select("id").eq("user_id", user_id).execute()
+def get_trade_history(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
+    portfolio_res = db.table("portfolios").select("id").eq("user_id", user_id).execute()
     if not portfolio_res.data:
         return []
     portfolio_id = portfolio_res.data[0]["id"]
-    trades_res = supabase.table("trades").select("*").eq("portfolio_id", portfolio_id).order("timestamp", desc=True).execute()
+    trades_res = db.table("trades").select("*").eq("portfolio_id", portfolio_id).order("timestamp", desc=True).execute()
     return trades_res.data or []
 
 def reconstruct_exited_trades(portfolio_id: str):
@@ -1001,21 +1015,21 @@ def reconstruct_exited_trades(portfolio_id: str):
         print(f"Error in reconstruct_exited_trades: {ex}")
 
 @app.get("/api/trades/exited", response_model=List[Dict[str, Any]])
-def get_exited_trades(user_id: str = Depends(get_user_id)):
+def get_exited_trades(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        portfolio_res = supabase.table("portfolios").select("id").eq("user_id", user_id).execute()
+        portfolio_res = db.table("portfolios").select("id").eq("user_id", user_id).execute()
         if not portfolio_res.data:
             return []
         portfolio_id = portfolio_res.data[0]["id"]
         
         # Check if we have any exited trades recorded
-        res = supabase.table("exited_trades").select("*").eq("portfolio_id", portfolio_id).order("closed_at", desc=True).execute()
+        res = db.table("exited_trades").select("*").eq("portfolio_id", portfolio_id).order("closed_at", desc=True).execute()
         
         # If empty, try to reconstruct from trades table
         if not res.data:
             reconstruct_exited_trades(portfolio_id)
             # Re-fetch after reconstruction
-            res = supabase.table("exited_trades").select("*").eq("portfolio_id", portfolio_id).order("closed_at", desc=True).execute()
+            res = db.table("exited_trades").select("*").eq("portfolio_id", portfolio_id).order("closed_at", desc=True).execute()
             
         return res.data or []
     except Exception as e:
@@ -1034,6 +1048,8 @@ def get_leaderboard(response: Response):
         return cached
 
     try:
+        # NOTE: We use the global admin `supabase` client (service_role) here because the leaderboard 
+        # is a public ranking that aggregates portfolios and holdings across all users.
         profiles_res = supabase.table("profiles").select("id, username").execute()
 
         profiles = {p["id"]: p["username"] for p in profiles_res.data} if profiles_res.data else {}
@@ -1282,7 +1298,7 @@ def get_dividend_history(ticker: str, response: Response):
 
 # 2. WATCHLIST: Add ticker
 @app.post("/api/watchlist")
-def add_to_watchlist(req: WatchlistRequest, user_id: str = Depends(get_user_id)):
+def add_to_watchlist(req: WatchlistRequest, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     norm_ticker = normalize_ticker(req.ticker)
     company_name = req.company_name
     if not company_name:
@@ -1293,7 +1309,7 @@ def add_to_watchlist(req: WatchlistRequest, user_id: str = Depends(get_user_id))
             company_name = norm_ticker
             
     try:
-        supabase.table("watchlist").upsert(
+        db.table("watchlist").upsert(
             {"user_id": user_id, "ticker": norm_ticker, "company_name": company_name},
             on_conflict="user_id,ticker"
         ).execute()
@@ -1303,19 +1319,19 @@ def add_to_watchlist(req: WatchlistRequest, user_id: str = Depends(get_user_id))
 
 # 3. WATCHLIST: Remove ticker
 @app.delete("/api/watchlist/{ticker}")
-def remove_from_watchlist(ticker: str, user_id: str = Depends(get_user_id)):
+def remove_from_watchlist(ticker: str, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     norm_ticker = normalize_ticker(ticker)
     try:
-        supabase.table("watchlist").delete().eq("user_id", user_id).eq("ticker", norm_ticker).execute()
+        db.table("watchlist").delete().eq("user_id", user_id).eq("ticker", norm_ticker).execute()
         return {"message": "Removed from watchlist"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to remove from watchlist: {str(e)}")
 
 # 4. WATCHLIST: Get all watchlist items with live prices and signals
 @app.get("/api/watchlist")
-async def get_watchlist(user_id: str = Depends(get_user_id)):
+async def get_watchlist(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        result = supabase.table("watchlist").select("*").eq("user_id", user_id).execute()
+        result = db.table("watchlist").select("*").eq("user_id", user_id).execute()
         items = result.data if result.data else []
         if len(items) == 0:
             return []
@@ -1377,9 +1393,9 @@ async def get_watchlist(user_id: str = Depends(get_user_id)):
 
 # 5. PORTFOLIO ANALYTICS: Compute allocations, stats, and histories
 @app.get("/api/analytics")
-def get_portfolio_analytics(user_id: str = Depends(get_user_id)):
+def get_portfolio_analytics(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        portfolio_res = supabase.table("portfolios").select("*").eq("user_id", user_id).execute()
+        portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
         portfolio = portfolio_res.data[0] if portfolio_res.data else None
         
         cash = 1000000.00
@@ -1389,9 +1405,9 @@ def get_portfolio_analytics(user_id: str = Depends(get_user_id)):
         if portfolio:
             portfolio_id = portfolio["id"]
             cash = float(portfolio["cash"])
-            holdings_res = supabase.table("holdings").select("*").eq("portfolio_id", portfolio_id).execute()
+            holdings_res = db.table("holdings").select("*").eq("portfolio_id", portfolio_id).execute()
             holdings = holdings_res.data if holdings_res.data else []
-            trades_res = supabase.table("trades").select("*").eq("portfolio_id", portfolio_id).execute()
+            trades_res = db.table("trades").select("*").eq("portfolio_id", portfolio_id).execute()
             trades = trades_res.data if trades_res.data else []
 
         if len(holdings) == 0 and len(trades) == 0:
@@ -1563,7 +1579,7 @@ def get_portfolio_analytics(user_id: str = Depends(get_user_id)):
         
         portfolio_value_over_time = []
         try:
-            profile_res = supabase.table("profiles").select("created_at").eq("id", user_id).execute()
+            profile_res = db.table("profiles").select("created_at").eq("id", user_id).execute()
             if profile_res.data:
                 created_at_str = profile_res.data[0]["created_at"]
                 start_date = datetime.fromisoformat(created_at_str.replace("Z", "+00:00")).date()
@@ -1679,9 +1695,9 @@ def get_portfolio_analytics(user_id: str = Depends(get_user_id)):
 
 # 5.1 PORTFOLIO RISK METRICS (Sharpe, Sortino, Max Drawdown, Beta)
 @app.get("/api/analytics/risk")
-def get_portfolio_risk_metrics(user_id: str = Depends(get_user_id)):
+def get_portfolio_risk_metrics(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        portfolio_res = supabase.table("portfolios").select("id, cash").eq("user_id", user_id).execute()
+        portfolio_res = db.table("portfolios").select("id, cash").eq("user_id", user_id).execute()
         if not portfolio_res.data:
             return {
                 "sharpe_ratio": 1.2,
@@ -1695,7 +1711,7 @@ def get_portfolio_risk_metrics(user_id: str = Depends(get_user_id)):
         p_id = portfolio_res.data[0]["id"]
         cash = float(portfolio_res.data[0]["cash"])
         
-        holdings_res = supabase.table("holdings").select("ticker, quantity").eq("portfolio_id", p_id).execute()
+        holdings_res = db.table("holdings").select("ticker, quantity").eq("portfolio_id", p_id).execute()
         holdings = holdings_res.data or []
         
         if not holdings:
@@ -1808,9 +1824,9 @@ def get_portfolio_risk_metrics(user_id: str = Depends(get_user_id)):
 
 # 5.2 GAMIFICATION & BADGES SYSTEM
 @app.get("/api/user/badges")
-def get_user_badges(user_id: str = Depends(get_user_id)):
+def get_user_badges(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        portfolio_res = supabase.table("portfolios").select("id, cash").eq("user_id", user_id).execute()
+        portfolio_res = db.table("portfolios").select("id, cash").eq("user_id", user_id).execute()
         if not portfolio_res.data:
             portfolio_id = None
             cash = 1000000.0
@@ -1820,12 +1836,12 @@ def get_user_badges(user_id: str = Depends(get_user_id)):
 
         trades = []
         if portfolio_id:
-            trades_res = supabase.table("trades").select("*").eq("portfolio_id", portfolio_id).execute()
+            trades_res = db.table("trades").select("*").eq("portfolio_id", portfolio_id).execute()
             trades = trades_res.data or []
 
         holdings = []
         if portfolio_id:
-            holdings_res = supabase.table("holdings").select("*").eq("portfolio_id", portfolio_id).execute()
+            holdings_res = db.table("holdings").select("*").eq("portfolio_id", portfolio_id).execute()
             holdings = holdings_res.data or []
 
         total_trades = len(trades)
@@ -2091,12 +2107,12 @@ Write a 2-3 sentence explanation in plain English (no jargon) that a beginner In
 
 # 2. PRICE ALERTS ROUTES
 @app.post("/api/alerts")
-def create_alert(req: AlertRequest, user_id: str = Depends(get_user_id)):
+def create_alert(req: AlertRequest, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     if req.condition not in ["above", "below"]:
         raise HTTPException(status_code=400, detail="Condition must be 'above' or 'below'")
     norm_ticker = normalize_ticker(req.ticker)
     try:
-        res = supabase.table("price_alerts").insert({
+        res = db.table("price_alerts").insert({
             "user_id": user_id,
             "ticker": norm_ticker,
             "company_name": req.company_name,
@@ -2111,9 +2127,9 @@ def create_alert(req: AlertRequest, user_id: str = Depends(get_user_id)):
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
 @app.get("/api/alerts")
-def get_alerts(user_id: str = Depends(get_user_id)):
+def get_alerts(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        res = supabase.table("price_alerts")\
+        res = db.table("price_alerts")\
             .select("id, ticker, company_name, target_price, condition, created_at")\
             .eq("user_id", user_id)\
             .eq("is_triggered", False)\
@@ -2123,23 +2139,23 @@ def get_alerts(user_id: str = Depends(get_user_id)):
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
 @app.delete("/api/alerts/{alert_id}")
-def delete_alert(alert_id: str, user_id: str = Depends(get_user_id)):
+def delete_alert(alert_id: str, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        res = supabase.table("price_alerts").delete().eq("id", alert_id).eq("user_id", user_id).execute()
+        res = db.table("price_alerts").delete().eq("id", alert_id).eq("user_id", user_id).execute()
         return {"message": "Alert deleted"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
 # 3. TRADING JOURNAL ROUTES
 @app.post("/api/journal")
-def create_journal_entry(req: JournalRequest, user_id: str = Depends(get_user_id)):
+def create_journal_entry(req: JournalRequest, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     if req.trade_type not in ["BUY", "SELL"]:
         raise HTTPException(status_code=400, detail="Trade type must be 'BUY' or 'SELL'")
     if req.emotion not in ['Confident','FOMO','Greedy','Fearful','Neutral','Excited','Anxious']:
         raise HTTPException(status_code=400, detail="Invalid emotion value")
     norm_ticker = normalize_ticker(req.ticker)
     try:
-        res = supabase.table("journal_entries").insert({
+        res = db.table("journal_entries").insert({
             "user_id": user_id,
             "trade_id": req.trade_id if req.trade_id else None,
             "ticker": norm_ticker,
@@ -2154,9 +2170,9 @@ def create_journal_entry(req: JournalRequest, user_id: str = Depends(get_user_id
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
 @app.get("/api/journal")
-def get_journal_entries(user_id: str = Depends(get_user_id)):
+def get_journal_entries(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        res = supabase.table("journal_entries")\
+        res = db.table("journal_entries")\
             .select("id, ticker, trade_type, entry_text, emotion, created_at")\
             .eq("user_id", user_id)\
             .order("created_at", desc=True)\
@@ -2166,9 +2182,9 @@ def get_journal_entries(user_id: str = Depends(get_user_id)):
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
 @app.delete("/api/journal/{entry_id}")
-def delete_journal_entry(entry_id: str, user_id: str = Depends(get_user_id)):
+def delete_journal_entry(entry_id: str, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        res = supabase.table("journal_entries").delete().eq("id", entry_id).eq("user_id", user_id).execute()
+        res = db.table("journal_entries").delete().eq("id", entry_id).eq("user_id", user_id).execute()
         return {"message": "Deleted"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
@@ -2178,9 +2194,9 @@ def delete_journal_entry(entry_id: str, user_id: str = Depends(get_user_id)):
 # ========================================================
 
 @app.get("/api/notifications")
-def get_notifications(user_id: str = Depends(get_user_id)):
+def get_notifications(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        res = supabase.table("notifications")\
+        res = db.table("notifications")\
             .select("id, title, message, type, is_read, created_at")\
             .eq("user_id", user_id)\
             .order("created_at", desc=True)\
@@ -2191,9 +2207,9 @@ def get_notifications(user_id: str = Depends(get_user_id)):
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
 @app.patch("/api/notifications/read")
-def mark_all_notifications_as_read(user_id: str = Depends(get_user_id)):
+def mark_all_notifications_as_read(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        supabase.table("notifications")\
+        db.table("notifications")\
             .update({"is_read": True})\
             .eq("user_id", user_id)\
             .eq("is_read", False)\
@@ -2203,9 +2219,9 @@ def mark_all_notifications_as_read(user_id: str = Depends(get_user_id)):
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
 @app.delete("/api/notifications/{notification_id}")
-def delete_notification(notification_id: str, user_id: str = Depends(get_user_id)):
+def delete_notification(notification_id: str, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        supabase.table("notifications")\
+        db.table("notifications")\
             .delete()\
             .eq("id", notification_id)\
             .eq("user_id", user_id)\
@@ -2220,14 +2236,14 @@ def delete_notification(notification_id: str, user_id: str = Depends(get_user_id
 
 # FEATURE 1: GET SHARE CARD DATA
 @app.get("/api/portfolio/sharecard")
-def get_portfolio_sharecard(user_id: str = Depends(get_user_id)):
+def get_portfolio_sharecard(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        profile_res = supabase.table("profiles").select("*").eq("id", user_id).execute()
+        profile_res = db.table("profiles").select("*").eq("id", user_id).execute()
         full_name = "Anonymous Trader"
         if profile_res.data:
             full_name = profile_res.data[0].get("full_name") or profile_res.data[0].get("username") or "Anonymous Trader"
             
-        portfolio_res = supabase.table("portfolios").select("*").eq("user_id", user_id).execute()
+        portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
         if not portfolio_res.data:
             return {
                 "full_name": full_name,
@@ -2244,10 +2260,10 @@ def get_portfolio_sharecard(user_id: str = Depends(get_user_id)):
         portfolio_id = portfolio["id"]
         cash = float(portfolio["cash"])
         
-        holdings_res = supabase.table("holdings").select("*").eq("portfolio_id", portfolio_id).execute()
+        holdings_res = db.table("holdings").select("*").eq("portfolio_id", portfolio_id).execute()
         holdings = holdings_res.data or []
         
-        trades_res = supabase.table("trades").select("id", count="exact").eq("portfolio_id", portfolio_id).execute()
+        trades_res = db.table("trades").select("id", count="exact").eq("portfolio_id", portfolio_id).execute()
         total_trades = trades_res.count if hasattr(trades_res, 'count') and trades_res.count is not None else len(trades_res.data or [])
         
         best_holding = None
@@ -2324,9 +2340,9 @@ def get_portfolio_sharecard(user_id: str = Depends(get_user_id)):
 
 # FEATURE 2: ONBOARDING STATUS
 @app.get("/api/onboarding/status")
-def get_onboarding_status(user_id: str = Depends(get_user_id)):
+def get_onboarding_status(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        res = supabase.table("profiles").select("onboarding_completed").eq("id", user_id).execute()
+        res = db.table("profiles").select("onboarding_completed").eq("id", user_id).execute()
         if res.data:
             completed = res.data[0].get("onboarding_completed", False)
             return { "completed": bool(completed) }
@@ -2336,20 +2352,20 @@ def get_onboarding_status(user_id: str = Depends(get_user_id)):
         return { "completed": False }
 
 @app.patch("/api/onboarding/complete")
-def complete_onboarding(user_id: str = Depends(get_user_id)):
+def complete_onboarding(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        supabase.table("profiles").update({"onboarding_completed": True}).eq("id", user_id).execute()
+        db.table("profiles").update({"onboarding_completed": True}).eq("id", user_id).execute()
         return { "message": "Onboarding completed" }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to update onboarding: {str(e)}")
 
 # FEATURE 3: COPY TRADING
 @app.post("/api/copy-trading/follow/{leader_id}")
-def follow_leader(leader_id: str, user_id: str = Depends(get_user_id)):
+def follow_leader(leader_id: str, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     if leader_id == user_id:
         raise HTTPException(status_code=400, detail="You cannot follow yourself")
     try:
-        supabase.table("copy_trading").upsert({
+        db.table("copy_trading").upsert({
             "follower_id": user_id,
             "leader_id": leader_id,
             "is_active": True
@@ -2359,9 +2375,9 @@ def follow_leader(leader_id: str, user_id: str = Depends(get_user_id)):
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
 @app.delete("/api/copy-trading/unfollow/{leader_id}")
-def unfollow_leader(leader_id: str, user_id: str = Depends(get_user_id)):
+def unfollow_leader(leader_id: str, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        supabase.table("copy_trading").delete().eq("follower_id", user_id).eq("leader_id", leader_id).execute()
+        db.table("copy_trading").delete().eq("follower_id", user_id).eq("leader_id", leader_id).execute()
         return { "message": "Stopped copying this trader" }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
@@ -2369,6 +2385,8 @@ def unfollow_leader(leader_id: str, user_id: str = Depends(get_user_id)):
 @app.get("/api/copy-trading/following")
 def get_following(user_id: str = Depends(get_user_id)):
     try:
+        # NOTE: We use the global admin `supabase` client (service_role) here because we need to read 
+        # the portfolios and holdings of the leader profiles which are restricted under standard user RLS policies.
         res = supabase.table("copy_trading").select("*").eq("follower_id", user_id).execute()
         records = res.data or []
         if not records:
@@ -2451,6 +2469,8 @@ def get_following(user_id: str = Depends(get_user_id)):
 @app.get("/api/copy-trading/followers-count/{user_id}")
 def get_followers_count(user_id: str):
     try:
+        # NOTE: We use the global admin `supabase` client (service_role) here because followers count query 
+        # requires reading copy_trading rows where leader_id = user_id, which is restricted by standard select policies.
         res = supabase.table("copy_trading").select("id", count="exact").eq("leader_id", user_id).eq("is_active", True).execute()
         count = res.count if hasattr(res, 'count') and res.count is not None else len(res.data or [])
         return { "followers": count }
@@ -3031,14 +3051,15 @@ def get_challenges():
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/challenges/{challenge_id}/join")
-def join_challenge(challenge_id: str, user_id: str = Depends(get_user_id)):
+def join_challenge(challenge_id: str, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        exist = supabase.table("challenge_participants").select("*").eq("challenge_id", challenge_id).eq("user_id", user_id).execute()
+        exist = db.table("challenge_participants").select("*").eq("challenge_id", challenge_id).eq("user_id", user_id).execute()
         if exist.data:
             return { "message": "Already joined" }
             
-        portfolio_res = supabase.table("portfolios").select("*").eq("user_id", user_id).execute()
+        portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
         if not portfolio_res.data:
+            # Writes are restricted to service role, so use admin client for portfolio initialization
             portfolio_res = supabase.table("portfolios").insert({"user_id": user_id, "cash": 1000000.00}).execute()
             
         p_val = 1000000.00
@@ -3047,7 +3068,7 @@ def join_challenge(challenge_id: str, user_id: str = Depends(get_user_id)):
             cash = float(portfolio["cash"])
             p_id = portfolio["id"]
             
-            holdings_res = supabase.table("holdings").select("*").eq("portfolio_id", p_id).execute()
+            holdings_res = db.table("holdings").select("*").eq("portfolio_id", p_id).execute()
             holdings = holdings_res.data or []
             
             holdings_value = 0.0
@@ -3091,6 +3112,8 @@ def join_challenge(challenge_id: str, user_id: str = Depends(get_user_id)):
 @app.get("/api/challenges/{challenge_id}/leaderboard")
 def get_challenge_leaderboard(challenge_id: str):
     try:
+        # NOTE: We use the global admin `supabase` client (service_role) here because calculating the leaderboard
+        # ranking requires querying and calculating profiles, portfolios, and holdings across all participants.
         participants_res = supabase.table("challenge_participants")\
             .select("starting_value, current_value, return_percent, user_id")\
             .eq("challenge_id", challenge_id).execute()
@@ -3231,6 +3254,8 @@ def get_heatmap(user_id: str = Depends(get_user_id)):
 def check_price_alerts():
     try:
         print(f"Running alert check at {datetime.now()}")
+        # NOTE: We use the global admin `supabase` client (service_role) here because this background task 
+        # executes as a system-level thread service without any active user request context.
         result = supabase.table("price_alerts").select("*").eq("is_triggered", False).execute()
         alerts = result.data if result.data else []
         if not alerts:
@@ -3287,19 +3312,19 @@ class AssistantChatRequest(BaseModel):
     ticker_context: str = ""
 
 @app.post("/api/chat/assistant")
-def chat_with_ai_assistant(req: AssistantChatRequest, user_id: str = Depends(get_user_id)):
+def chat_with_ai_assistant(req: AssistantChatRequest, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     if not req.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty")
         
     try:
-        # Fetch user's current portfolio context
-        portfolio_res = supabase.table("portfolios").select("*").eq("user_id", user_id).execute()
+        # Fetch user's current portfolio context using RLS client
+        portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
         cash = 1000000.00
         holdings_summary = "No active holdings."
         if portfolio_res.data:
             p_id = portfolio_res.data[0]["id"]
             cash = float(portfolio_res.data[0]["cash"])
-            holdings_res = supabase.table("holdings").select("ticker, quantity, avg_buy_price").eq("portfolio_id", p_id).execute()
+            holdings_res = db.table("holdings").select("ticker, quantity, avg_buy_price").eq("portfolio_id", p_id).execute()
             if holdings_res.data:
                 h_items = [f"{h['ticker']} ({h['quantity']} shares @ ₹{h['avg_buy_price']})" for h in holdings_res.data]
                 holdings_summary = ", ".join(h_items)

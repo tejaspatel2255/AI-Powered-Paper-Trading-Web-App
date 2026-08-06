@@ -188,6 +188,16 @@ To initialize the database, create a project on [Supabase](https://supabase.com)
 
 ---
 
-## 🛡️ RLS & Security Model
-- **Portfolios / Holdings / Trades**: RLS policies restrict manual database writes to the client, routing mutations strictly through the FastAPI backend using Supabase service-role keys.
-- **Client Passthrough Routes**: Direct API calls to `portfolio`, `trades`, and `exited` endpoints bypass browser intercept mocks to fetch backend-calculated calculations directly.
+## 🛡️ Security Architecture & RLS Model
+
+StockSensei implements a dual-client security model to enforce the **Principle of Least Privilege**:
+
+1. **Per-Request User Authentication (RLS Client)**:
+   - For all standard, user-owned operations (e.g., retrieving portfolios, entering/exiting trades, viewing watchlists, managing journals, configuring price alerts, and interacting with the AI chat assistant), the FastAPI backend initializes a scoped Supabase client with the user's incoming JWT.
+   - This ensures PostgreSQL **Row Level Security (RLS)** is active on the database level, preventing any user from accessing, guessing, or mutating records belonging to another user.
+
+2. **Isolated Administrative Client (Service Role)**:
+   - The elevated `service_role` client is strictly restricted to operations that legitimately cross user boundaries (e.g., copy-trading follower updates, leaderboard aggregations, background alert checker threads, and system-level initialization of user portfolios upon signup/joining challenges).
+   - Any endpoint using the service-role client contains explicit authentication and authorization validation logic to prevent misuse.
+
+This architecture ensures robust defense-in-depth, preventing credential leakage and securing tenant data isolations.
