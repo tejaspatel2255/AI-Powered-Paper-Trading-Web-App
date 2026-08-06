@@ -89,13 +89,18 @@ export default function AnalyticsPage() {
 
   if (!data) return null;
 
-  const { sector_allocation, top_gainers_losers, trading_stats, portfolio_value_over_time } = data;
+  const {
+    sector_allocation = [],
+    top_gainers_losers = [],
+    trading_stats = {},
+    portfolio_value_over_time = []
+  } = data;
 
   // Detect "new user" — no holdings, no trades, single data point
   const hasNoData = (
-    sector_allocation.length === 0 &&
-    top_gainers_losers.length === 0 &&
-    trading_stats.total_trades === 0
+    (sector_allocation || []).length === 0 &&
+    (top_gainers_losers || []).length === 0 &&
+    (trading_stats?.total_trades ?? 0) === 0
   );
 
   const formatDate = (dateStr) => {
@@ -195,7 +200,7 @@ export default function AnalyticsPage() {
             <div className="p-5 bg-[#111827] border border-[#1e2d45] border-t-2 border-t-[#00d4a8] rounded-2xl flex items-center justify-between shadow-xl hover:border-[#00d4a8]/30 transition-all duration-300">
               <div>
                 <span className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider block">Best Trade</span>
-                {trading_stats.best_trade ? (
+                {trading_stats?.best_trade?.ticker ? (
                   <>
                     <span className="text-xs font-semibold text-[#94a3b8] truncate max-w-[120px] block mt-1 font-mono">
                       {trading_stats.best_trade.ticker}
@@ -217,7 +222,7 @@ export default function AnalyticsPage() {
             <div className="p-5 bg-[#111827] border border-[#1e2d45] border-t-2 border-t-[#ff4757] rounded-2xl flex items-center justify-between shadow-xl hover:border-[#00d4a8]/30 transition-all duration-300">
               <div>
                 <span className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider block">Worst Trade</span>
-                {trading_stats.worst_trade ? (
+                {trading_stats?.worst_trade?.ticker ? (
                   <>
                     <span className="text-xs font-semibold text-[#94a3b8] truncate max-w-[120px] block mt-1 font-mono">
                       {trading_stats.worst_trade.ticker}
