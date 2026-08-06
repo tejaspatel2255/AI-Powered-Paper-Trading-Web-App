@@ -1,6 +1,7 @@
 import os
 import jwt
-from fastapi import HTTPException, Header, Depends
+import base64
+from fastapi import HTTPException, Header
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -11,53 +12,46 @@ def get_current_user(authorization: str = Header(None)):
     """
     Decodes the Supabase JWT token passed from the frontend client.
     Extracts the user's identity (UUID) from the token's 'sub' claim.
-    Supports both case-insensitive Bearer prefix and raw token formats.
+    Supabase JWT secrets are plain UTF-8 strings — HS256 signed.
     """
     if not authorization:
-        raise HTTPException(
-            status_code=401,
-            detail="Authorization header is missing"
-        )
-    
+        raise HTTPException(status_code=401, detail="Authorization header is missing")
+
     token = authorization
     if authorization.lower().startswith("bearer "):
         token = authorization[7:]
-        
     token = token.strip()
-    
+
     if not SUPABASE_JWT_SECRET:
         raise HTTPException(
-            status_code=500, 
+            status_code=500,
             detail="SUPABASE_JWT_SECRET environment variable is missing on backend"
         )
-    
+
+    # Build list of secrets to try: plain string first, then base64-decoded fallback
+    secrets_to_try = [SUPABASE_JWT_SECRET]
     try:
-        # Decode the token using the secret. Supabase JWTs are HS256 encoded.
-        # We disable audience verification because it can vary (e.g. 'authenticated'),
-        # but the token signature itself will verify validity.
-        payload = jwt.decode(
-            token, 
-            SUPABASE_JWT_SECRET, 
-            algorithms=["HS256"], 
-            options={"verify_aud": False}
-        )
-        return payload
-    except jwt.ExpiredSignatureError as e:
-        print(f"JWT Expired Signature: {e}")
-        raise HTTPException(status_code=401, detail="Token session has expired. Please log in again.")
-    except Exception as e:
-        print(f"JWT Decode error: {e}. Trying base64 decoded secret...")
-        # Fallback: Supabase JWT secrets are base64-encoded.
+        # Pad the secret for valid base64 and try decoded form as fallback
+        decoded_secret = base64.b64decode(SUPABASE_JWT_SECRET + "==")
+        secrets_to_try.append(decoded_secret)
+    except Exception:
+        pass
+
+    last_error = None
+    for secret in secrets_to_try:
         try:
-            import base64
-            decoded_secret = base64.b64decode(SUPABASE_JWT_SECRET)
             payload = jwt.decode(
-                token, 
-                decoded_secret, 
-                algorithms=["HS256"], 
+                token,
+                secret,
+                algorithms=["HS256"],
                 options={"verify_aud": False}
             )
             return payload
-        except Exception as e_inner:
-            print(f"JWT decode with base64 decoded secret failed: {e_inner}")
-            raise HTTPException(status_code=401, detail="Invalid authorization token.")
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(status_code=401, detail="Token session has expired. Please log in again.")
+        except Exception as e:
+            last_error = e
+            continue
+
+    print(f"JWT decode failed with all secret variants: {last_error}")
+    raise HTTPException(status_code=401, detail="Invalid authorization token. Please log in again.")
