@@ -42,7 +42,29 @@ const SUPPORTED_STOCKS = [
   { ticker: "GRASIM.NS", name: "Grasim Industries Ltd.", sector: "Basic Materials" },
   { ticker: "DRREDDY.NS", name: "Dr. Reddy's Laboratories Ltd.", sector: "Healthcare" },
   { ticker: "SUNPHARMA.NS", name: "Sun Pharmaceutical Industries", sector: "Healthcare" },
-  { ticker: "CIPLA.NS", name: "Cipla Ltd.", sector: "Healthcare" }
+  { ticker: "CIPLA.NS", name: "Cipla Ltd.", sector: "Healthcare" },
+  { ticker: "DIVISLAB.NS", name: "Divi's Laboratories Ltd.", sector: "Healthcare" },
+  { ticker: "APOLLOHOSP.NS", name: "Apollo Hospitals Enterprise Ltd.", sector: "Healthcare" },
+  { ticker: "BAJAJFINSV.NS", name: "Bajaj Finserv Ltd.", sector: "Financial Services" },
+  { ticker: "AXISBANK.NS", name: "Axis Bank Ltd.", sector: "Financial Services" },
+  { ticker: "KOTAKBANK.NS", name: "Kotak Mahindra Bank Ltd.", sector: "Financial Services" },
+  { ticker: "INDUSINDBK.NS", name: "IndusInd Bank Ltd.", sector: "Financial Services" },
+  { ticker: "HDFCLIFE.NS", name: "HDFC Life Insurance Co. Ltd.", sector: "Financial Services" },
+  { ticker: "SBILIFE.NS", name: "SBI Life Insurance Co. Ltd.", sector: "Financial Services" },
+  { ticker: "BRITANNIA.NS", name: "Britannia Industries Ltd.", sector: "Consumer Defensive" },
+  { ticker: "DABUR.NS", name: "Dabur India Ltd.", sector: "Consumer Defensive" },
+  { ticker: "GODREJCP.NS", name: "Godrej Consumer Products Ltd.", sector: "Consumer Defensive" },
+  { ticker: "MARICO.NS", name: "Marico Ltd.", sector: "Consumer Defensive" },
+  { ticker: "BHARTIARTL.NS", name: "Bharti Airtel Ltd.", sector: "Communication Services" },
+  { ticker: "TECHM.NS", name: "Tech Mahindra Ltd.", sector: "Technology" },
+  { ticker: "LTIM.NS", name: "LTIMindtree Ltd.", sector: "Technology" },
+  { ticker: "MPHASIS.NS", name: "Mphasis Ltd.", sector: "Technology" },
+  { ticker: "PERSISTENT.NS", name: "Persistent Systems Ltd.", sector: "Technology" },
+  { ticker: "TATACONSUM.NS", name: "Tata Consumer Products Ltd.", sector: "Consumer Defensive" },
+  { ticker: "ITC.NS", name: "ITC Ltd.", sector: "Consumer Defensive" },
+  { ticker: "HINDUNILVR.NS", name: "Hindustan Unilever Ltd.", sector: "Consumer Defensive" },
+  { ticker: "EICHERMOT.NS", name: "Eicher Motors Ltd.", sector: "Consumer Cyclical" },
+  { ticker: "HEROMOTOCO.NS", name: "Hero MotoCorp Ltd.", sector: "Consumer Cyclical" },
 ];
 
 
@@ -667,7 +689,7 @@ export default function DashboardPage({ initialTicker }) {
             </button>
           </div>
           <div className="flex flex-wrap gap-3">
-            {['RELIANCE.NS', 'TCS.NS', 'INFY.NS', 'HDFCBANK.NS', 'TATAMOTORS.NS'].map((shortcut) => (
+            {['RELIANCE.NS', 'TCS.NS', 'INFY.NS', 'HDFCBANK.NS', 'TATAMOTORS.NS', 'BHARTIARTL.NS', 'ICICIBANK.NS', 'SBIN.NS'].map((shortcut) => (
               <button
                 key={shortcut}
                 onClick={() => selectTicker(shortcut)}
