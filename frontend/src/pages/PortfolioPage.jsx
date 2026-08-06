@@ -7,6 +7,7 @@ import TradeHistory from '../components/TradeHistory'
 import ExitedTradesTable from '../components/ExitedTradesTable'
 import { API_BASE_URL } from '../config'
 import ExportPNLButton from '../components/ExportPNLButton'
+import ShareCardModal from '../components/ShareCardModal'
 import { fetchWithTimeout } from '../utils/api'
 
 export default function PortfolioPage({ onSelectTicker }) {

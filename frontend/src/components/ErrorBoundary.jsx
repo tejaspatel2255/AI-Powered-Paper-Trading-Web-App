@@ -51,12 +51,10 @@ class ErrorBoundary extends React.Component {
                 Go to Dashboard
               </button>
             </div>
-            {import.meta.env.DEV && this.state.error && (
+            {this.state.error && (
               <details className="mt-6 text-left">
-                <summary className="text-xs text-[#475569] 
-                cursor-pointer">Error details (dev only)</summary>
-                <pre className="text-xs text-[#ff4757] mt-2 
-                overflow-auto bg-[#0a0f1e] p-3 rounded-lg">
+                <summary className="text-xs text-[#475569] cursor-pointer">View Error Details</summary>
+                <pre className="text-xs text-[#ff4757] mt-2 overflow-auto bg-[#0a0f1e] p-3 rounded-lg">
                   {this.state.error.toString()}
                 </pre>
               </details>
