@@ -111,6 +111,15 @@ export default function ScreenerPage() {
 
   const handleApply = (e) => {
     e.preventDefault()
+    setError("")
+    if (minPrice && maxPrice && parseFloat(minPrice) > parseFloat(maxPrice)) {
+      setError("Minimum Price must be less than or equal to Maximum Price.")
+      return
+    }
+    if (minChange && maxChange && parseFloat(minChange) > parseFloat(maxChange)) {
+      setError("Minimum Change % must be less than or equal to Maximum Change %.")
+      return
+    }
     fetchScreener(true)
   }
 
