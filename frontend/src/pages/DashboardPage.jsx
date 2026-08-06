@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useAnalytics } from '../hooks/useAnalytics'
 import { supabase } from '../supabaseClient'
@@ -503,16 +503,18 @@ export default function DashboardPage({ initialTicker }) {
     fetchStockData(ticker)
   }
 
-  // On mount or initialTicker change, load stock and portfolio data
+  const location = useLocation()
+
+  // On mount or initialTicker/location.state change, load stock and portfolio data
   useEffect(() => {
-    const targetTicker = initialTicker || 'RELIANCE.NS'
+    const targetTicker = location.state?.ticker || initialTicker || 'RELIANCE.NS'
     setSearchQuery(targetTicker.replace('.NS', '').replace('.BO', ''))
     fetchStockData(targetTicker)
     fetchPortfolio()
     fetchTradeHistory()
     fetchExitedTrades()
     fetchWatchlist()
-  }, [initialTicker])
+  }, [initialTicker, location.state])
 
   const handleTradeSuccess = () => {
     fetchPortfolio()

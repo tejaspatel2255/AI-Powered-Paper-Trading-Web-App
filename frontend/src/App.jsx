@@ -223,8 +223,22 @@ function AppContent() {
               }}
             />
           } />
-          <Route path="/screener" element={<ScreenerPage />} />
-          <Route path="/earnings" element={<EarningsPage />} />
+          <Route path="/screener" element={
+            <ScreenerPage 
+              onSelectTicker={(ticker) => {
+                setSelectedTicker(ticker)
+                handleTabChange('dashboard')
+              }} 
+            />
+          } />
+          <Route path="/earnings" element={
+            <EarningsPage 
+              onSelectTicker={(ticker) => {
+                setSelectedTicker(ticker)
+                handleTabChange('dashboard')
+              }} 
+            />
+          } />
           <Route path="/market-summary" element={<MarketSummaryPage />} />
           <Route path="/compare" element={<ComparePage />} />
           <Route path="/heatmap" element={<HeatmapPage />} />

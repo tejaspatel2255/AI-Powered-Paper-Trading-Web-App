@@ -57,7 +57,7 @@ const FALLBACK_STOCKS = [
   { ticker: "HEROMOTOCO.NS", company_name: "Hero MotoCorp Ltd.", sector: "Consumer Cyclical", current_price: 3100.00, change_percent: -0.40, signal: "HOLD", confidence: 60.0 }
 ]
 
-export default function ScreenerPage() {
+export default function ScreenerPage({ onSelectTicker }) {
   const navigate = useNavigate()
   const [stocks, setStocks] = useState([])
   const [loading, setLoading] = useState(true)
@@ -370,7 +370,12 @@ export default function ScreenerPage() {
                     {/* Action */}
                     <td className="p-5 text-right">
                       <button
-                        onClick={() => navigate('/dashboard', { state: { ticker: row.ticker } })}
+                        onClick={() => {
+                          if (typeof onSelectTicker === 'function') {
+                            onSelectTicker(row.ticker)
+                          }
+                          navigate('/dashboard', { state: { ticker: row.ticker } })
+                        }}
                         className="px-3.5 py-1.5 bg-[#1a2234] hover:bg-[#1e2d45] text-[#00d4a8] font-bold text-xs rounded-lg transition-colors cursor-pointer border border-[#1e2d45]"
                       >
                         View →
