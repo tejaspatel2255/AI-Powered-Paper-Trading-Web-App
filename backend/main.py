@@ -13,6 +13,7 @@ from groq import Groq
 from threading import Thread
 import time
 
+from supabase import Client
 from database import supabase, get_user_supabase
 from auth import get_current_user
 from ai_engine import train_and_predict_signal
