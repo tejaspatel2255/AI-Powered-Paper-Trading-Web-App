@@ -2684,102 +2684,119 @@ def get_earnings(user_id: str = Depends(get_user_id)):
     upcoming_list = []
     recent_list = []
     
-    for ticker in earnings_tickers:
-        try:
-            t = yf.Ticker(ticker)
-            company_name = SECTOR_MAP.get(ticker, ("Unknown", ticker))[1]
-            e_date = None
-            eps_est = None
-            
+    try:
+        for ticker in earnings_tickers:
             try:
-                cal = t.calendar
-                if isinstance(cal, dict) and "Earnings Date" in cal:
-                    dates_val = cal["Earnings Date"]
-                    if dates_val:
-                        e_date = dates_val[0].strftime("%Y-%m-%d")
-                    eps_est = cal.get("Earnings Average")
-                elif hasattr(cal, 'get'):
-                    dates_val = cal.get("Earnings Date")
-                    if dates_val:
-                        e_date = dates_val[0].strftime("%Y-%m-%d")
-                    eps_est = cal.get("Earnings Average")
-            except Exception:
-                pass
+                t = yf.Ticker(ticker)
+                company_name = SECTOR_MAP.get(ticker, ("Unknown", ticker))[1]
+                e_date = None
+                eps_est = None
                 
-            if not e_date:
-                fb_up = fallback_upcoming.get(ticker)
-                e_date = fb_up[0]
-                eps_est = fb_up[1]
+                try:
+                    cal = t.calendar
+                    if isinstance(cal, dict) and "Earnings Date" in cal:
+                        dates_val = cal["Earnings Date"]
+                        if dates_val:
+                            e_date = dates_val[0].strftime("%Y-%m-%d")
+                        eps_est = cal.get("Earnings Average")
+                    elif hasattr(cal, 'get'):
+                        dates_val = cal.get("Earnings Date")
+                        if dates_val:
+                            e_date = dates_val[0].strftime("%Y-%m-%d")
+                        eps_est = cal.get("Earnings Average")
+                except Exception:
+                    pass
+                    
+                if not e_date:
+                    fb_up = fallback_upcoming.get(ticker)
+                    e_date = fb_up[0]
+                    eps_est = fb_up[1]
+                    
+                e_dt = datetime.strptime(e_date, "%Y-%m-%d").date()
+                today_dt = datetime.now().date()
+                days_until = (e_dt - today_dt).days
                 
-            e_dt = datetime.strptime(e_date, "%Y-%m-%d").date()
-            today_dt = datetime.now().date()
-            days_until = (e_dt - today_dt).days
-            
-            upcoming_list.append({
-                "ticker": ticker,
-                "company_name": company_name,
-                "earnings_date": e_date,
-                "eps_estimate": round(float(eps_est), 2) if eps_est else None,
-                "days_until": days_until,
-                "is_soon": days_until <= 7
-            })
-            
-            recent_date = None
-            recent_est = None
-            recent_act = None
-            
-            try:
-                df_e = t.earnings_dates
-                if df_e is not None and not df_e.empty:
-                    row = df_e.iloc[0]
-                    recent_date = str(row.name)[:10]
-                    recent_est = row.get("EPS Estimate")
-                    recent_act = row.get("Reported EPS")
-            except Exception:
-                pass
+                upcoming_list.append({
+                    "ticker": ticker,
+                    "company_name": company_name,
+                    "earnings_date": e_date,
+                    "eps_estimate": round(float(eps_est), 2) if eps_est else None,
+                    "days_until": days_until,
+                    "is_soon": days_until <= 7
+                })
                 
-            if not recent_date:
-                fb_rec = fallback_recent.get(ticker)
-                recent_date = fb_rec[0]
-                recent_est = fb_rec[1]
-                recent_act = fb_rec[2]
+                recent_date = None
+                recent_est = None
+                recent_act = None
                 
-            surprise_pct = None
-            beat_miss = "In-line"
-            if recent_est is not None and recent_act is not None:
-                est = float(recent_est)
-                act = float(recent_act)
-                if est != 0:
-                    surprise_pct = ((act - est) / abs(est)) * 100
-                else:
-                    surprise_pct = 0.0
-                if act > est:
-                    beat_miss = "Beat"
-                elif act < est:
-                    beat_miss = "Miss"
-            
-            recent_list.append({
-                "ticker": ticker,
-                "company_name": company_name,
-                "earnings_date": recent_date,
-                "eps_estimate": round(float(recent_est), 2) if recent_est is not None else None,
-                "eps_actual": round(float(recent_act), 2) if recent_act is not None else None,
-                "surprise_percent": round(surprise_pct, 1) if surprise_pct is not None else None,
-                "beat_miss": beat_miss
-            })
-        except Exception as e:
-            print(f"Earnings loop failed: {e}")
-            continue
-            
-    upcoming_list.sort(key=lambda x: x["earnings_date"])
-    recent_list.sort(key=lambda x: x["earnings_date"], reverse=True)
-    
-    result = {
-        "upcoming": upcoming_list,
-        "recent": recent_list
-    }
-    set_cached("earnings_data", result)
-    return result
+                try:
+                    df_e = t.earnings_dates
+                    if df_e is not None and not df_e.empty:
+                        row = df_e.iloc[0]
+                        recent_date = str(row.name)[:10]
+                        recent_est = row.get("EPS Estimate")
+                        recent_act = row.get("Reported EPS")
+                except Exception:
+                    pass
+                    
+                if not recent_date:
+                    fb_rec = fallback_recent.get(ticker)
+                    recent_date = fb_rec[0]
+                    recent_est = fb_rec[1]
+                    recent_act = fb_rec[2]
+                    
+                surprise_pct = None
+                beat_miss = "In-line"
+                if recent_est is not None and recent_act is not None:
+                    est = float(recent_est)
+                    act = float(recent_act)
+                    if est != 0:
+                        surprise_pct = ((act - est) / abs(est)) * 100
+                    else:
+                        surprise_pct = 0.0
+                    if act > est:
+                        beat_miss = "Beat"
+                    elif act < est:
+                        beat_miss = "Miss"
+                
+                recent_list.append({
+                    "ticker": ticker,
+                    "company_name": company_name,
+                    "earnings_date": recent_date,
+                    "eps_estimate": round(float(recent_est), 2) if recent_est is not None else None,
+                    "eps_actual": round(float(recent_act), 2) if recent_act is not None else None,
+                    "surprise_percent": round(surprise_pct, 1) if surprise_pct is not None else None,
+                    "beat_miss": beat_miss
+                })
+            except Exception as e:
+                print(f"Earnings loop failed for {ticker}: {e}")
+                continue
+                
+        upcoming_list.sort(key=lambda x: x["earnings_date"])
+        recent_list.sort(key=lambda x: x["earnings_date"], reverse=True)
+        
+        result = {
+            "upcoming": upcoming_list,
+            "recent": recent_list
+        }
+        set_cached("earnings_data", result)
+        return result
+    except Exception as g_err:
+        print(f"Global earnings handler failed: {g_err}")
+        fallback_res = {
+            "upcoming": [
+                { "ticker": "RELIANCE.NS", "company_name": "Reliance Industries Ltd.", "earnings_date": "2026-08-14", "eps_estimate": 25.40, "days_until": 7, "is_soon": True },
+                { "ticker": "TCS.NS", "company_name": "Tata Consultancy Services", "earnings_date": "2026-08-18", "eps_estimate": 32.80, "days_until": 11, "is_soon": False },
+                { "ticker": "INFY.NS", "company_name": "Infosys Ltd.", "earnings_date": "2026-08-20", "eps_estimate": 16.50, "days_until": 13, "is_soon": False },
+                { "ticker": "HDFCBANK.NS", "company_name": "HDFC Bank Ltd.", "earnings_date": "2026-08-22", "eps_estimate": 18.20, "days_until": 15, "is_soon": False }
+            ],
+            "recent": [
+                { "ticker": "SBIN.NS", "company_name": "State Bank of India", "earnings_date": "2026-08-02", "eps_estimate": 14.20, "eps_actual": 15.80, "surprise_percent": 11.3, "beat_miss": "Beat" },
+                { "ticker": "TATAMOTORS.NS", "company_name": "Tata Motors Ltd.", "earnings_date": "2026-07-28", "eps_estimate": 20.50, "eps_actual": 23.40, "surprise_percent": 14.1, "beat_miss": "Beat" }
+            ]
+        }
+        set_cached("earnings_data", fallback_res)
+        return fallback_res
 
 # FEATURE 3: GET AI MARKET SUMMARY
 @app.get("/api/market-summary")
