@@ -1129,14 +1129,14 @@ export default function DashboardPage({ initialTicker }) {
             <div>
               <ExitedTradesTable exitedTrades={exitedTrades} />
             </div>
- 
+
             {/* Shifted: News & Company Profile */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-8">
               {/* Card 2: Latest Market Intelligence (Spans 2 columns) */}
               <div className="lg:col-span-2">
-                <NewsSection ticker={stockData.ticker} />
+                <NewsSection ticker={stockData?.ticker || currentTicker} />
               </div>
- 
+
               {/* Card 3: Company Profile (Spans 1 column) */}
               <div className="lg:col-span-1 bg-[#111827] border border-[#1e2d45] p-6 rounded-2xl shadow-xl flex flex-col justify-between hover:border-[#00d4a8]/30 transition-all duration-300">
                 <div>
@@ -1144,7 +1144,7 @@ export default function DashboardPage({ initialTicker }) {
                     <Sparkles size={14} className="text-[#00d4a8]" /> Company Profile
                   </h4>
                   <p className="text-sm text-[#94a3b8] leading-relaxed max-h-[220px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-slate-800">
-                    {stockData.summary}
+                    {stockData?.summary || "No company summary available."}
                   </p>
                 </div>
               </div>
