@@ -371,10 +371,11 @@ export default function ScreenerPage({ onSelectTicker }) {
                     <td className="p-5 text-right">
                       <button
                         onClick={() => {
-                          if (typeof onSelectTicker === 'function') {
+                          if (onSelectTicker) {
                             onSelectTicker(row.ticker)
+                          } else {
+                            navigate('/dashboard', { state: { ticker: row.ticker } })
                           }
-                          navigate('/dashboard', { state: { ticker: row.ticker } })
                         }}
                         className="px-3.5 py-1.5 bg-[#1a2234] hover:bg-[#1e2d45] text-[#00d4a8] font-bold text-xs rounded-lg transition-colors cursor-pointer border border-[#1e2d45]"
                       >

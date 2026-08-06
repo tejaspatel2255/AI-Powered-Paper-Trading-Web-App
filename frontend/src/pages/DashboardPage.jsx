@@ -507,14 +507,24 @@ export default function DashboardPage({ initialTicker }) {
 
   // On mount or initialTicker/location.state change, load stock and portfolio data
   useEffect(() => {
-    const targetTicker = location.state?.ticker || initialTicker || 'RELIANCE.NS'
+    let targetTicker = 'RELIANCE.NS'
+    try {
+      if (location && location.state && location.state.ticker) {
+        targetTicker = location.state.ticker
+      } else if (initialTicker) {
+        targetTicker = initialTicker
+      }
+    } catch (e) {
+      if (initialTicker) targetTicker = initialTicker
+    }
+
     setSearchQuery(targetTicker.replace('.NS', '').replace('.BO', ''))
     fetchStockData(targetTicker)
     fetchPortfolio()
     fetchTradeHistory()
     fetchExitedTrades()
     fetchWatchlist()
-  }, [initialTicker, location.state])
+  }, [initialTicker, location])
 
   const handleTradeSuccess = () => {
     fetchPortfolio()
