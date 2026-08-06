@@ -1062,20 +1062,29 @@ def get_exited_trades(user_id: str = Depends(get_user_id), db: Client = Depends(
             return []
         portfolio_id = portfolio_res.data[0]["id"]
         
-        # Check if we have any exited trades recorded
-        res = db.table("exited_trades").select("*").eq("portfolio_id", portfolio_id).order("closed_at", desc=True).execute()
+        # Count total SELL transactions recorded in trade history
+        sell_trades_res = db.table("trades").select("id").eq("portfolio_id", portfolio_id).eq("trade_type", "SELL").execute()
+        sell_count = len(sell_trades_res.data) if sell_trades_res.data else 0
         
-        # If empty, try to reconstruct from trades table
-        if not res.data:
+        # Check current exited_trades table
+        res = db.table("exited_trades").select("*").eq("portfolio_id", portfolio_id).order("closed_at", desc=True).execute()
+        exited_data = res.data or []
+        
+        # If exited_trades count is less than SELL trades count, reconstruct and sync
+        if len(exited_data) < sell_count or not exited_data:
+            try:
+                # Clean up incomplete state and reconstruct from trade logs
+                db.table("exited_trades").delete().eq("portfolio_id", portfolio_id).execute()
+            except Exception:
+                pass
             reconstruct_exited_trades(portfolio_id)
-            # Re-fetch after reconstruction
             res = db.table("exited_trades").select("*").eq("portfolio_id", portfolio_id).order("closed_at", desc=True).execute()
+            exited_data = res.data or []
             
-        return res.data or []
+        return exited_data
     except Exception as e:
         print(f"Error fetching exited trades: {e}")
         return []
-        raise HTTPException(status_code=500, detail=str(e))
 
 # 6. LEADERBOARD: Fetch global user rankings
 @app.get("/api/leaderboard")
