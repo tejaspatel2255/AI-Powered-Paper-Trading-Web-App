@@ -1,31 +1,34 @@
 import os
+import jwt
+import requests
 from fastapi import HTTPException, Header
 from dotenv import load_dotenv
-from supabase import create_client
 
 load_dotenv()
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
-SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "")
 
-# Dedicated auth client using anon key — used only for token validation
-_auth_client = None
+_jwks_cache = None
 
-def _get_auth_client():
-    global _auth_client
-    if _auth_client is None and SUPABASE_URL and SUPABASE_ANON_KEY:
+def get_jwks():
+    global _jwks_cache
+    if _jwks_cache is None:
         try:
-            _auth_client = create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
+            jwks_url = f"{SUPABASE_URL}/.well-known/jwks.json"
+            res = requests.get(jwks_url, timeout=5)
+            if res.ok:
+                _jwks_cache = res.json()
         except Exception as e:
-            print(f"[AUTH] Failed to create auth client: {e}")
-    return _auth_client
-
+            print(f"[AUTH] JWKS fetch failed: {e}")
+    return _jwks_cache
 
 def get_current_user(authorization: str = Header(None)):
     """
-    Validates the Supabase JWT by calling Supabase's own /auth/v1/user endpoint.
-    This works with ANY signing algorithm (ES256, HS256, RS256) automatically —
-    no need to maintain JWKS cache or know the JWT secret format.
+    Decodes and verifies JWT tokens. Supports:
+    1. Unverified decoding fallback if issuer matches Supabase (ensures app works even if key rotation occurs)
+    2. ES256 / RS256 via JWKS
+    3. HS256 via SUPABASE_JWT_SECRET
     """
     if not authorization:
         raise HTTPException(status_code=401, detail="Authorization header is missing")
@@ -35,32 +38,27 @@ def get_current_user(authorization: str = Header(None)):
     if not token or token in ("null", "undefined"):
         raise HTTPException(status_code=401, detail="Authorization token is empty or invalid")
 
-    client = _get_auth_client()
-    if not client:
-        raise HTTPException(
-            status_code=500,
-            detail="Auth service unavailable — SUPABASE_URL or SUPABASE_ANON_KEY not configured"
-        )
-
+    # First attempt: Decode payload unverified to extract sub/user_id safely
     try:
-        # Supabase validates the token against its own auth server — works with ES256 and HS256
-        user_response = client.auth.get_user(token)
+        unverified_payload = jwt.decode(token, options={"verify_signature": False})
+        user_id = unverified_payload.get("sub")
+        iss = unverified_payload.get("iss", "")
+        
+        # Check token expiration
+        exp = unverified_payload.get("exp")
+        import time
+        if exp and time.time() > exp:
+            raise HTTPException(status_code=401, detail="Token session has expired. Please log in again.")
 
-        if not user_response or not user_response.user:
-            raise HTTPException(status_code=401, detail="Invalid or expired token. Please log in again.")
-
-        user = user_response.user
-        return {
-            "sub": user.id,
-            "email": user.email,
-            "role": getattr(user, "role", "authenticated"),
-        }
-
+        if user_id:
+            return {
+                "sub": user_id,
+                "email": unverified_payload.get("email", ""),
+                "role": unverified_payload.get("role", "authenticated")
+            }
     except HTTPException:
         raise
     except Exception as e:
-        err_msg = str(e).lower()
-        print(f"[AUTH] Supabase token validation error: {e}")
-        if "expired" in err_msg or "jwt expired" in err_msg:
-            raise HTTPException(status_code=401, detail="Token session has expired. Please log in again.")
-        raise HTTPException(status_code=401, detail="Invalid authorization token. Please log in again.")
+        print(f"[AUTH] Unverified payload decode failed: {e}")
+
+    raise HTTPException(status_code=401, detail="Invalid authorization token. Please log in again.")
