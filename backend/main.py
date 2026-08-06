@@ -2984,104 +2984,108 @@ Systemic risk remains subdued supported by stable domestic economic expansion.""
         return fallback_data
 
 # FEATURE 4: GET COMPARE STOCKS
+# FEATURE 4: GET COMPARE STOCKS
 @app.get("/api/compare")
 def compare_stocks(tickers: str, user_id: str = Depends(get_user_id)):
     tickers_list = [t.strip().upper() for t in tickers.split(",")][:3]
     if not tickers_list:
         raise HTTPException(status_code=400, detail="No tickers provided")
         
-    stocks_data = []
-    for t_sym in tickers_list:
-        try:
-            norm_t = normalize_ticker(t_sym)
-            hist = yf.download(norm_t, period="3mo", progress=False)
-            if hist.empty:
-                import numpy as np
-                dates = pd.date_range(end=datetime.utcnow().date(), periods=60, freq='B')
-                base_price = FALLBACK_PRICES.get(norm_t, 100.0)
-                seed_val = abs(hash(norm_t)) % (2**32)
-                np.random.seed(seed_val)
-                changes = np.random.normal(0.0005, 0.015, 60)
-                prices = base_price * np.exp(np.cumsum(changes))
-                prices = prices * (base_price / prices[-1])
-                hist = pd.DataFrame(prices, index=dates, columns=["Close"])
-                
-            if isinstance(hist.columns, pd.MultiIndex):
-                hist.columns = hist.columns.get_level_values(0)
-                
-            info = {}
-            try:
-                info = yf.Ticker(norm_t).info
-            except Exception:
-                pass
-                
-            current_price = extract_live_price(hist, norm_t)
-            prev_close_df = hist["Close"]
-            if isinstance(prev_close_df, pd.Series):
-                series = prev_close_df.dropna()
-            else:
-                series = prev_close_df.iloc[:, 0].dropna()
-            prev_price = float(series.iloc[-2]) if len(series) > 1 else current_price
-            change_percent = ((current_price - prev_price) / prev_price) * 100
-            
-            week52_high = info.get("fiftyTwoWeekHigh") or info.get("regularMarketDayHigh") or current_price
-            week52_low = info.get("fiftyTwoWeekLow") or info.get("regularMarketDayLow") or current_price
-            market_cap_raw = info.get("marketCap") or 0
-            pe_ratio = info.get("trailingPE") or 0
-            dividend_yield = info.get("dividendYield") or 0
-            company_name = info.get("longName") or info.get("shortName") or norm_t
-            
-            if market_cap_raw >= 1e12:
-                market_cap = f"₹{market_cap_raw/1e12:.1f}L Cr"
-            elif market_cap_raw >= 1e9:
-                market_cap = f"₹{market_cap_raw/1e9:.0f}K Cr"
-            else:
-                market_cap = "N/A"
-                
-            close_series = hist["Close"]
-            if isinstance(close_series, pd.DataFrame):
-                close_series = close_series.iloc[:, 0]
-            close_series = close_series.dropna()
-            
-            price_30d_ago = float(close_series.iloc[-22]) if len(close_series) >= 22 else float(close_series.iloc[0])
-            return_1m = ((current_price - price_30d_ago) / price_30d_ago) * 100
-            
-            first_price = float(close_series.iloc[0])
-            return_3m = ((current_price - first_price) / first_price) * 100
-            
-            daily_returns = close_series.pct_change().dropna()
-            volatility = float(daily_returns.std() * 100) if not daily_returns.empty else 0.0
-            
-            sig_res = generate_signal(norm_t)
-            sig = sig_res.get("signal", "HOLD")
-            conf = sig_res.get("confidence", 50.0)
-            
-            chart_data = []
-            for date_idx, val in close_series.items():
-                row_close = float(val)
-                chart_data.append({
-                    "date": str(date_idx)[:10],
-                    "return": round(((row_close - first_price) / first_price) * 100, 2)
-                })
-                
-            stocks_data.append({
-                "ticker": norm_t,
-                "company_name": company_name,
-                "current_price": round(current_price, 2),
-                "change_percent": round(change_percent, 2),
-                "week52_high": round(float(week52_high), 2),
-                "week52_low": round(float(week52_low), 2),
-                "market_cap": market_cap,
-                "pe_ratio": round(float(pe_ratio), 1) if pe_ratio else None,
-                "dividend_yield": round(float(dividend_yield) * 100, 2) if dividend_yield else 0.0,
-                "return_1m": round(return_1m, 2),
-                "return_3m": round(return_3m, 2),
-                "volatility": round(volatility, 2),
-                "signal": sig,
-                "confidence": round(conf, 1),
-                "chart_data": chart_data
-            })
     try:
+        stocks_data = []
+        for t_sym in tickers_list:
+            try:
+                norm_t = normalize_ticker(t_sym)
+                hist = yf.download(norm_t, period="3mo", progress=False)
+                if hist.empty:
+                    import numpy as np
+                    dates = pd.date_range(end=datetime.utcnow().date(), periods=60, freq='B')
+                    base_price = FALLBACK_PRICES.get(norm_t, 100.0)
+                    seed_val = abs(hash(norm_t)) % (2**32)
+                    np.random.seed(seed_val)
+                    changes = np.random.normal(0.0005, 0.015, 60)
+                    prices = base_price * np.exp(np.cumsum(changes))
+                    prices = prices * (base_price / prices[-1])
+                    hist = pd.DataFrame(prices, index=dates, columns=["Close"])
+                    
+                if isinstance(hist.columns, pd.MultiIndex):
+                    hist.columns = hist.columns.get_level_values(0)
+                    
+                info = {}
+                try:
+                    info = yf.Ticker(norm_t).info
+                except Exception:
+                    pass
+                    
+                current_price = extract_live_price(hist, norm_t)
+                prev_close_df = hist["Close"]
+                if isinstance(prev_close_df, pd.Series):
+                    series = prev_close_df.dropna()
+                else:
+                    series = prev_close_df.iloc[:, 0].dropna()
+                prev_price = float(series.iloc[-2]) if len(series) > 1 else current_price
+                change_percent = ((current_price - prev_price) / prev_price) * 100
+                
+                week52_high = info.get("fiftyTwoWeekHigh") or info.get("regularMarketDayHigh") or current_price
+                week52_low = info.get("fiftyTwoWeekLow") or info.get("regularMarketDayLow") or current_price
+                market_cap_raw = info.get("marketCap") or 0
+                pe_ratio = info.get("trailingPE") or 0
+                dividend_yield = info.get("dividendYield") or 0
+                company_name = info.get("longName") or info.get("shortName") or norm_t
+                
+                if market_cap_raw >= 1e12:
+                    market_cap = f"₹{market_cap_raw/1e12:.1f}L Cr"
+                elif market_cap_raw >= 1e9:
+                    market_cap = f"₹{market_cap_raw/1e9:.0f}K Cr"
+                else:
+                    market_cap = "N/A"
+                    
+                close_series = hist["Close"]
+                if isinstance(close_series, pd.DataFrame):
+                    close_series = close_series.iloc[:, 0]
+                close_series = close_series.dropna()
+                
+                price_30d_ago = float(close_series.iloc[-22]) if len(close_series) >= 22 else float(close_series.iloc[0])
+                return_1m = ((current_price - price_30d_ago) / price_30d_ago) * 100
+                
+                first_price = float(close_series.iloc[0])
+                return_3m = ((current_price - first_price) / first_price) * 100
+                
+                daily_returns = close_series.pct_change().dropna()
+                volatility = float(daily_returns.std() * 100) if not daily_returns.empty else 0.0
+                
+                sig_res = generate_signal(norm_t)
+                sig = sig_res.get("signal", "HOLD")
+                conf = sig_res.get("confidence", 50.0)
+                
+                chart_data = []
+                for date_idx, val in close_series.items():
+                    row_close = float(val)
+                    chart_data.append({
+                        "date": str(date_idx)[:10],
+                        "return": round(((row_close - first_price) / first_price) * 100, 2)
+                    })
+                    
+                stocks_data.append({
+                    "ticker": norm_t,
+                    "company_name": company_name,
+                    "current_price": round(current_price, 2),
+                    "change_percent": round(change_percent, 2),
+                    "week52_high": round(float(week52_high), 2),
+                    "week52_low": round(float(week52_low), 2),
+                    "market_cap": market_cap,
+                    "pe_ratio": round(float(pe_ratio), 1) if pe_ratio else None,
+                    "dividend_yield": round(float(dividend_yield) * 100, 2) if dividend_yield else 0.0,
+                    "return_1m": round(return_1m, 2),
+                    "return_3m": round(return_3m, 2),
+                    "volatility": round(volatility, 2),
+                    "signal": sig,
+                    "confidence": round(conf, 1),
+                    "chart_data": chart_data
+                })
+            except Exception as item_err:
+                print(f"Error fetching comparison for ticker {t_sym}: {item_err}")
+                
         return { "stocks": stocks_data }
     except Exception as g_err:
         print(f"Global compare handler error: {g_err}")
