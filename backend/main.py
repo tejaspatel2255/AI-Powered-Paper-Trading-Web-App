@@ -26,9 +26,17 @@ ALLOWED_ORIGINS = [
     if origin.strip()
 ]
 
+# If allow_credentials is True, allow_origins cannot contain wildcard '*' (it will raise a runtime error in FastAPI)
+if "*" in ALLOWED_ORIGINS:
+    origins_to_allow = [o for o in ALLOWED_ORIGINS if o != "*"]
+    if not origins_to_allow:
+        origins_to_allow = ["http://localhost:5173", "http://127.0.0.1:5173"]
+else:
+    origins_to_allow = ALLOWED_ORIGINS
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS if "*" not in ALLOWED_ORIGINS else ["*"],
+    allow_origins=origins_to_allow,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -349,6 +357,11 @@ class ExitTradeRequest(BaseModel):
 
 @app.get("/")
 def read_root():
+    return {"status": "healthy", "service": "StockSensei API"}
+
+@app.get("/health")
+@app.get("/api/health")
+def health_check():
     return {"status": "healthy", "service": "StockSensei API"}
 
 # 1. STOCK DATA ROUTE: Fetch real-time price + historical chart data based on period

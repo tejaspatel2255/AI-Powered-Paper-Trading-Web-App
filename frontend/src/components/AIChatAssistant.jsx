@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Bot, X, Send, Sparkles, User, RefreshCw, ChevronDown } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { API_BASE_URL } from '../config';
+import { fetchWithTimeout } from '../utils/api';
 
 
 export default function AIChatAssistant() {
@@ -47,7 +48,7 @@ export default function AIChatAssistant() {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const res = await fetch(`${API_BASE_URL}/api/chat/assistant`, {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/chat/assistant`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
+import { fetchWithTimeout } from '../utils/api'
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
 
@@ -20,7 +21,7 @@ export default function EarningsPage() {
         const token = session?.access_token
         if (!token) return
 
-        const res = await fetch(`${API_URL}/api/earnings`, {
+        const res = await fetchWithTimeout(`${API_URL}/api/earnings`, {
           headers: { Authorization: "Bearer " + token }
         })
         if (res.ok) {

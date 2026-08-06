@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Award, Lock, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { API_BASE_URL } from '../config';
+import { fetchWithTimeout } from '../utils/api';
 
 export default function BadgesGrid() {
   const [badges, setBadges] = useState([]);
@@ -15,7 +16,7 @@ export default function BadgesGrid() {
         const token = session?.access_token;
         if (!token) return;
 
-        const res = await fetch(`${API_BASE_URL}/api/user/badges`, {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/api/user/badges`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (res.ok) {

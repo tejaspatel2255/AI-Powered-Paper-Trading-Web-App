@@ -7,6 +7,7 @@ import TradeHistory from '../components/TradeHistory'
 import ExitedTradesTable from '../components/ExitedTradesTable'
 import { API_BASE_URL } from '../config'
 import ExportPNLButton from '../components/ExportPNLButton'
+import { fetchWithTimeout } from '../utils/api'
 
 export default function PortfolioPage({ onSelectTicker }) {
 
@@ -36,26 +37,26 @@ export default function PortfolioPage({ onSelectTicker }) {
       if (!token) throw new Error("No session token found. Please log in.")
 
       // Fetch Portfolio
-      const portfolioRes = await realFetch(`${API_BASE_URL}/api/portfolio`, {
+      const portfolioRes = await fetchWithTimeout(`${API_BASE_URL}/api/portfolio`, {
         headers: { Authorization: "Bearer " + token }
-      })
+      }, 15000, realFetch)
       if (!portfolioRes.ok) throw new Error("Failed to load portfolio")
       const portfolioData = await portfolioRes.json()
       setPortfolio(portfolioData)
 
       // Fetch Trade History
-      const tradesRes = await realFetch(`${API_BASE_URL}/api/trades`, {
+      const tradesRes = await fetchWithTimeout(`${API_BASE_URL}/api/trades`, {
         headers: { Authorization: "Bearer " + token }
-      })
+      }, 15000, realFetch)
       if (tradesRes.ok) {
         const tradesData = await tradesRes.json()
         setTradeHistory(tradesData)
       }
 
       // Fetch Exited Trades History
-      const exitedRes = await realFetch(`${API_BASE_URL}/api/trades/exited`, {
+      const exitedRes = await fetchWithTimeout(`${API_BASE_URL}/api/trades/exited`, {
         headers: { Authorization: "Bearer " + token }
-      })
+      }, 15000, realFetch)
       if (exitedRes.ok) {
         const exitedData = await exitedRes.json()
         setExitedTrades(exitedData)
@@ -78,14 +79,14 @@ export default function PortfolioPage({ onSelectTicker }) {
       const token = session?.access_token
       if (!token) throw new Error("No session token found. Please log in.")
 
-      const res = await realFetch(`${API_BASE_URL}/api/trade/exit`, {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/trade/exit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({ ticker })
-      })
+      }, 15000, realFetch)
 
       const data = await res.json()
       if (!res.ok) {

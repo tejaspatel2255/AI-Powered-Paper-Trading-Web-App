@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { fetchWithTimeout } from '../utils/api';
 import { 
   ResponsiveContainer, 
   PieChart, Pie, Cell, Legend,
@@ -29,8 +30,8 @@ export default function AnalyticsPage() {
         return;
       }
       const [res1, res2] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/analytics`, { headers: { Authorization: `Bearer ${token}` } }),
-        fetch(`${API_BASE_URL}/api/analytics/risk`, { headers: { Authorization: `Bearer ${token}` } })
+        fetchWithTimeout(`${API_BASE_URL}/api/analytics`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetchWithTimeout(`${API_BASE_URL}/api/analytics/risk`, { headers: { Authorization: `Bearer ${token}` } })
       ]);
       if (!res1.ok) throw new Error('Failed to load portfolio analytics.');
       const result1 = await res1.json();

@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../supabaseClient'
 import { LogOut, User, Bell, X, Menu, ChevronDown } from 'lucide-react'
 import { API_BASE_URL } from '../config'
+import { fetchWithTimeout } from '../utils/api'
 
 // Primary nav (always visible on desktop)
 const PRIMARY_TABS = [
@@ -48,7 +49,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (!token) return
-      const res = await fetch(`${API_BASE_URL}/api/notifications`, {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/notifications`, {
         headers: { Authorization: 'Bearer ' + token }
       })
       if (res.ok) setNotifications(await res.json())
@@ -60,7 +61,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (!token) return
-      await fetch(`${API_BASE_URL}/api/notifications/read`, {
+      await fetchWithTimeout(`${API_BASE_URL}/api/notifications/read`, {
         method: 'PATCH', headers: { Authorization: 'Bearer ' + token }
       })
       setNotifications(prev => prev.map(n => ({ ...n, is_read: true })))
@@ -72,7 +73,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (!token) return
-      await fetch(`${API_BASE_URL}/api/notifications/${id}`, {
+      await fetchWithTimeout(`${API_BASE_URL}/api/notifications/${id}`, {
         method: 'DELETE', headers: { Authorization: 'Bearer ' + token }
       })
       setNotifications(prev => prev.filter(n => n.id !== id))

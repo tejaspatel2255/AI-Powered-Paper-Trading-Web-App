@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient'
 import { Loader2, Users, RefreshCw, Award, ArrowUpRight, ArrowDownRight, ClipboardList } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { API_BASE_URL } from '../config'
+import { fetchWithTimeout } from '../utils/api'
 
 export default function CopyTradingPage() {
   const [following, setFollowing] = useState([])
@@ -20,15 +21,15 @@ export default function CopyTradingPage() {
       if (!token) throw new Error("No session found. Please log in.")
 
       // Fetch leaders being followed
-      const followRes = await fetch(`${API_BASE_URL}/api/copy-trading/following`, {
+      const followRes = await fetchWithTimeout(`${API_BASE_URL}/api/copy-trading/following`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (!followRes.ok) throw new Error("Failed to load followed traders")
-      const followData = await followRes.ok ? await followRes.json() : []
+      const followData = followRes.ok ? await followRes.json() : []
       setFollowing(followData)
 
       // Fetch copy trade logs from notifications
-      const notifRes = await fetch(`${API_BASE_URL}/api/notifications`, {
+      const notifRes = await fetchWithTimeout(`${API_BASE_URL}/api/notifications`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (notifRes.ok) {
@@ -55,7 +56,7 @@ export default function CopyTradingPage() {
       const token = session?.access_token
       if (!token) return
 
-      const res = await fetch(`${API_BASE_URL}/api/copy-trading/unfollow/${leaderId}`, {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/copy-trading/unfollow/${leaderId}`, {
         method: "DELETE",
         headers: { Authorization: "Bearer " + token }
       })

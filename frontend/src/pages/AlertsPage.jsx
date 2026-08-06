@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
 import { Bell, Trash2, Loader2 } from 'lucide-react'
 import { API_BASE_URL } from '../config'
+import { fetchWithTimeout } from '../utils/api'
 
 export default function AlertsPage() {
   const [ticker, setTicker] = useState('')
@@ -19,7 +20,7 @@ export default function AlertsPage() {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (!token) return
-      const response = await fetch(`${API_BASE_URL}/api/alerts`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/alerts`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (response.ok) {
@@ -96,7 +97,7 @@ export default function AlertsPage() {
       const formattedTicker = ticker.trim().toUpperCase()
       const companyName = formattedTicker
 
-      const response = await fetch(`${API_BASE_URL}/api/alerts`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/alerts`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -144,7 +145,7 @@ export default function AlertsPage() {
       const token = session?.access_token
       if (!token) return
 
-      const response = await fetch(`${API_BASE_URL}/api/alerts/${alertId}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/alerts/${alertId}`, {
         method: "DELETE",
         headers: { Authorization: "Bearer " + token }
       })

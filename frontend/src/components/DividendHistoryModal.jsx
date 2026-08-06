@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Coins, Calendar, Loader2, TrendingUp } from 'lucide-react';
 import { API_BASE_URL } from '../config';
+import { fetchWithTimeout } from '../utils/api';
 
 export default function DividendHistoryModal({ ticker, isOpen, onClose }) {
   const [data, setData] = useState(null);
@@ -12,7 +13,7 @@ export default function DividendHistoryModal({ ticker, isOpen, onClose }) {
     setLoading(true);
     setError(false);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/dividends/${ticker}`);
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/dividends/${ticker}`);
       if (res.ok) {
         const result = await res.json();
         setData(result);

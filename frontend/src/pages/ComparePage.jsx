@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
+import { fetchWithTimeout } from '../utils/api'
 import {
   ResponsiveContainer,
   LineChart,
@@ -36,7 +37,7 @@ export default function ComparePage() {
         .slice(0, 3)
         .join(",")
 
-      const res = await fetch(`${API_URL}/api/compare?tickers=${encodeURIComponent(cleanTickers)}`, {
+      const res = await fetchWithTimeout(`${API_URL}/api/compare?tickers=${encodeURIComponent(cleanTickers)}`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (res.ok) {

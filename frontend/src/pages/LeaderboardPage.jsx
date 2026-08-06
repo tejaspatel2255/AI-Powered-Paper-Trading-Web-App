@@ -3,6 +3,7 @@ import { Trophy, Award, Loader2, RefreshCw, Users } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../supabaseClient'
 import { API_BASE_URL } from '../config'
+import { fetchWithTimeout } from '../utils/api'
 
 import BadgesGrid from '../components/BadgesGrid'
 import { getCachedData, setCachedData } from '../utils/cache'
@@ -21,7 +22,7 @@ export default function LeaderboardPage() {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (!token) return []
-      const response = await fetch(`${API_BASE_URL}/api/copy-trading/following`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/copy-trading/following`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (response.ok) {
@@ -45,7 +46,7 @@ export default function LeaderboardPage() {
     }
     setError(null);
     try {
-      const leaderboardPromise = fetch(`${API_BASE_URL}/api/leaderboard`);
+      const leaderboardPromise = fetchWithTimeout(`${API_BASE_URL}/api/leaderboard`);
       const followingPromise = fetchFollowing();
 
       const [leaderboardRes, followingIds] = await Promise.all([
@@ -78,27 +79,27 @@ export default function LeaderboardPage() {
         const confirmStop = window.confirm(`Stop copying trades from ${leaderName}?`)
         if (!confirmStop) return
 
-        const res = await fetch(`${API_BASE_URL}/api/copy-trading/unfollow/${leaderId}`, {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/api/copy-trading/unfollow/${leaderId}`, {
           method: "DELETE",
           headers: { Authorization: "Bearer " + token }
         })
         if (res.ok) {
           setFollowing(prev => prev.filter(id => id !== leaderId))
           // Refresh leaderboard data to update follower counts
-          const updatedLeaderboard = await fetch(`${API_BASE_URL}/api/leaderboard`)
+          const updatedLeaderboard = await fetchWithTimeout(`${API_BASE_URL}/api/leaderboard`)
           if (updatedLeaderboard.ok) {
             setData(await updatedLeaderboard.json())
           }
         }
       } else {
-        const res = await fetch(`${API_BASE_URL}/api/copy-trading/follow/${leaderId}`, {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/api/copy-trading/follow/${leaderId}`, {
           method: "POST",
           headers: { Authorization: "Bearer " + token }
         })
         if (res.ok) {
           setFollowing(prev => [...prev, leaderId])
           // Refresh leaderboard data to update follower counts
-          const updatedLeaderboard = await fetch(`${API_BASE_URL}/api/leaderboard`)
+          const updatedLeaderboard = await fetchWithTimeout(`${API_BASE_URL}/api/leaderboard`)
           if (updatedLeaderboard.ok) {
             setData(await updatedLeaderboard.json())
           }

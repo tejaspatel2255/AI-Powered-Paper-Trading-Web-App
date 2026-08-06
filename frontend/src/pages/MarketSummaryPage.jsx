@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
+import { fetchWithTimeout } from '../utils/api'
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
 
@@ -20,7 +21,7 @@ export default function MarketSummaryPage() {
       if (!token) return
 
       const url = `${API_URL}/api/market-summary?refresh=${isRefresh}`
-      const res = await fetch(url, {
+      const res = await fetchWithTimeout(url, {
         headers: { Authorization: "Bearer " + token }
       })
       if (res.ok) {

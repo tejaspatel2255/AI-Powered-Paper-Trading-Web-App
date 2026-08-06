@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { API_BASE_URL } from '../config'
+import { fetchWithTimeout } from '../utils/api'
 
 export default function OnboardingModal({ onComplete }) {
   const [step, setStep] = useState(1)
@@ -14,7 +15,7 @@ export default function OnboardingModal({ onComplete }) {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (token) {
-        await fetch(`${API_BASE_URL}/api/onboarding/complete`, {
+        await fetchWithTimeout(`${API_BASE_URL}/api/onboarding/complete`, {
           method: "PATCH",
           headers: { Authorization: "Bearer " + token }
         })

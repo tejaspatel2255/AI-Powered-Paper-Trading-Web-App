@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient';
 import { Star, Trash2, ArrowUpRight, Loader2, X } from 'lucide-react';
 import TradePanel from '../components/TradePanel';
 import { API_BASE_URL } from '../config';
+import { fetchWithTimeout } from '../utils/api';
 
 export default function WatchlistPage({ onSelectTicker }) {
   const { user } = useAuth();
@@ -24,7 +25,7 @@ export default function WatchlistPage({ onSelectTicker }) {
         setLoading(false);
         return;
       }
-      const response = await fetch(`${API_BASE_URL}/api/watchlist`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/watchlist`, {
         headers: {
           Authorization: `Bearer ${token}`
         }
@@ -46,7 +47,7 @@ export default function WatchlistPage({ onSelectTicker }) {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
       if (!token) return;
-      const res = await fetch(`${API_BASE_URL}/api/portfolio`, {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/portfolio`, {
         headers: { Authorization: "Bearer " + token }
       });
       if (res.ok) {
@@ -63,7 +64,7 @@ export default function WatchlistPage({ onSelectTicker }) {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
       if (!token) return;
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `${API_BASE_URL}/api/watchlist/${ticker}`,
         { 
           method: "DELETE", 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
+import { fetchWithTimeout } from '../utils/api'
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
 
@@ -36,7 +37,7 @@ export default function ScreenerPage() {
         if (maxChange) url += `max_change=${maxChange}&`
       }
 
-      const res = await fetch(url, {
+      const res = await fetchWithTimeout(url, {
         headers: { Authorization: "Bearer " + token }
       })
       if (res.ok) {

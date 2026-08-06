@@ -16,6 +16,7 @@ import OnboardingModal from './components/OnboardingModal'
 import { Loader2 } from 'lucide-react'
 import { supabase } from './supabaseClient'
 import { API_BASE_URL } from './config'
+import { fetchWithTimeout } from './utils/api'
 
 // Import 6 new Phase 4 pages
 import ScreenerPage from './pages/ScreenerPage'
@@ -63,6 +64,31 @@ function AppContent() {
   const [selectedTicker, setSelectedTicker] = useState('RELIANCE.NS')
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [onboardingChecked, setOnboardingChecked] = useState(false)
+  const [isWakingUp, setIsWakingUp] = useState(false)
+
+  useEffect(() => {
+    let wasHealthy = false
+    const wakeupTimer = setTimeout(() => {
+      if (!wasHealthy) {
+        setIsWakingUp(true)
+      }
+    }, 2000)
+
+    fetchWithTimeout(`${API_URL}/health`)
+      .then(() => {
+        wasHealthy = true
+        setIsWakingUp(false)
+      })
+      .catch(() => {
+        // Even on error, clear the state since we finished waiting
+        setIsWakingUp(false)
+      })
+      .finally(() => {
+        clearTimeout(wakeupTimer)
+      })
+
+    return () => clearTimeout(wakeupTimer)
+  }, [])
 
   useEffect(() => {
     const checkOnboarding = async () => {
@@ -84,7 +110,7 @@ function AppContent() {
           setOnboardingChecked(true)
           return
         }
-        const res = await fetch(`${API_URL}/api/onboarding/status`, {
+        const res = await fetchWithTimeout(`${API_URL}/api/onboarding/status`, {
           headers: { Authorization: "Bearer " + token }
         })
         if (res.ok) {
@@ -115,9 +141,14 @@ function AppContent() {
   // Loading state
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0a0f1e] flex flex-col items-center justify-center gap-3">
+      <div className="min-h-screen bg-[#0a0f1e] flex flex-col items-center justify-center gap-3 text-center px-4">
         <Loader2 className="animate-spin text-[#00d4a8]" size={36} />
         <span className="text-sm text-[#94a3b8] font-medium tracking-wide">Connecting to trading platform...</span>
+        {isWakingUp && (
+          <span className="text-xs text-[#ffa502] font-semibold mt-2 max-w-md animate-pulse">
+            ⚠️ Waking up the server, this can take up to a minute on first load.
+          </span>
+        )}
       </div>
     )
   }

@@ -12,6 +12,7 @@ import TradeHistory from '../components/TradeHistory'
 import ExitedTradesTable from '../components/ExitedTradesTable'
 import NewsSection from '../components/NewsSection'
 import { API_BASE_URL } from '../config'
+import { fetchWithTimeout } from '../utils/api'
 
 const SUPPORTED_STOCKS = [
   { ticker: "RELIANCE.NS", name: "Reliance Industries Ltd.", sector: "Energy" },
@@ -141,7 +142,7 @@ export default function DashboardPage({ initialTicker }) {
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
       if (!token) return
-      const res = await fetch(`${API_BASE_URL}/api/watchlist`, {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/watchlist`, {
         headers: { Authorization: "Bearer " + token }
       })
       if (res.ok) {
@@ -169,7 +170,7 @@ export default function DashboardPage({ initialTicker }) {
       console.log("Is currently watched:", isWatched)
 
       if (!isWatched) {
-        const res = await fetch(`${API_BASE_URL}/api/watchlist`, {
+        const res = await fetchWithTimeout(`${API_BASE_URL}/api/watchlist`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -192,7 +193,7 @@ export default function DashboardPage({ initialTicker }) {
           showToast("Failed to add. Check console.")
         }
       } else {
-        const res = await fetch(
+        const res = await fetchWithTimeout(
           `${API_BASE_URL}/api/watchlist/${currentTicker}`,
           {
             method: "DELETE",
@@ -236,9 +237,9 @@ export default function DashboardPage({ initialTicker }) {
       if (token) {
         localStorage.setItem('sb-token', token)
       }
-      const response = await realFetch(`${API_BASE_URL}/api/portfolio`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/portfolio`, {
         headers: { 'Authorization': `Bearer ${token}` }
-      })
+      }, 15000, realFetch)
       if (!response.ok) throw new Error('Failed to fetch portfolio')
       const data = await response.json()
       setPortfolio(data)
@@ -260,9 +261,9 @@ export default function DashboardPage({ initialTicker }) {
     }
     try {
       const token = await getToken()
-      const response = await realFetch(`${API_BASE_URL}/api/trades`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/trades`, {
         headers: { 'Authorization': `Bearer ${token}` }
-      })
+      }, 15000, realFetch)
       if (!response.ok) throw new Error('Failed to fetch trades')
       const data = await response.json()
       setTradeHistory(data)
@@ -281,9 +282,9 @@ export default function DashboardPage({ initialTicker }) {
     }
     try {
       const token = await getToken()
-      const response = await realFetch(`${API_BASE_URL}/api/trades/exited`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/trades/exited`, {
         headers: { 'Authorization': `Bearer ${token}` }
-      })
+      }, 15000, realFetch)
       if (!response.ok) throw new Error('Failed to fetch exited trades')
       const data = await response.json()
       setExitedTrades(data)
@@ -331,7 +332,7 @@ export default function DashboardPage({ initialTicker }) {
     setShowAlertPanel(false)
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/stock/${tickerToFetch}?period=${resolvedPeriod}`)
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/stock/${tickerToFetch}?period=${resolvedPeriod}`)
       const data = await response.json()
 
       if (!response.ok) {
@@ -371,7 +372,7 @@ export default function DashboardPage({ initialTicker }) {
       setLoadingSignal(true)
     }
     try {
-      const response = await fetch(`${API_BASE_URL}/api/stock/${tickerToFetch}/signal`)
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/stock/${tickerToFetch}/signal`)
       if (!response.ok) throw new Error()
       const data = await response.json()
       setAiSignal(data)
@@ -402,7 +403,7 @@ export default function DashboardPage({ initialTicker }) {
       setLoadingExplain(true)
     }
     try {
-      const response = await fetch(`${API_BASE_URL}/api/signal/explain/${tickerToFetch}`)
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/signal/explain/${tickerToFetch}`)
       if (response.ok) {
         const data = await response.json()
         setExplainData(data)
@@ -435,7 +436,7 @@ export default function DashboardPage({ initialTicker }) {
         showToast("Please log in to set alerts")
         return
       }
-      const response = await fetch(`${API_BASE_URL}/api/alerts`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/alerts`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -508,7 +509,7 @@ export default function DashboardPage({ initialTicker }) {
       const token = session?.access_token
       if (!token) throw new Error("No session token found. Please log in.")
 
-      const res = await fetch(`${API_BASE_URL}/api/trade/exit`, {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/trade/exit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

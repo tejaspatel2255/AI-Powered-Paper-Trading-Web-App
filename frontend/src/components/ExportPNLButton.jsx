@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Download, FileText, Loader2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { API_BASE_URL } from '../config';
+import { fetchWithTimeout } from '../utils/api';
 
 export default function ExportPNLButton({ className = "" }) {
   const [exporting, setExporting] = useState(false);
@@ -16,8 +17,8 @@ export default function ExportPNLButton({ className = "" }) {
 
       // Fetch trades and portfolio stats from API
       const [tradesRes, portfolioRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/trades`, { headers: { Authorization: `Bearer ${token}` } }),
-        fetch(`${API_BASE_URL}/api/portfolio/summary`, { headers: { Authorization: `Bearer ${token}` } })
+        fetchWithTimeout(`${API_BASE_URL}/api/trades`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetchWithTimeout(`${API_BASE_URL}/api/portfolio/summary`, { headers: { Authorization: `Bearer ${token}` } })
       ]);
 
       const trades = tradesRes.ok ? await tradesRes.json() : [];
