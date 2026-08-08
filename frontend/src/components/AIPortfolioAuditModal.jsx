@@ -5,8 +5,8 @@ export default function AIPortfolioAuditModal({ isOpen, onClose, auditData, load
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-[#111827] border border-[#00d4a8]/30 rounded-3xl p-6 sm:p-8 max-w-2xl w-full text-white shadow-2xl relative my-8 animate-in fade-in zoom-in duration-200">
+    <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+      <div className="bg-[#111827] border border-[#00d4a8]/30 rounded-3xl p-5 sm:p-7 max-w-xl w-full text-white shadow-2xl relative my-auto max-h-[90vh] overflow-y-auto custom-scrollbar animate-in fade-in zoom-in duration-200">
         
         {/* Close Button */}
         <button
