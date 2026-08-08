@@ -725,51 +725,69 @@ export default function DashboardPage({ initialTicker }) {
             {/* Autocomplete Suggestions Dropdown */}
             {showSuggestions && (
               <div className="absolute left-0 right-0 mt-2 bg-[#111827] border border-[#1e2d45] rounded-xl shadow-2xl z-50 max-h-64 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-800">
-                {SUPPORTED_STOCKS.filter(stock => 
-                  stock.ticker.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                  stock.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                  stock.sector.toLowerCase().includes(searchQuery.toLowerCase())
-                ).map(stock => (
-                  <button
-                    key={stock.ticker}
-                    type="button"
-                    onClick={() => {
-                      selectTicker(stock.ticker)
-                      setShowSuggestions(false)
-                    }}
-                    className="w-full text-left px-5 py-3 hover:bg-[#1e2d45] flex items-center justify-between border-b border-[#1e2d45]/50 last:border-b-0 cursor-pointer transition-colors"
-                  >
-                    <div className="flex flex-col">
-                      <span className="text-white font-bold">{stock.ticker.replace('.NS', '').replace('.BO', '')}</span>
-                      <span className="text-xs text-[#94a3b8]">{stock.name}</span>
-                    </div>
-                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#00d4a8]/10 text-[#00d4a8]">
-                      {stock.sector}
-                    </span>
-                  </button>
-                ))}
+                {(() => {
+                  const cleanQuery = searchQuery.toLowerCase().replace(/[^a-z0-9]/g, '')
+                  const filteredStocks = SUPPORTED_STOCKS.filter(stock => {
+                    const q = searchQuery.toLowerCase().trim()
+                    const cleanTicker = stock.ticker.toLowerCase().replace(/[^a-z0-9]/g, '')
+                    const cleanName = stock.name.toLowerCase().replace(/[^a-z0-9]/g, '')
+                    
+                    return (
+                      stock.ticker.toLowerCase().includes(q) ||
+                      stock.name.toLowerCase().includes(q) ||
+                      stock.sector.toLowerCase().includes(q) ||
+                      (cleanQuery.length > 0 && (cleanTicker.includes(cleanQuery) || cleanName.includes(cleanQuery)))
+                    )
+                  })
 
-                {/* Direct Search option for any stock not in top preset list */}
-                {searchQuery.trim() && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      fetchStockData(searchQuery.trim())
-                      setShowSuggestions(false)
-                    }}
-                    className="w-full text-left px-5 py-3 bg-[#1a2234]/80 hover:bg-[#1e2d45] flex items-center justify-between border-t border-[#00d4a8]/20 cursor-pointer transition-colors"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Search size={14} className="text-[#00d4a8]" />
-                      <span className="text-xs font-bold text-[#00d4a8]">
-                        Search live ticker "{searchQuery.trim().toUpperCase()}"
-                      </span>
-                    </div>
-                    <span className="text-[10px] bg-[#00d4a8]/10 text-[#00d4a8] px-2 py-0.5 rounded font-mono font-bold">
-                      ANY STOCK / NSE / BSE / GLOBAL
-                    </span>
-                  </button>
-                )}
+                  if (filteredStocks.length === 0 && !searchQuery.trim()) return null
+
+                  return (
+                    <>
+                      {filteredStocks.map(stock => (
+                        <button
+                          key={stock.ticker}
+                          type="button"
+                          onClick={() => {
+                            selectTicker(stock.ticker)
+                            setShowSuggestions(false)
+                          }}
+                          className="w-full text-left px-5 py-3 hover:bg-[#1e2d45] flex items-center justify-between border-b border-[#1e2d45]/50 last:border-b-0 cursor-pointer transition-colors"
+                        >
+                          <div className="flex flex-col">
+                            <span className="text-white font-bold">{stock.ticker.replace('.NS', '').replace('.BO', '')}</span>
+                            <span className="text-xs text-[#94a3b8]">{stock.name}</span>
+                          </div>
+                          <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#00d4a8]/10 text-[#00d4a8]">
+                            {stock.sector}
+                          </span>
+                        </button>
+                      ))}
+
+                      {/* Direct Search option for any stock not in top preset list */}
+                      {searchQuery.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            fetchStockData(searchQuery.trim())
+                            setShowSuggestions(false)
+                          }}
+                          className="w-full text-left px-5 py-3 bg-[#1a2234]/80 hover:bg-[#1e2d45] flex items-center justify-between border-t border-[#00d4a8]/20 cursor-pointer transition-colors"
+                        >
+                          <div className="flex items-center gap-2">
+                            <Search size={14} className="text-[#00d4a8]" />
+                            <span className="text-xs font-bold text-[#00d4a8]">
+                              Search live ticker "{searchQuery.trim().toUpperCase()}"
+                            </span>
+                          </div>
+                          <span className="text-[10px] bg-[#00d4a8]/10 text-[#00d4a8] px-2 py-0.5 rounded font-mono font-bold">
+                            ANY STOCK / NSE / BSE / GLOBAL
+                          </span>
+                        </button>
+                      )}
+                    </>
+                  )
+                })()}
               </div>
             )}
           </div>
