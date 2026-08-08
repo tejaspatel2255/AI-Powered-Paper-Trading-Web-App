@@ -1116,7 +1116,7 @@ export default function DashboardPage({ initialTicker }) {
  
               {/* Chart Period Selector */}
               <div className="flex gap-2 mb-3 flex-wrap">
-                {['Current Day', '1D', '1W', '1M', '3M', '6M', '1Y', '5Y', 'MAX'].map(period => (
+                {['Current Day', '1D', '1W', '1M', '3M', '6M'].map(period => (
                   <button
                     key={period}
                     onClick={() => {
