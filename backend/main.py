@@ -3615,6 +3615,159 @@ Instructions:
         print(f"AI Assistant Error: {e}")
         return {"reply": "I'm experiencing a brief network pause. As a general rule: Always check RSI and MACD crossovers before entering any position!"}
 
+# ========================================================
+# AI PORTFOLIO ADVISOR & DIAGNOSTIC COACH ENDPOINT
+# ========================================================
+
+@app.post("/api/portfolio/audit")
+def audit_portfolio_health(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
+    try:
+        portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
+        if not portfolio_res.data:
+            raise HTTPException(status_code=404, detail="Portfolio not found")
+            
+        p_id = portfolio_res.data[0]["id"]
+        cash = float(portfolio_res.data[0]["cash"])
+        
+        holdings_res = db.table("holdings").select("*").eq("portfolio_id", p_id).execute()
+        holdings = holdings_res.data or []
+        
+        if not holdings:
+            return {
+                "diversification_score": 100,
+                "health_rating": "100% Cash Safe",
+                "summary": "You are currently holding 100% Cash with zero market risk exposure.",
+                "sector_breakdown": [{"sector": "Cash", "percentage": 100.0}],
+                "risk_exposure_warning": "No equity risk. Your capital is preserved, but subject to inflation loss.",
+                "actionable_recommendations": [
+                    "Consider buying blue-chip NIFTY 50 leaders (e.g., RELIANCE, TCS) to start building long-term wealth.",
+                    "Use AI Signals on the Screener page to identify high-probability BUY opportunities.",
+                    "Maintain 20-30% cash as buffer for market dip buying."
+                ]
+            }
+            
+        # Calculate current values & sectors
+        holdings_tickers = [h["ticker"] for h in holdings]
+        current_prices = {}
+        try:
+            price_df = yf.download(holdings_tickers, period="5d", progress=False)
+            for t in holdings_tickers:
+                try:
+                    current_prices[t] = extract_live_price(price_df, t)
+                except Exception:
+                    current_prices[t] = float(h.get("avg_buy_price", 100.0))
+        except Exception:
+            for h in holdings:
+                current_prices[h["ticker"]] = float(h.get("avg_buy_price", 100.0))
+                
+        total_equity = 0.0
+        sector_weights = {}
+        stock_details = []
+        
+        for h in holdings:
+            t = h["ticker"]
+            qty = float(h["quantity"])
+            avg_buy = float(h["avg_buy_price"])
+            price = current_prices.get(t, avg_buy)
+            val = qty * price
+            total_equity += val
+            
+            sec_info = SECTOR_MAP.get(t, ("Other", t))
+            sector = sec_info[0]
+            sector_weights[sector] = sector_weights.get(sector, 0.0) + val
+            
+            gain_pct = ((price - avg_buy) / avg_buy * 100) if avg_buy > 0 else 0.0
+            stock_details.append(f"{t}: {qty} shares @ ₹{price:.2f} (Val: ₹{val:,.0f}, P&L: {gain_pct:+.1f}%, Sector: {sector})")
+            
+        total_portfolio_val = cash + total_equity
+        cash_pct = (cash / total_portfolio_val * 100) if total_portfolio_val > 0 else 0.0
+        
+        sector_breakdown = []
+        if cash_pct > 0.5:
+            sector_breakdown.append({"sector": "Cash Reserve", "percentage": round(cash_pct, 1)})
+            
+        for sec, val in sector_weights.items():
+            pct = (val / total_portfolio_val * 100) if total_portfolio_val > 0 else 0.0
+            sector_breakdown.append({"sector": sec, "percentage": round(pct, 1)})
+            
+        sector_breakdown.sort(key=lambda x: x["percentage"], reverse=True)
+        
+        top_sector = sector_breakdown[0]["sector"] if sector_breakdown else "N/A"
+        top_sector_pct = sector_breakdown[0]["percentage"] if sector_breakdown else 0.0
+        
+        # Determine base mathematical diversification score (0 to 100)
+        # HHI index inverse logic
+        hhi = sum((item["percentage"] / 100.0) ** 2 for item in sector_breakdown)
+        diversification_score = max(20, min(95, int((1.0 - hhi) * 120 + 20)))
+        
+        # Prepare Groq AI Prompt
+        prompt = f"""Analyze this Indian Stock Market (NSE) portfolio for an AI Audit:
+Total Portfolio Value: ₹{total_portfolio_val:,.2f}
+Cash Balance: ₹{cash:,.2f} ({cash_pct:.1f}%)
+Equity Value: ₹{total_equity:,.2f}
+
+Holdings Detail:
+{chr(10).join(stock_details)}
+
+Sector Allocation:
+{chr(10).join([f"- {s['sector']}: {s['percentage']}%" for s in sector_breakdown])}
+
+Respond in STRICT JSON format with EXACTLY these keys:
+{{
+  "health_rating": "<2-4 word title e.g. Moderate Risk - Tech Concentrated>",
+  "summary": "<1-2 concise sentence overview of the portfolio health>",
+  "risk_exposure_warning": "<Specific risk warning e.g. High concentration of 65% in IT Sector exposes you to global tech slowdowns.>",
+  "actionable_recommendations": [
+    "<Recommendation 1>",
+    "<Recommendation 2>",
+    "<Recommendation 3>"
+  ]
+}}
+DO NOT add markdown, code fences or extra text outside valid JSON.
+"""
+        ai_result = {}
+        try:
+            completion = groq_client.chat.completions.create(
+                model="llama-3.3-70b-versatile",
+                messages=[
+                    {"role": "system", "content": "You are a senior portfolio manager & financial risk analyst for Indian stock markets (NSE/BSE). Respond only in valid JSON format."},
+                    {"role": "user", "content": prompt}
+                ],
+                max_tokens=400,
+                temperature=0.4
+            )
+            raw_json = completion.choices[0].message.content.strip()
+            if raw_json.startswith("```"):
+                raw_json = raw_json.split("```")[1].replace("json", "").strip()
+            import json
+            ai_result = json.loads(raw_json)
+        except Exception as groq_err:
+            print(f"Groq portfolio audit error: {groq_err}")
+            ai_result = {
+                "health_rating": "Moderate Concentration Risk",
+                "summary": f"Your portfolio is heavily allocated to {top_sector} ({top_sector_pct}%). Consider rebalancing to hedge market volatility.",
+                "risk_exposure_warning": f"Concentration warning: {top_sector} represents {top_sector_pct}% of total assets.",
+                "actionable_recommendations": [
+                    "Diversify across non-correlated sectors like Banking (HDFCBANK, ICICIBANK) and Consumer Goods.",
+                    "Maintain a trailing stop-loss of 5-7% on top gainers to lock in paper profits.",
+                    "Keep 15-20% cash reserve for strategic dip buying."
+                ]
+            }
+            
+        return {
+            "diversification_score": diversification_score,
+            "health_rating": ai_result.get("health_rating", "Moderate Risk"),
+            "summary": ai_result.get("summary", ""),
+            "sector_breakdown": sector_breakdown,
+            "risk_exposure_warning": ai_result.get("risk_exposure_warning", ""),
+            "actionable_recommendations": ai_result.get("actionable_recommendations", [])
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Portfolio audit handler error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 # Startup Event Seeding
 
 @app.on_event("startup")

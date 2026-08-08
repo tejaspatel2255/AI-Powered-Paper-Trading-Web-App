@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import PortfolioSummary from '../components/PortfolioSummary'
 import HoldingsTable from '../components/HoldingsTable'
 import TradeHistory from '../components/TradeHistory'
@@ -8,6 +8,7 @@ import ExitedTradesTable from '../components/ExitedTradesTable'
 import { API_BASE_URL } from '../config'
 import ExportPNLButton from '../components/ExportPNLButton'
 import ShareCardModal from '../components/ShareCardModal'
+import AIPortfolioAuditModal from '../components/AIPortfolioAuditModal'
 import { fetchWithTimeout } from '../utils/api'
 
 export default function PortfolioPage({ onSelectTicker }) {
@@ -19,8 +20,50 @@ export default function PortfolioPage({ onSelectTicker }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
-  // Share Card Modal State
-  const [showShareCard, setShowShareCard] = useState(false)
+  // AI Portfolio Audit State
+  const [showAuditModal, setShowAuditModal] = useState(false)
+  const [auditData, setAuditData] = useState(null)
+  const [auditLoading, setAuditLoading] = useState(false)
+
+  const handleRunPortfolioAudit = async () => {
+    setShowAuditModal(true)
+    if (auditData) return
+    setAuditLoading(true)
+    try {
+      const token = await getToken()
+      if (!token) throw new Error("No session token found.")
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/portfolio/audit`, {
+        method: 'POST',
+        headers: { Authorization: "Bearer " + token }
+      })
+      if (!res.ok) throw new Error("Failed to generate AI Audit")
+      const data = await res.json()
+      setAuditData(data)
+    } catch (err) {
+      console.error('[Portfolio] Audit error:', err)
+    } finally {
+      setAuditLoading(false)
+    }
+  }
+
+  const handleReRunAudit = async () => {
+    setAuditLoading(true)
+    try {
+      const token = await getToken()
+      if (!token) throw new Error("No session token found.")
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/portfolio/audit`, {
+        method: 'POST',
+        headers: { Authorization: "Bearer " + token }
+      })
+      if (!res.ok) throw new Error("Failed to generate AI Audit")
+      const data = await res.json()
+      setAuditData(data)
+    } catch (err) {
+      console.error('[Portfolio] Re-audit error:', err)
+    } finally {
+      setAuditLoading(false)
+    }
+  }
 
   // Exit trade states
   const [exitingTicker, setExitingTicker] = useState(null)
@@ -129,11 +172,18 @@ export default function PortfolioPage({ onSelectTicker }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <button
+            onClick={handleRunPortfolioAudit}
+            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-[#00d4a8] to-[#3b82f6] hover:from-[#00c896] hover:to-[#2563eb] text-[#0a0f1e] font-bold text-sm rounded-xl transition-all cursor-pointer shadow-lg shadow-[#00d4a8]/20"
+          >
+            <Sparkles size={16} /> AI Health Check
+          </button>
+
           <ExportPNLButton />
 
           <button
             onClick={() => setShowShareCard(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-[#00d4a8] hover:bg-[#00c896] text-[#0a0f1e] font-bold text-sm rounded-xl transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 bg-[#1a2234] hover:bg-[#1e2d45] text-[#f1f5f9] font-bold text-sm rounded-xl border border-[#1e2d45] transition-colors cursor-pointer"
           >
             📤 Share My Performance
           </button>
@@ -258,6 +308,15 @@ export default function PortfolioPage({ onSelectTicker }) {
           </div>
         </div>
       )}
+
+      {/* AI Portfolio Health Audit Modal */}
+      <AIPortfolioAuditModal
+        isOpen={showAuditModal}
+        onClose={() => setShowAuditModal(false)}
+        auditData={auditData}
+        loading={auditLoading}
+        onRunAudit={handleReRunAudit}
+      />
 
     </div>
   )
