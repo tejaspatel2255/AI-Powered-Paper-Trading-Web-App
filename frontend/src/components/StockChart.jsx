@@ -26,43 +26,43 @@ const CandlestickShape = (props) => {
   const isUp = close >= open
   const color = isUp ? '#00d4a8' : '#ff4757'
   
-  // Convert price values to local SVG pixel coordinates based on the bar's coordinates.
-  // Recharts maps the array range [open, close] directly to the bar height and y position.
-  // So: y = pixel coordinate of max(open, close), and y + height = pixel coordinate of min(open, close).
-  const bodyHeight = Math.abs(close - open)
-  const ratio = bodyHeight > 0 ? height / bodyHeight : 0
-  
   const maxVal = Math.max(open, close)
   const minVal = Math.min(open, close)
+  const bodyRange = maxVal - minVal
   
-  // Calculate relative pixel offsets for high and low wicks
-  const highY = y - (high - maxVal) * ratio
-  const lowY = y + height + (minVal - low) * ratio
+  // Scale factor: pixels per price unit for this candle bar
+  const priceToPx = bodyRange > 0 ? (height || 2) / bodyRange : 1
+  
+  // Calculate top of high wick and bottom of low wick relative to the body box (y, y+height)
+  const highWickY = y - Math.max(0, (high - maxVal) * priceToPx)
+  const lowWickY = (y + (height || 2)) + Math.max(0, (minVal - low) * priceToPx)
+  
   const centerX = x + width / 2
-  
-  // Make sure thin candles are still visible (min height of 2px)
-  const candleHeight = height > 0 ? height : 2
+  const candleHeight = Math.max(height, 2)
+  const candleWidth = Math.max(width - 2, 2)
+  const candleX = x + (width - candleWidth) / 2
 
   return (
     <g>
       {/* Wick line: High to Low */}
       <line 
         x1={centerX} 
-        y1={highY} 
+        y1={highWickY} 
         x2={centerX} 
-        y2={lowY} 
+        y2={lowWickY} 
         stroke={color} 
         strokeWidth={1.5} 
       />
       {/* Body rectangle: Open to Close */}
       <rect 
-        x={x} 
+        x={candleX} 
         y={y} 
-        width={width} 
+        width={candleWidth} 
         height={candleHeight} 
         fill={color} 
         stroke={color}
         strokeWidth={1}
+        rx={1}
       />
     </g>
   )
@@ -133,11 +133,18 @@ export default function StockChart({ chartData, isUp }) {
     return null
   }
 
+  // Compute Y-Axis min and max bounds to ensure wicks and candle bodies stay cleanly within view
+  const prices = chartData.flatMap(d => [d.low, d.high, d.open, d.close]).filter(v => v !== undefined && !isNaN(v))
+  const minPrice = prices.length ? Math.min(...prices) : 0
+  const maxPrice = prices.length ? Math.max(...prices) : 100
+  const pricePadding = (maxPrice - minPrice) * 0.08 || 10
+  const yDomain = [Math.floor(minPrice - pricePadding), Math.ceil(maxPrice + pricePadding)]
+
   const renderChart = () => {
     if (chartType === 'candlestick') {
       return (
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={formattedData} margin={{ top: 10, right: 5, left: 10, bottom: 0 }}>
+          <BarChart data={formattedData} margin={{ top: 15, right: 5, left: 10, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />
             <XAxis 
               dataKey="date" 
@@ -159,7 +166,7 @@ export default function StockChart({ chartData, isUp }) {
               fontSize={10}
               tickLine={false}
               axisLine={false}
-              domain={['auto', 'auto']}
+              domain={yDomain}
               tickFormatter={formatYAxis}
               orientation="right"
             />
@@ -208,7 +215,7 @@ export default function StockChart({ chartData, isUp }) {
             fontSize={10}
             tickLine={false}
             axisLine={false}
-            domain={['auto', 'auto']}
+            domain={yDomain}
             tickFormatter={formatYAxis}
             orientation="right"
           />
