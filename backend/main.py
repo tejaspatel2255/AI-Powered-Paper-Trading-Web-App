@@ -485,13 +485,13 @@ def get_stock_data(ticker: str, period: str = "3mo"):
             yf_interval = "1d"
         elif p in ["1yr", "1y", "1year", "1 year"]:
             yf_period = "1y"
-            yf_interval = "1wk"
+            yf_interval = "1d"
         elif p in ["5yr", "5y", "5year", "5 year"]:
             yf_period = "5y"
-            yf_interval = "1wk"
+            yf_interval = "1d"
         elif p in ["max", "all"]:
             yf_period = "max"
-            yf_interval = "1mo"
+            yf_interval = "1d"
 
         hist = stock.history(period=yf_period, interval=yf_interval)
         hist = hist.dropna(subset=['Close'])
