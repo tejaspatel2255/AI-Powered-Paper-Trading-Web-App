@@ -77,8 +77,8 @@ export default function PortfolioPage({ onSelectTicker }) {
       const token = await getToken()
       if (!token) throw new Error("No session token found. Please log in again.")
 
-      // Fetch Portfolio, Trades, and Exited Trades in parallel
-      const [portfolioRes, tradesRes, exitedRes] = await Promise.all([
+      // Fetch Portfolio, Trades, and Exited Trades in parallel with individual resilience
+      const [portfolioRes, tradesRes, exitedRes] = await Promise.allSettled([
         fetchWithTimeout(`${API_BASE_URL}/api/portfolio`, {
           headers: { Authorization: "Bearer " + token }
         }),
@@ -90,24 +90,36 @@ export default function PortfolioPage({ onSelectTicker }) {
         }),
       ])
 
-      if (!portfolioRes.ok) {
-        const errData = await portfolioRes.json().catch(() => ({}))
-        throw new Error(errData.detail || `Portfolio API error ${portfolioRes.status}`)
+      // 1. Process Main Portfolio
+      if (portfolioRes.status === 'fulfilled' && portfolioRes.value.ok) {
+        const portfolioData = await portfolioRes.value.json()
+        setPortfolio(portfolioData)
+      } else {
+        const errDetail = portfolioRes.status === 'fulfilled' 
+          ? (await portfolioRes.value.json().catch(() => ({}))).detail 
+          : portfolioRes.reason?.message
+        throw new Error(errDetail || "Failed to load portfolio statistics")
       }
 
-      const portfolioData = await portfolioRes.json()
-      setPortfolio(portfolioData)
-
-      if (tradesRes.ok) {
-        setTradeHistory(await tradesRes.json())
+      // 2. Process Trade History (Graceful Fallback)
+      if (tradesRes.status === 'fulfilled' && tradesRes.value.ok) {
+        const tradesData = await tradesRes.value.json().catch(() => [])
+        setTradeHistory(Array.isArray(tradesData) ? tradesData : [])
+      } else {
+        setTradeHistory([])
       }
-      if (exitedRes.ok) {
-        setExitedTrades(await exitedRes.json())
+
+      // 3. Process Exited Trades (Graceful Fallback)
+      if (exitedRes.status === 'fulfilled' && exitedRes.value.ok) {
+        const exitedData = await exitedRes.value.json().catch(() => [])
+        setExitedTrades(Array.isArray(exitedData) ? exitedData : [])
+      } else {
+        setExitedTrades([])
       }
 
     } catch (err) {
       console.error('[Portfolio] Fetch error:', err)
-      setError(err.message)
+      setError(err.message || "An unexpected error occurred while loading your portfolio.")
     } finally {
       setLoading(false)
     }
