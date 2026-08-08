@@ -3638,15 +3638,15 @@ def audit_portfolio_health(user_id: str = Depends(get_user_id), db: Client = Dep
         
         if not holdings:
             return {
-                "diversification_score": 100,
-                "health_rating": "100% Cash Safe",
-                "summary": "You are currently holding 100% Cash with zero market risk exposure.",
-                "sector_breakdown": [{"sector": "Cash", "percentage": 100.0}],
-                "risk_exposure_warning": "No equity risk. Your capital is preserved, but subject to inflation loss.",
+                "diversification_score": 0,
+                "health_rating": "100% Cash (Un-deployed Capital)",
+                "summary": "Your portfolio is 100% Cash with no active stock holdings. Capital is preserved but earning 0% return.",
+                "sector_breakdown": [{"sector": "Cash Reserve", "percentage": 100.0}],
+                "risk_exposure_warning": "Opportunity Loss Warning: Inflation and market momentum mean un-invested cash loses purchasing power over time.",
                 "actionable_recommendations": [
-                    "Consider buying blue-chip NIFTY 50 leaders (e.g., RELIANCE, TCS) to start building long-term wealth.",
-                    "Use AI Signals on the Screener page to identify high-probability BUY opportunities.",
-                    "Maintain 20-30% cash as buffer for market dip buying."
+                    "Explore AI-recommended stocks on the Screener page to identify high-probability BUY opportunities.",
+                    "Start building a balanced foundation by allocating into NIFTY 50 blue-chip market leaders (e.g. RELIANCE, TCS, HDFCBANK).",
+                    "Keep 20-30% cash as buffer for market dip buying while deploying the remaining capital."
                 ]
             }
             
