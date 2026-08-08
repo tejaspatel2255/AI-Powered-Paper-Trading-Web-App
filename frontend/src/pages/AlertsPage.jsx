@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { supabase } from '../supabaseClient'
-import { Bell, Trash2, Loader2 } from 'lucide-react'
+import { Bell, Trash2, Loader2, Volume2, VolumeX, CheckCircle, ArrowUpRight, ArrowDownRight } from 'lucide-react'
 import { API_BASE_URL } from '../config'
 import { fetchWithTimeout } from '../utils/api'
+import { useWebSocketPrices } from '../hooks/useWebSocketPrices'
 
 export default function AlertsPage() {
   const [ticker, setTicker] = useState('')
@@ -12,6 +13,75 @@ export default function AlertsPage() {
   const [loading, setLoading] = useState(true)
   const [submitLoading, setSubmitLoading] = useState(false)
   const [toast, setToast] = useState(null) // { message: string, type: 'success' | 'error' }
+  const [soundEnabled, setSoundEnabled] = useState(true)
+  const triggeredRef = useRef(new Set())
+
+  // Gather unique active alert tickers for live WebSocket price tracking
+  const alertTickers = Array.from(new Set(alerts.map(a => a.ticker)))
+  const { livePrices, connected: wsConnected } = useWebSocketPrices(alertTickers)
+
+  // Web Audio chime generator for instant alert audio notifications
+  const playAlertSound = () => {
+    if (!soundEnabled) return
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext
+      if (!AudioContext) return
+      const ctx = new AudioContext()
+      
+      const playTone = (freq, start, duration) => {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + start)
+        gain.gain.setValueAtTime(0.15, ctx.currentTime + start)
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + duration)
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(ctx.currentTime + start)
+        osc.stop(ctx.currentTime + start + duration)
+      }
+
+      playTone(587.33, 0, 0.15) // D5
+      playTone(880, 0.15, 0.3)   // A5
+    } catch (err) {
+      console.warn('Audio play failed:', err)
+    }
+  }
+
+  // Monitor live WebSocket price feed for instant target hits
+  useEffect(() => {
+    if (!alerts || alerts.length === 0) return
+
+    alerts.forEach((alert) => {
+      const liveData = livePrices[alert.ticker]
+      if (!liveData || !liveData.price) return
+
+      const currPrice = liveData.price
+      const target = Number(alert.target_price)
+      const isTriggered = alert.condition === 'above' ? currPrice >= target : currPrice <= target
+
+      if (isTriggered && !triggeredRef.current.has(alert.id)) {
+        triggeredRef.current.add(alert.id)
+
+        // Play audio chime
+        playAlertSound()
+
+        // Browser Toast
+        showToast(
+          `🎯 PRICE ALERT HIT! ${alert.ticker} is now ₹${currPrice.toLocaleString('en-IN')} (Target ${alert.condition} ₹${target.toLocaleString('en-IN')})`,
+          'success'
+        )
+
+        // Native Browser Push Notification
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(`🔔 StockAlert: ${alert.ticker} Target Hit!`, {
+            body: `${alert.ticker} reached ₹${currPrice.toLocaleString('en-IN')}, going ${alert.condition} your target of ₹${target.toLocaleString('en-IN')}.`,
+            icon: '/favicon.ico'
+          })
+        }
+      }
+    })
+  }, [livePrices, alerts, soundEnabled])
 
   // Fetch alerts on load
   const fetchAlerts = async () => {
@@ -186,17 +256,37 @@ export default function AlertsPage() {
             <Bell className="text-[#00d4a8] stroke-[2]" />
             Price Alerts
           </h1>
-          <p className="text-sm text-[#94a3b8] mt-1.5 font-medium">
+          <p className="text-sm text-[#94a3b8] mt-1.5 font-medium flex items-center gap-2">
             Get notified instantly when stocks hit your target price
+            {wsConnected && (
+              <span className="bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 text-[10px] px-2 py-0.5 rounded-full font-bold font-mono animate-pulse">
+                ⚡ Live WS Monitoring
+              </span>
+            )}
           </p>
         </div>
 
-        <button
-          onClick={handleTestNotification}
-          className="flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer w-fit"
-        >
-          🔔 Test Live Notification
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setSoundEnabled(!soundEnabled)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+              soundEnabled
+                ? 'bg-[#1a2234] text-[#00d4a8] border-[#00d4a8]/30'
+                : 'bg-[#1a2234] text-[#94a3b8] border-[#1e2d45]'
+            }`}
+            title={soundEnabled ? "Mute Audio Chime" : "Enable Audio Chime"}
+          >
+            {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+            <span>{soundEnabled ? "Chime On" : "Chime Off"}</span>
+          </button>
+
+          <button
+            onClick={handleTestNotification}
+            className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
+          >
+            🔔 Test Live Notification
+          </button>
+        </div>
       </div>
 
 
@@ -297,40 +387,76 @@ export default function AlertsPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {alerts.map((alert) => (
-                <div key={alert.id} className="p-4 flex flex-col justify-between bg-[#111827] border border-[#1e2d45] rounded-2xl relative hover:border-[#00d4a8]/30 transition-all duration-300 shadow-xl">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-[#00d4a8] bg-[#00d4a8]/10 px-2 py-0.5 rounded border border-[#00d4a8]/20 font-mono">
-                          {alert.ticker}
-                        </span>
-                        <span className="text-xs text-[#94a3b8] font-semibold truncate max-w-[120px]">
-                          {alert.company_name}
-                        </span>
+              {alerts.map((alert) => {
+                const liveData = livePrices[alert.ticker]
+                const currPrice = liveData?.price
+                const isTriggered = currPrice && (
+                  alert.condition === 'above' ? currPrice >= Number(alert.target_price) : currPrice <= Number(alert.target_price)
+                )
+
+                return (
+                  <div 
+                    key={alert.id} 
+                    className={`p-4 flex flex-col justify-between bg-[#111827] border rounded-2xl relative transition-all duration-300 shadow-xl ${
+                      isTriggered 
+                        ? 'border-[#00d4a8] bg-[#00d4a8]/5 ring-1 ring-[#00d4a8]/30' 
+                        : 'border-[#1e2d45] hover:border-[#00d4a8]/30'
+                    }`}
+                  >
+                    <div className="flex justify-between items-start">
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-[#00d4a8] bg-[#00d4a8]/10 px-2 py-0.5 rounded border border-[#00d4a8]/20 font-mono">
+                            {alert.ticker}
+                          </span>
+                          <span className="text-xs text-[#94a3b8] font-semibold truncate max-w-[110px]">
+                            {alert.company_name}
+                          </span>
+                        </div>
+                        
+                        <p className="text-xs text-[#f1f5f9] font-semibold">
+                          Target: <span className="text-[#94a3b8] uppercase font-bold">{alert.condition}</span>{" "}
+                          <span className="text-[#00d4a8] font-bold font-mono">₹{Number(alert.target_price).toLocaleString('en-IN')}</span>
+                        </p>
+
+                        {/* Live LTP Streaming Badge */}
+                        <div className="flex items-center gap-2 pt-1">
+                          <span className="text-[10px] text-[#94a3b8] font-mono">LTP:</span>
+                          {currPrice ? (
+                            <span className={`text-xs font-bold font-mono px-1.5 py-0.5 rounded ${
+                              liveData.direction === 'up' ? 'text-[#00d4a8] bg-[#00d4a8]/10' : 'text-[#ff4757] bg-[#ff4757]/10'
+                            }`}>
+                              ₹{currPrice.toLocaleString('en-IN')}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-[#475569] font-mono">Fetching...</span>
+                          )}
+                        </div>
                       </div>
-                      
-                      <p className="text-xs text-[#f1f5f9] font-semibold mt-3">
-                        Notify when price goes{" "}
-                        <span className="text-[#f1f5f9] font-bold uppercase">{alert.condition}</span>{" "}
-                        <span className="text-[#00d4a8] font-bold price">₹{alert.target_price}</span>
-                      </p>
+
+                      <div className="flex items-center gap-1.5">
+                        {isTriggered && (
+                          <span className="flex items-center gap-1 text-[10px] font-bold text-[#00d4a8] bg-[#00d4a8]/10 px-2 py-1 rounded-lg border border-[#00d4a8]/30 font-mono">
+                            <CheckCircle size={12} /> HIT!
+                          </span>
+                        )}
+                        <button
+                          onClick={() => handleDelete(alert.id)}
+                          className="p-1.5 rounded-lg text-[#475569] hover:text-[#ff4757] hover:bg-[#ff4757]/10 border border-transparent hover:border-[#ff4757]/20 transition-all cursor-pointer"
+                          title="Delete Alert"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </div>
 
-                    <button
-                      onClick={() => handleDelete(alert.id)}
-                      className="p-1.5 rounded-lg text-[#475569] hover:text-[#ff4757] hover:bg-[#ff4757]/10 border border-transparent hover:border-[#ff4757]/20 transition-all cursor-pointer animate-fade-in"
-                      title="Delete Alert"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    <div className="text-[10px] text-[#475569] font-semibold mt-4 border-t border-[#1e2d45]/50 pt-2 font-mono flex justify-between items-center">
+                      <span>Created: {formatDate(alert.created_at)}</span>
+                      {wsConnected && <span className="text-[#00d4a8] text-[9px]">⚡ Live</span>}
+                    </div>
                   </div>
-
-                  <div className="text-[10px] text-[#475569] font-semibold mt-4 border-t border-[#1e2d45]/50 pt-2 font-mono">
-                    Created: {formatDate(alert.created_at)}
-                  </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
