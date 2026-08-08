@@ -31,8 +31,8 @@ function computeIndicators(data) {
     })
   }
 
-  const ema20 = calcEMA(Math.min(20, Math.floor(closes.length / 2) || 1))
-  const ema50 = calcEMA(Math.min(50, Math.floor(closes.length * 0.8) || 1))
+  const ema20 = calcEMA(20)
+  const ema50 = calcEMA(50)
 
   // Calculate Bollinger Bands
   const p = Math.min(20, closes.length)
