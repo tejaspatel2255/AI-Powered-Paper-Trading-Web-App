@@ -5,6 +5,7 @@ import { Star, Trash2, ArrowUpRight, Loader2, X } from 'lucide-react';
 import TradePanel from '../components/TradePanel';
 import { API_BASE_URL } from '../config';
 import { fetchWithTimeout } from '../utils/api';
+import { useWebSocketPrices } from '../hooks/useWebSocketPrices';
 
 export default function WatchlistPage({ onSelectTicker }) {
   const { user } = useAuth();
@@ -95,6 +96,9 @@ export default function WatchlistPage({ onSelectTicker }) {
     setTradeType(type);
   };
 
+  const watchlistTickers = watchlist ? watchlist.map((s) => s.ticker) : [];
+  const { livePrices, flashingTickers, connected } = useWebSocketPrices(watchlistTickers);
+
   useEffect(() => {
     if (user) {
       fetchWatchlist();
@@ -120,11 +124,20 @@ export default function WatchlistPage({ onSelectTicker }) {
           <h1 className="text-3xl font-extrabold text-[#f1f5f9] tracking-tight flex items-center gap-2">
             <Star className="text-[#ffa502] fill-[#ffa502] animate-pulse" size={28} />
             My Watchlist
+            <span className={`w-2.5 h-2.5 rounded-full ${connected ? 'bg-[#00d4a8] animate-ping' : 'bg-gray-500'}`} title={connected ? 'WebSocket Live Stream Active' : 'Connecting...'} />
           </h1>
           <p className="text-[#94a3b8] text-sm mt-1">
-            Monitor and access your favorite Indian market equities in one click
+            Monitor and access your favorite Indian market equities in real-time
           </p>
         </div>
+        {connected && (
+          <div className="flex items-center gap-2 self-start md:self-auto">
+            <span className="text-xs px-3 py-1 rounded-full bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 font-semibold font-mono uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
+              <span className="w-2 h-2 rounded-full bg-[#00d4a8] animate-pulse"></span>
+              WebSocket Live Stream
+            </span>
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -170,6 +183,9 @@ export default function WatchlistPage({ onSelectTicker }) {
               </thead>
               <tbody className="divide-y divide-[#1e2d45]/50">
                 {watchlist.map((stock) => {
+                  const liveUpdate = livePrices[stock.ticker];
+                  const currentPrice = liveUpdate ? liveUpdate.price : stock.current_price;
+                  const flash = flashingTickers[stock.ticker];
                   const isPositive = stock.change_percent >= 0;
                   
                   return (
@@ -187,9 +203,15 @@ export default function WatchlistPage({ onSelectTicker }) {
                       <td className="py-4 px-6 text-xs text-[#94a3b8] font-semibold truncate max-w-[200px]">
                         {stock.company_name}
                       </td>
-                      <td className="py-4 px-6 text-right text-sm font-bold text-[#f1f5f9] price font-mono">
-                        ₹{typeof stock.current_price === 'number' 
-                          ? stock.current_price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) 
+                      <td className={`py-4 px-6 text-right text-sm font-bold font-mono transition-all duration-300 ${
+                        flash === 'up' 
+                          ? 'bg-emerald-500/20 text-emerald-400 rounded' 
+                          : flash === 'down' 
+                          ? 'bg-rose-500/20 text-rose-400 rounded' 
+                          : 'text-[#f1f5f9]'
+                      }`}>
+                        ₹{typeof currentPrice === 'number' 
+                          ? currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) 
                           : '0.00'}
                       </td>
                       <td className="py-4 px-6 text-right">

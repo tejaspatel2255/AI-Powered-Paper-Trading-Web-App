@@ -1,8 +1,11 @@
 import React, { useState } from 'react'
 import DividendHistoryModal from './DividendHistoryModal'
+import { useWebSocketPrices } from '../hooks/useWebSocketPrices'
 
 export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, exitingTicker }) {
   const [selectedDivTicker, setSelectedDivTicker] = useState(null)
+  const holdingsTickers = holdings ? holdings.map((h) => h.ticker) : []
+  const { livePrices, flashingTickers, connected } = useWebSocketPrices(holdingsTickers)
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-IN', {
@@ -13,9 +16,17 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
 
   return (
     <div className="p-6 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl hover:border-[#00d4a8]/30 transition-all duration-300">
-      <h3 className="text-lg font-bold text-[#f1f5f9] mb-4 font-heading">
-        Active Holdings
-      </h3>
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-lg font-bold text-[#f1f5f9] font-heading flex items-center gap-2">
+          Active Holdings
+          <span className={`w-2 h-2 rounded-full ${connected ? 'bg-[#00d4a8] animate-ping' : 'bg-gray-500'}`} title={connected ? 'WebSocket Live Stream Active' : 'Connecting WebSocket...'} />
+        </h3>
+        {connected && (
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 font-semibold font-mono uppercase tracking-wider">
+            ⚡ Live WS Stream
+          </span>
+        )}
+      </div>
 
       {!holdings || holdings.length === 0 ? (
         <div className="text-center py-10 px-4 bg-[#1a2234]/40 rounded-xl border border-[#1e2d45] text-[#94a3b8] text-sm flex flex-col items-center justify-center gap-2">
@@ -40,7 +51,15 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
             </thead>
             <tbody className="divide-y divide-[#1e2d45]/50 text-xs">
               {holdings.map((holding) => {
-                const isGain = holding.pnl >= 0
+                const liveData = livePrices[holding.ticker]
+                const ltp = liveData ? liveData.price : holding.currentPrice
+                const flash = flashingTickers[holding.ticker]
+                
+                const currVal = holding.quantity * ltp
+                const pnl = currVal - holding.investedValue
+                const pnlPct = holding.investedValue > 0 ? (pnl / holding.investedValue) * 100 : 0
+                const isGain = pnl >= 0
+
                 return (
                   <tr key={holding.id} className="hover:bg-[#1a2234]/40 transition-colors duration-200">
                     <td className="py-3 text-left pl-3 font-semibold text-[#f1f5f9]">
@@ -67,18 +86,24 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
                     <td className="py-3 text-right pr-3 font-medium text-[#94a3b8] price font-mono">
                       {formatCurrency(holding.avgBuyPrice)}
                     </td>
-                    <td className="py-3 text-right pr-3 font-medium text-[#94a3b8] price font-mono">
-                      {formatCurrency(holding.currentPrice)}
+                    <td className={`py-3 text-right pr-3 font-bold font-mono transition-all duration-300 ${
+                      flash === 'up' 
+                        ? 'bg-emerald-500/20 text-emerald-400 rounded' 
+                        : flash === 'down' 
+                        ? 'bg-rose-500/20 text-rose-400 rounded' 
+                        : 'text-[#f1f5f9]'
+                    }`}>
+                      {formatCurrency(ltp)}
                     </td>
                     <td className="py-3 text-right pr-3 text-[#475569] price font-mono">
                       {formatCurrency(holding.investedValue)}
                     </td>
                     <td className="py-3 text-right pr-3 font-semibold text-[#f1f5f9] price font-mono">
-                      {formatCurrency(holding.currentValue)}
+                      {formatCurrency(currVal)}
                     </td>
                     <td className={`py-3 text-right pr-3 font-bold font-mono ${isGain ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
-                      <div>{isGain ? '+' : ''}{formatCurrency(holding.pnl)}</div>
-                      <div className="text-[10px] font-medium">{isGain ? '▲' : '▼'} {(holding.pnlPercent ?? 0).toFixed(2)}%</div>
+                      <div>{isGain ? '+' : ''}{formatCurrency(pnl)}</div>
+                      <div className="text-[10px] font-medium">{isGain ? '▲' : '▼'} {pnlPct.toFixed(2)}%</div>
                     </td>
                     <td className="py-3 text-center pr-3">
                       <div className="flex items-center justify-center gap-1.5">

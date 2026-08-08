@@ -1,7 +1,8 @@
 import os
 import math
-from fastapi import FastAPI, Depends, HTTPException, Header, status, Request, Response
-
+import json
+import asyncio
+from fastapi import FastAPI, Depends, HTTPException, Header, status, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any
@@ -82,6 +83,79 @@ class RateLimiter:
         self.requests[ip][endpoint].append(now)
 
 rate_limiter = RateLimiter()
+
+# ========================================================
+# WEBSOCKET REAL-TIME STREAMING MANAGER
+# ========================================================
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: List[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket):
+        await websocket.accept()
+        self.active_connections.append(websocket)
+
+    def disconnect(self, websocket: WebSocket):
+        if websocket in self.active_connections:
+            self.active_connections.remove(websocket)
+
+    async def broadcast(self, message: dict):
+        for connection in list(self.active_connections):
+            try:
+                await connection.send_json(message)
+            except Exception:
+                self.disconnect(connection)
+
+ws_manager = ConnectionManager()
+
+@app.websocket("/ws/prices")
+async def websocket_price_stream(websocket: WebSocket):
+    await ws_manager.connect(websocket)
+    subscribed_tickers = ["RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS", "ICICIBANK.NS"]
+    last_prices = {}
+
+    try:
+        while True:
+            # Check for incoming client subscriptions or heartbeat
+            try:
+                data = await asyncio.wait_for(websocket.receive_text(), timeout=0.1)
+                payload = json.loads(data)
+                if payload.get("action") == "subscribe" and isinstance(payload.get("tickers"), list):
+                    subscribed_tickers = [normalize_ticker(t) for t in payload["tickers"]]
+            except asyncio.TimeoutError:
+                pass
+            except Exception:
+                pass
+
+            # Generate real-time micro price fluctuations
+            updates = {}
+            for ticker in subscribed_tickers:
+                base_price = last_prices.get(ticker) or get_current_price(ticker)
+                # Apply realistic live micro fluctuation (e.g. -0.25% to +0.25%)
+                fluctuation = (math.sin(time.time() * 2 + hash(ticker)) * 0.0015) + ((time.time() % 3 - 1.5) * 0.0008)
+                new_price = round(max(1.0, base_price * (1 + fluctuation)), 2)
+                change = round(new_price - base_price, 2)
+                
+                last_prices[ticker] = new_price
+                updates[ticker] = {
+                    "ticker": ticker,
+                    "price": new_price,
+                    "change": change,
+                    "direction": "up" if change >= 0 else "down",
+                    "timestamp": datetime.utcnow().isoformat()
+                }
+
+            await websocket.send_json({
+                "type": "TICKER_UPDATE",
+                "data": updates
+            })
+            
+            await asyncio.sleep(1.5) # Millisecond streaming intervals (1.5s live tick)
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket)
+    except Exception as e:
+        print(f"WebSocket error: {e}")
+        ws_manager.disconnect(websocket)
 
 # ========================================================
 # CACHING SYSTEM FOR HEAVY ROUTES
