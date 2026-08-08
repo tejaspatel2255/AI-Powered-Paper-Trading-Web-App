@@ -15,56 +15,114 @@ import { API_BASE_URL } from '../config'
 import { fetchWithTimeout } from '../utils/api'
 
 const SUPPORTED_STOCKS = [
+  // NIFTY 50 & Heavyweights
   { ticker: "RELIANCE.NS", name: "Reliance Industries Ltd.", sector: "Energy" },
   { ticker: "TCS.NS", name: "Tata Consultancy Services Ltd.", sector: "Technology" },
   { ticker: "INFY.NS", name: "Infosys Ltd.", sector: "Technology" },
   { ticker: "HDFCBANK.NS", name: "HDFC Bank Ltd.", sector: "Financial Services" },
   { ticker: "ICICIBANK.NS", name: "ICICI Bank Ltd.", sector: "Financial Services" },
   { ticker: "SBIN.NS", name: "State Bank of India", sector: "Financial Services" },
-  { ticker: "WIPRO.NS", name: "Wipro Ltd.", sector: "Technology" },
-  { ticker: "HCLTECH.NS", name: "HCL Technologies Ltd.", sector: "Technology" },
+  { ticker: "BHARTIARTL.NS", name: "Bharti Airtel Ltd.", sector: "Communication Services" },
+  { ticker: "ITC.NS", name: "ITC Ltd.", sector: "Consumer Defensive" },
+  { ticker: "HINDUNILVR.NS", name: "Hindustan Unilever Ltd.", sector: "Consumer Defensive" },
+  { ticker: "LARSEN.NS", name: "Larsen & Toubro Ltd.", sector: "Industrials" },
+  { ticker: "LT.NS", name: "Larsen & Toubro Ltd.", sector: "Industrials" },
+  { ticker: "AXISBANK.NS", name: "Axis Bank Ltd.", sector: "Financial Services" },
+  { ticker: "KOTAKBANK.NS", name: "Kotak Mahindra Bank Ltd.", sector: "Financial Services" },
   { ticker: "BAJFINANCE.NS", name: "Bajaj Finance Ltd.", sector: "Financial Services" },
+  { ticker: "HCLTECH.NS", name: "HCL Technologies Ltd.", sector: "Technology" },
   { ticker: "MARUTI.NS", name: "Maruti Suzuki India Ltd.", sector: "Consumer Cyclical" },
   { ticker: "TATAMOTORS.NS", name: "Tata Motors Ltd.", sector: "Consumer Cyclical" },
+  { ticker: "SUNPHARMA.NS", name: "Sun Pharmaceutical Industries", sector: "Healthcare" },
+  { ticker: "NTPC.NS", name: "NTPC Ltd.", sector: "Utilities" },
+  { ticker: "POWERGRID.NS", name: "Power Grid Corp of India", sector: "Utilities" },
+  { ticker: "ONGC.NS", name: "Oil & Natural Gas Corp Ltd.", sector: "Energy" },
+  { ticker: "TITAN.NS", name: "Titan Company Ltd.", sector: "Consumer Cyclical" },
   { ticker: "ADANIENT.NS", name: "Adani Enterprises Ltd.", sector: "Industrials" },
   { ticker: "ADANIPORTS.NS", name: "Adani Ports & SEZ Ltd.", sector: "Industrials" },
   { ticker: "ULTRACEMCO.NS", name: "UltraTech Cement Ltd.", sector: "Basic Materials" },
-  { ticker: "TITAN.NS", name: "Titan Company Ltd.", sector: "Consumer Cyclical" },
-  { ticker: "ASIANPAINT.NS", name: "Asian Paints Ltd.", sector: "Consumer Defensive" },
-  { ticker: "NESTLEIND.NS", name: "Nestle India Ltd.", sector: "Consumer Defensive" },
-  { ticker: "POWERGRID.NS", name: "Power Grid Corp of India", sector: "Utilities" },
-  { ticker: "NTPC.NS", name: "NTPC Ltd.", sector: "Utilities" },
-  { ticker: "ONGC.NS", name: "Oil & Natural Gas Corp Ltd.", sector: "Energy" },
   { ticker: "COALINDIA.NS", name: "Coal India Ltd.", sector: "Energy" },
-  { ticker: "JSWSTEEL.NS", name: "JSW Steel Ltd.", sector: "Basic Materials" },
   { ticker: "TATASTEEL.NS", name: "Tata Steel Ltd.", sector: "Basic Materials" },
+  { ticker: "JSWSTEEL.NS", name: "JSW Steel Ltd.", sector: "Basic Materials" },
   { ticker: "HINDALCO.NS", name: "Hindalco Industries Ltd.", sector: "Basic Materials" },
   { ticker: "GRASIM.NS", name: "Grasim Industries Ltd.", sector: "Basic Materials" },
-  { ticker: "DRREDDY.NS", name: "Dr. Reddy's Laboratories Ltd.", sector: "Healthcare" },
-  { ticker: "SUNPHARMA.NS", name: "Sun Pharmaceutical Industries", sector: "Healthcare" },
-  { ticker: "CIPLA.NS", name: "Cipla Ltd.", sector: "Healthcare" },
-  { ticker: "DIVISLAB.NS", name: "Divi's Laboratories Ltd.", sector: "Healthcare" },
-  { ticker: "APOLLOHOSP.NS", name: "Apollo Hospitals Enterprise Ltd.", sector: "Healthcare" },
-  { ticker: "BAJAJFINSV.NS", name: "Bajaj Finserv Ltd.", sector: "Financial Services" },
-  { ticker: "AXISBANK.NS", name: "Axis Bank Ltd.", sector: "Financial Services" },
-  { ticker: "KOTAKBANK.NS", name: "Kotak Mahindra Bank Ltd.", sector: "Financial Services" },
-  { ticker: "INDUSINDBK.NS", name: "IndusInd Bank Ltd.", sector: "Financial Services" },
-  { ticker: "HDFCLIFE.NS", name: "HDFC Life Insurance Co. Ltd.", sector: "Financial Services" },
-  { ticker: "SBILIFE.NS", name: "SBI Life Insurance Co. Ltd.", sector: "Financial Services" },
+  { ticker: "M&M.NS", name: "Mahindra & Mahindra Ltd.", sector: "Consumer Cyclical" },
+  { ticker: "BAJAJ-AUTO.NS", name: "Bajaj Auto Ltd.", sector: "Consumer Cyclical" },
+  { ticker: "EICHERMOT.NS", name: "Eicher Motors Ltd.", sector: "Consumer Cyclical" },
+  { ticker: "HEROMOTOCO.NS", name: "Hero MotoCorp Ltd.", sector: "Consumer Cyclical" },
+  { ticker: "ASIANPAINT.NS", name: "Asian Paints Ltd.", sector: "Consumer Defensive" },
+  { ticker: "NESTLEIND.NS", name: "Nestle India Ltd.", sector: "Consumer Defensive" },
   { ticker: "BRITANNIA.NS", name: "Britannia Industries Ltd.", sector: "Consumer Defensive" },
+  { ticker: "TATACONSUM.NS", name: "Tata Consumer Products Ltd.", sector: "Consumer Defensive" },
   { ticker: "DABUR.NS", name: "Dabur India Ltd.", sector: "Consumer Defensive" },
   { ticker: "GODREJCP.NS", name: "Godrej Consumer Products Ltd.", sector: "Consumer Defensive" },
   { ticker: "MARICO.NS", name: "Marico Ltd.", sector: "Consumer Defensive" },
-  { ticker: "BHARTIARTL.NS", name: "Bharti Airtel Ltd.", sector: "Communication Services" },
+  { ticker: "DRREDDY.NS", name: "Dr. Reddy's Laboratories Ltd.", sector: "Healthcare" },
+  { ticker: "CIPLA.NS", name: "Cipla Ltd.", sector: "Healthcare" },
+  { ticker: "DIVISLAB.NS", name: "Divi's Laboratories Ltd.", sector: "Healthcare" },
+  { ticker: "APOLLOHOSP.NS", name: "Apollo Hospitals Enterprise Ltd.", sector: "Healthcare" },
+  { ticker: "MANKIND.NS", name: "Mankind Pharma Ltd.", sector: "Healthcare" },
+  { ticker: "LUPIN.NS", name: "Lupin Ltd.", sector: "Healthcare" },
+  { ticker: "BAJAJFINSV.NS", name: "Bajaj Finserv Ltd.", sector: "Financial Services" },
+  { ticker: "INDUSINDBK.NS", name: "IndusInd Bank Ltd.", sector: "Financial Services" },
+  { ticker: "BANKBARODA.NS", name: "Bank of Baroda", sector: "Financial Services" },
+  { ticker: "PNB.NS", name: "Punjab National Bank", sector: "Financial Services" },
+  { ticker: "CANBK.NS", name: "Canara Bank", sector: "Financial Services" },
+  { ticker: "IDFCFIRSTB.NS", name: "IDFC First Bank Ltd.", sector: "Financial Services" },
+  { ticker: "JIOFIN.NS", name: "Jio Financial Services Ltd.", sector: "Financial Services" },
+  { ticker: "HDFCLIFE.NS", name: "HDFC Life Insurance Co. Ltd.", sector: "Financial Services" },
+  { ticker: "SBILIFE.NS", name: "SBI Life Insurance Co. Ltd.", sector: "Financial Services" },
+  { ticker: "ICICIPRULI.NS", name: "ICICI Prudential Life Insurance", sector: "Financial Services" },
+  { ticker: "REC.NS", name: "REC Ltd.", sector: "Financial Services" },
+  { ticker: "PFC.NS", name: "Power Finance Corp Ltd.", sector: "Financial Services" },
+  { ticker: "SHRIRAMFIN.NS", name: "Shriram Finance Ltd.", sector: "Financial Services" },
+  { ticker: "CHOLAFIN.NS", name: "Cholamandalam Investment", sector: "Financial Services" },
+  { ticker: "WIPRO.NS", name: "Wipro Ltd.", sector: "Technology" },
   { ticker: "TECHM.NS", name: "Tech Mahindra Ltd.", sector: "Technology" },
   { ticker: "LTIM.NS", name: "LTIMindtree Ltd.", sector: "Technology" },
   { ticker: "MPHASIS.NS", name: "Mphasis Ltd.", sector: "Technology" },
   { ticker: "PERSISTENT.NS", name: "Persistent Systems Ltd.", sector: "Technology" },
-  { ticker: "TATACONSUM.NS", name: "Tata Consumer Products Ltd.", sector: "Consumer Defensive" },
-  { ticker: "ITC.NS", name: "ITC Ltd.", sector: "Consumer Defensive" },
-  { ticker: "HINDUNILVR.NS", name: "Hindustan Unilever Ltd.", sector: "Consumer Defensive" },
-  { ticker: "EICHERMOT.NS", name: "Eicher Motors Ltd.", sector: "Consumer Cyclical" },
-  { ticker: "HEROMOTOCO.NS", name: "Hero MotoCorp Ltd.", sector: "Consumer Cyclical" },
+  { ticker: "COFORGE.NS", name: "Coforge Ltd.", sector: "Technology" },
+  { ticker: "TATAELXSI.NS", name: "Tata Elxsi Ltd.", sector: "Technology" },
+  { ticker: "TRENT.NS", name: "Trent Ltd. (Tata)", sector: "Consumer Cyclical" },
+  { ticker: "ZOMATO.NS", name: "Zomato Ltd.", sector: "Consumer Cyclical" },
+  { ticker: "PAYTM.NS", name: "One97 Communications (Paytm)", sector: "Financial Services" },
+  { ticker: "POLICYBZR.NS", name: "PB Fintech (PolicyBazaar)", sector: "Financial Services" },
+  { ticker: "NYKAA.NS", name: "FSN E-Commerce (Nykaa)", sector: "Consumer Cyclical" },
+  { ticker: "DELHIVERY.NS", name: "Delhivery Ltd.", sector: "Industrials" },
+  { ticker: "DMART.NS", name: "Avenue Supermarts (DMart)", sector: "Consumer Defensive" },
+  { ticker: "HAL.NS", name: "Hindustan Aeronautics Ltd.", sector: "Industrials" },
+  { ticker: "BEL.NS", name: "Bharat Electronics Ltd.", sector: "Industrials" },
+  { ticker: "MAZDOCK.NS", name: "Mazagon Dock Shipbuilders", sector: "Industrials" },
+  { ticker: "COCHINSHIP.NS", name: "Cochin Shipyard Ltd.", sector: "Industrials" },
+  { ticker: "IRCTC.NS", name: "IRCTC Ltd.", sector: "Consumer Services" },
+  { ticker: "IRFC.NS", name: "Indian Railway Finance Corp", sector: "Financial Services" },
+  { ticker: "RVNL.NS", name: "Rail Vikas Nigam Ltd.", sector: "Industrials" },
+  { ticker: "BHEL.NS", name: "Bharat Heavy Electricals Ltd.", sector: "Industrials" },
+  { ticker: "DLF.NS", name: "DLF Ltd.", sector: "Real Estate" },
+  { ticker: "LODHA.NS", name: "Macrotech Developers (Lodha)", sector: "Real Estate" },
+  { ticker: "GODREJPROP.NS", name: "Godrej Properties Ltd.", sector: "Real Estate" },
+  { ticker: "OBEROIRLTY.NS", name: "Oberoi Realty Ltd.", sector: "Real Estate" },
+  { ticker: "IOC.NS", name: "Indian Oil Corp Ltd.", sector: "Energy" },
+  { ticker: "BPCL.NS", name: "Bharat Petroleum Corp Ltd.", sector: "Energy" },
+  { ticker: "HPCL.NS", name: "Hindustan Petroleum Corp Ltd.", sector: "Energy" },
+  { ticker: "GAIL.NS", name: "GAIL (India) Ltd.", sector: "Utilities" },
+  { ticker: "ADANIGREEN.NS", name: "Adani Green Energy Ltd.", sector: "Utilities" },
+  { ticker: "ADANIPOWER.NS", name: "Adani Power Ltd.", sector: "Utilities" },
+  { ticker: "TATAPOWER.NS", name: "Tata Power Co. Ltd.", sector: "Utilities" },
+  { ticker: "SUZLON.NS", name: "Suzlon Energy Ltd.", sector: "Utilities" },
+  { ticker: "PIDILITIND.NS", name: "Pidilite Industries Ltd.", sector: "Basic Materials" },
+  { ticker: "SIEMENS.NS", name: "Siemens Ltd.", sector: "Industrials" },
+  { ticker: "ABB.NS", name: "ABB India Ltd.", sector: "Industrials" },
+  { ticker: "HAVELLS.NS", name: "Havells India Ltd.", sector: "Industrials" },
+  { ticker: "POLYCAB.NS", name: "Polycab India Ltd.", sector: "Industrials" },
+  { ticker: "KEI.NS", name: "KEI Industries Ltd.", sector: "Industrials" },
+  { ticker: "VARUN.NS", name: "Varun Beverages Ltd. (VBL)", sector: "Consumer Defensive" },
+  { ticker: "VBL.NS", name: "Varun Beverages Ltd.", sector: "Consumer Defensive" },
+  { ticker: "VBL.NS", name: "Varun Beverages Ltd.", sector: "Consumer Defensive" },
+  { ticker: "TATACOMM.NS", name: "Tata Communications Ltd.", sector: "Communication Services" },
+  { ticker: "VOLTAS.NS", name: "Voltas Ltd.", sector: "Industrials" },
+  { ticker: "DIXON.NS", name: "Dixon Technologies Ltd.", sector: "Industrials" },
 ];
 
 
@@ -671,34 +729,46 @@ export default function DashboardPage({ initialTicker }) {
                   stock.ticker.toLowerCase().includes(searchQuery.toLowerCase()) ||
                   stock.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                   stock.sector.toLowerCase().includes(searchQuery.toLowerCase())
-                ).length > 0 ? (
-                  SUPPORTED_STOCKS.filter(stock => 
-                    stock.ticker.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    stock.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    stock.sector.toLowerCase().includes(searchQuery.toLowerCase())
-                  ).map(stock => (
-                    <button
-                      key={stock.ticker}
-                      type="button"
-                      onClick={() => {
-                        selectTicker(stock.ticker)
-                        setShowSuggestions(false)
-                      }}
-                      className="w-full text-left px-5 py-3 hover:bg-[#1e2d45] flex items-center justify-between border-b border-[#1e2d45]/50 last:border-b-0 cursor-pointer transition-colors"
-                    >
-                      <div className="flex flex-col">
-                        <span className="text-white font-bold">{stock.ticker.replace('.NS', '')}</span>
-                        <span className="text-xs text-[#94a3b8]">{stock.name}</span>
-                      </div>
-                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#00d4a8]/10 text-[#00d4a8]">
-                        {stock.sector}
+                ).map(stock => (
+                  <button
+                    key={stock.ticker}
+                    type="button"
+                    onClick={() => {
+                      selectTicker(stock.ticker)
+                      setShowSuggestions(false)
+                    }}
+                    className="w-full text-left px-5 py-3 hover:bg-[#1e2d45] flex items-center justify-between border-b border-[#1e2d45]/50 last:border-b-0 cursor-pointer transition-colors"
+                  >
+                    <div className="flex flex-col">
+                      <span className="text-white font-bold">{stock.ticker.replace('.NS', '').replace('.BO', '')}</span>
+                      <span className="text-xs text-[#94a3b8]">{stock.name}</span>
+                    </div>
+                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#00d4a8]/10 text-[#00d4a8]">
+                      {stock.sector}
+                    </span>
+                  </button>
+                ))}
+
+                {/* Direct Search option for any stock not in top preset list */}
+                {searchQuery.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      fetchStockData(searchQuery.trim())
+                      setShowSuggestions(false)
+                    }}
+                    className="w-full text-left px-5 py-3 bg-[#1a2234]/80 hover:bg-[#1e2d45] flex items-center justify-between border-t border-[#00d4a8]/20 cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Search size={14} className="text-[#00d4a8]" />
+                      <span className="text-xs font-bold text-[#00d4a8]">
+                        Search live ticker "{searchQuery.trim().toUpperCase()}"
                       </span>
-                    </button>
-                  ))
-                ) : (
-                  <div className="px-5 py-4 text-center text-xs text-[#94a3b8]">
-                    No matching stocks. Try typing RELIANCE, TCS, or INFY.
-                  </div>
+                    </div>
+                    <span className="text-[10px] bg-[#00d4a8]/10 text-[#00d4a8] px-2 py-0.5 rounded font-mono font-bold">
+                      ANY STOCK / NSE / BSE / GLOBAL
+                    </span>
+                  </button>
                 )}
               </div>
             )}
@@ -1216,6 +1286,67 @@ export default function DashboardPage({ initialTicker }) {
         </div>
       )}
  
+      {/* View All Stocks Modal */}
+      {showAllStocksModal && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-6 max-w-3xl w-full text-white shadow-2xl flex flex-col max-h-[85vh]">
+            <div className="flex justify-between items-center pb-4 border-b border-[#1e2d45]">
+              <div>
+                <h3 className="text-xl font-bold text-[#f1f5f9] flex items-center gap-2">
+                  <List className="text-[#00d4a8]" size={20} />
+                  Indian Equities & Market Directory ({SUPPORTED_STOCKS.length}+ Preset Companies)
+                </h3>
+                <p className="text-xs text-[#94a3b8] mt-1">
+                  Click any stock to load real-time candlestick charts and technical analysis. You can also type ANY custom stock symbol directly in the main search bar above.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowAllStocksModal(false)}
+                className="p-2 rounded-lg bg-[#1a2234] hover:bg-[#1e2d45] text-[#94a3b8] hover:text-white transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-4 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-slate-800">
+              {SUPPORTED_STOCKS.map((stock) => (
+                <button
+                  key={stock.ticker}
+                  onClick={() => {
+                    selectTicker(stock.ticker)
+                    setShowAllStocksModal(false)
+                  }}
+                  className="p-3 bg-[#1a2234] hover:bg-[#1e2d45] border border-[#1e2d45] hover:border-[#00d4a8]/40 rounded-xl text-left transition-all cursor-pointer group flex flex-col justify-between"
+                >
+                  <div className="flex justify-between items-start">
+                    <span className="font-mono font-bold text-sm text-[#00d4a8] group-hover:text-white transition-colors">
+                      {stock.ticker.replace('.NS', '').replace('.BO', '')}
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#00d4a8]/10 text-[#00d4a8] font-semibold">
+                      {stock.sector}
+                    </span>
+                  </div>
+                  <span className="text-xs text-[#94a3b8] mt-2 line-clamp-1 font-medium">
+                    {stock.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <div className="pt-4 border-t border-[#1e2d45] flex justify-between items-center text-xs text-[#94a3b8]">
+              <span>Need another company? Type any symbol like <code className="text-[#00d4a8] bg-[#1a2234] px-1.5 py-0.5 rounded font-mono">TATASTEEL</code> or <code className="text-[#00d4a8] bg-[#1a2234] px-1.5 py-0.5 rounded font-mono">TSLA</code> into search!</span>
+              <button
+                onClick={() => setShowAllStocksModal(false)}
+                className="px-5 py-2 bg-[#00d4a8] text-[#0a0f1e] font-bold rounded-xl hover:bg-[#00c896] transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   )
 }
