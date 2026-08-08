@@ -68,12 +68,26 @@ export default function AIPortfolioAuditModal({ isOpen, onClose, auditData, load
                   <div className="text-3xl font-extrabold font-mono mt-1 text-[#f1f5f9]">
                     {auditData.diversification_score}<span className="text-sm text-[#94a3b8]">/100</span>
                   </div>
-                  <span className="text-[11px] text-[#00d4a8] font-medium block mt-1">
-                    {auditData.diversification_score >= 70 ? '🟢 Well Diversified' : auditData.diversification_score >= 45 ? '🟡 Moderate Spread' : '🔴 High Concentration Risk'}
+                  <span className={`text-[11px] font-medium block mt-1 ${
+                    auditData.diversification_score >= 70 ? 'text-[#00d4a8]' : auditData.diversification_score >= 45 ? 'text-[#f59e0b]' : 'text-[#ff4757]'
+                  }`}>
+                    {auditData.diversification_score >= 70 
+                      ? '🟢 Well Diversified' 
+                      : auditData.diversification_score >= 45 
+                      ? '🟡 Moderate Spread' 
+                      : auditData.diversification_score === 0
+                      ? '⚪ Un-deployed Capital'
+                      : '🔴 High Concentration Risk'}
                   </span>
                 </div>
                 
-                <div className="w-16 h-16 rounded-full bg-[#111827] border-4 flex items-center justify-center font-bold text-lg font-mono border-[#00d4a8] text-[#00d4a8]">
+                <div className={`w-16 h-16 rounded-full bg-[#111827] border-4 flex items-center justify-center font-bold text-lg font-mono ${
+                  auditData.diversification_score >= 70 
+                    ? 'border-[#00d4a8] text-[#00d4a8]' 
+                    : auditData.diversification_score >= 45 
+                    ? 'border-[#f59e0b] text-[#f59e0b]' 
+                    : 'border-[#ff4757] text-[#ff4757]'
+                }`}>
                   {auditData.diversification_score}%
                 </div>
               </div>
@@ -82,7 +96,9 @@ export default function AIPortfolioAuditModal({ isOpen, onClose, auditData, load
               <div className="bg-[#1a2234] border border-[#1e2d45] rounded-2xl p-4 flex flex-col justify-between">
                 <div>
                   <span className="text-xs text-[#94a3b8] font-medium block">Portfolio Health Rating</span>
-                  <p className="text-base font-bold text-[#00d4a8] mt-1 tracking-tight">
+                  <p className={`text-base font-bold mt-1 tracking-tight ${
+                    auditData.diversification_score >= 70 ? 'text-[#00d4a8]' : auditData.diversification_score >= 45 ? 'text-[#f59e0b]' : 'text-[#3b82f6]'
+                  }`}>
                     {auditData.health_rating}
                   </p>
                 </div>
