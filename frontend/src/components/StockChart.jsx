@@ -13,7 +13,7 @@ import {
 
 // Custom shape component to render candlestick body and high/low wicks
 const CandlestickShape = (props) => {
-  const { x, y, width, height, payload } = props
+  const { x, y, width, height, payload, yDomain } = props
   if (!payload || payload.open === undefined || payload.close === undefined || payload.high === undefined || payload.low === undefined) {
     return null
   }
@@ -28,14 +28,23 @@ const CandlestickShape = (props) => {
   
   const maxVal = Math.max(open, close)
   const minVal = Math.min(open, close)
-  const bodyRange = maxVal - minVal
   
-  // Scale factor: pixels per price unit for this candle bar
-  const priceToPx = bodyRange > 0 ? (height || 2) / bodyRange : 1
-  
-  // Calculate top of high wick and bottom of low wick relative to the body box (y, y+height)
-  const highWickY = y - Math.max(0, (high - maxVal) * priceToPx)
-  const lowWickY = (y + (height || 2)) + Math.max(0, (minVal - low) * priceToPx)
+  // Calculate relative pixel offsets for high and low wicks
+  let highWickY = y
+  let lowWickY = y + (height || 2)
+
+  if (yDomain && yDomain[1] > yDomain[0]) {
+    // Exact SVG canvas Y coordinate calculation using YAxis domain range
+    const domainRange = yDomain[1] - yDomain[0]
+    const bodyPx = height || 2
+    const priceRange = maxVal - minVal
+    
+    if (priceRange > 0) {
+      const pxPerUnit = bodyPx / priceRange
+      highWickY = y - (high - maxVal) * pxPerUnit
+      lowWickY = (y + bodyPx) + (minVal - low) * pxPerUnit
+    }
+  }
   
   const centerX = x + width / 2
   const candleHeight = Math.max(height, 2)
@@ -173,7 +182,7 @@ export default function StockChart({ chartData, isUp }) {
             <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }} />
             <Bar 
               dataKey="openCloseRange" 
-              shape={<CandlestickShape />}
+              shape={(props) => <CandlestickShape {...props} yDomain={yDomain} />}
             />
           </BarChart>
         </ResponsiveContainer>

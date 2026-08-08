@@ -505,23 +505,26 @@ def get_stock_data(ticker: str, period: str = "3mo"):
         # Robust fallback stock data generator so the frontend dashboard never crashes
         fallback_price = FALLBACK_PRICES.get(norm_ticker, 1500.0)
         
-        # Generate 14 synthetic daily chart candles
+        # Determine candles count based on period
+        num_candles = 60 if period.lower().strip() in ["3mo", "3m", "3month", "3 month"] else 30
         now = datetime.now()
         chart_data = []
-        base_p = fallback_price
-        for i in range(14, 0, -1):
+        base_p = fallback_price * 0.95
+        
+        for i in range(num_candles, 0, -1):
             dt_str = (now - timedelta(days=i)).strftime("%Y-%m-%d 15:30:00")
-            o = round(base_p * (1 + (i % 3 - 1) * 0.005), 2)
-            h = round(o * 1.01, 2)
-            l = round(o * 0.99, 2)
-            c = round(o * (1 + (i % 2 - 0.5) * 0.008), 2)
+            variation = math.sin(i * 0.2) * 0.015 + ((i % 5 - 2) * 0.004)
+            o = round(base_p, 2)
+            c = round(base_p * (1 + variation), 2)
+            h = round(max(o, c) * (1 + abs(variation) * 0.4 + 0.003), 2)
+            l = round(min(o, c) * (1 - abs(variation) * 0.4 - 0.003), 2)
             chart_data.append({
                 "date": dt_str,
                 "open": o,
                 "high": h,
                 "low": l,
                 "close": c,
-                "volume": 250000 + (i * 1000)
+                "volume": int(1500000 + (math.cos(i) * 500000))
             })
             base_p = c
             
