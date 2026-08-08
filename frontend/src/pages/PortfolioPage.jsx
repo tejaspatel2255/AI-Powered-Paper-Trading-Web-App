@@ -20,6 +20,9 @@ export default function PortfolioPage({ onSelectTicker }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
+  // Share Card Modal State
+  const [showShareCard, setShowShareCard] = useState(false)
+
   // AI Portfolio Audit State
   const [showAuditModal, setShowAuditModal] = useState(false)
   const [auditData, setAuditData] = useState(null)
