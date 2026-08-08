@@ -383,7 +383,10 @@ export default function DashboardPage({ initialTicker }) {
       '1W': '1wk',
       '1M': '1mo',
       '3M': '3mo',
-      '6M': '6mo'
+      '6M': '6mo',
+      '1Y': '1y',
+      '5Y': '5y',
+      'MAX': 'max'
     }
     const resolvedPeriod = periodMap[activePeriodParam] || '3mo'
     const cacheKey = `stocksensei_stock_${tickerToFetch}_${resolvedPeriod}`
@@ -1113,7 +1116,7 @@ export default function DashboardPage({ initialTicker }) {
  
               {/* Chart Period Selector */}
               <div className="flex gap-2 mb-3 flex-wrap">
-                {['Current Day', '1D', '1W', '1M', '3M', '6M'].map(period => (
+                {['Current Day', '1D', '1W', '1M', '3M', '6M', '1Y', '5Y', 'MAX'].map(period => (
                   <button
                     key={period}
                     onClick={() => {

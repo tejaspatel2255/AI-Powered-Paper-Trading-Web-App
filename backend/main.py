@@ -483,6 +483,15 @@ def get_stock_data(ticker: str, period: str = "3mo"):
         elif p in ["6mo", "6m", "6month", "6 month"]:
             yf_period = "6mo"
             yf_interval = "1d"
+        elif p in ["1yr", "1y", "1year", "1 year"]:
+            yf_period = "1y"
+            yf_interval = "1wk"
+        elif p in ["5yr", "5y", "5year", "5 year"]:
+            yf_period = "5y"
+            yf_interval = "1wk"
+        elif p in ["max", "all"]:
+            yf_period = "max"
+            yf_interval = "1mo"
 
         hist = stock.history(period=yf_period, interval=yf_interval)
         hist = hist.dropna(subset=['Close'])
@@ -581,7 +590,13 @@ def get_stock_data(ticker: str, period: str = "3mo"):
         fallback_price = FALLBACK_PRICES.get(norm_ticker, 1500.0)
         
         # Determine candles count based on period
-        num_candles = 60 if period.lower().strip() in ["3mo", "3m", "3month", "3 month"] else 30
+        p_clean = period.lower().strip()
+        if p_clean in ["1yr", "1y", "1year", "1 year", "5yr", "5y", "5year", "5 year", "max", "all"]:
+            num_candles = 100
+        elif p_clean in ["3mo", "3m", "3month", "3 month", "6mo", "6m", "6month", "6 month"]:
+            num_candles = 60
+        else:
+            num_candles = 30
         now = datetime.now()
         chart_data = []
         base_p = fallback_price * 0.95
