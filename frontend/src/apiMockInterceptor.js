@@ -496,6 +496,36 @@ const handleMockRoute = async (urlStr, init) => {
     });
   }
 
+  if (path === '/api/user/active-challenges') {
+    try {
+      let { data: participants } = await supabase.from("challenge_participants").select("challenge_id, challenges!inner(id, title, description, challenge_type, target_tickers, is_active)").eq("user_id", userId);
+      if (participants && participants.length > 0) {
+        const activeList = participants
+          .filter(p => p.challenges && p.challenges.is_active !== false)
+          .map(p => ({
+            id: p.challenges.id || p.challenge_id,
+            title: p.challenges.title,
+            description: p.challenges.description,
+            challenge_type: p.challenges.challenge_type,
+            target_tickers: p.challenges.target_tickers || []
+          }));
+        return jsonResponse(activeList);
+      }
+    } catch (e) {
+      console.error("Mock active challenges error:", e);
+    }
+    return jsonResponse([]);
+  }
+
+  if (path === '/api/challenges') {
+    try {
+      let { data: challenges } = await supabase.from("challenges").select("*").eq("is_active", true);
+      return jsonResponse(challenges || []);
+    } catch (e) {
+      return jsonResponse([]);
+    }
+  }
+
   if (path === '/api/trades') {
     let { data: portfolios } = await supabase.from("portfolios").select("id").eq("user_id", userId);
     const portfolioId = portfolios?.[0]?.id;

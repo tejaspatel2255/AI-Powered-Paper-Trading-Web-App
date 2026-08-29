@@ -54,33 +54,42 @@ groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 # ========================================================
 class RateLimiter:
     def __init__(self):
-        # Dictionary structure: {ip: {endpoint: [timestamps]}}
+        # Dictionary structure: {key: {endpoint: [timestamps]}}
         self.requests = {}
 
-    def check_limit(self, ip: str, endpoint: str, limit: int, window: int = 60):
+    def check_limit(self, key: str, endpoint: str, limit: int, window: int = 60):
         now = time.time()
-        if ip not in self.requests:
-            self.requests[ip] = {}
-        if endpoint not in self.requests[ip]:
-            self.requests[ip][endpoint] = []
+        if key not in self.requests:
+            self.requests[key] = {}
+        if endpoint not in self.requests[key]:
+            self.requests[key][endpoint] = []
             
         # Prune timestamps older than window (60s)
-        self.requests[ip][endpoint] = [t for t in self.requests[ip][endpoint] if now - t < window]
+        self.requests[key][endpoint] = [t for t in self.requests[key][endpoint] if now - t < window]
         
         # Check limit
-        if len(self.requests[ip][endpoint]) >= limit:
-            oldest = self.requests[ip][endpoint][0]
+        if len(self.requests[key][endpoint]) >= limit:
+            oldest = self.requests[key][endpoint][0]
             retry_after = int(window - (now - oldest))
             if retry_after <= 0:
                 retry_after = 1
+            print(f"[TRADE_VALIDATION_REJECTED] check=rate_limiter key={key} endpoint={endpoint} retry_after={retry_after}")
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail=f"Rate limit exceeded. Please try again after {retry_after} seconds.",
-                headers={"Retry-After": str(retry_after)}
+                headers={
+                    "Retry-After": str(retry_after),
+                    "X-Debug-Rejected-By": "rate_limiter"
+                }
             )
-            
-        # Add current timestamp
-        self.requests[ip][endpoint].append(now)
+
+    def record_hit(self, key: str, endpoint: str):
+        now = time.time()
+        if key not in self.requests:
+            self.requests[key] = {}
+        if endpoint not in self.requests[key]:
+            self.requests[key][endpoint] = []
+        self.requests[key][endpoint].append(now)
 
 rate_limiter = RateLimiter()
 
@@ -725,19 +734,22 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     qty = trade.quantity
     
     if trade_type not in ["BUY", "SELL"]:
-        raise HTTPException(status_code=400, detail="Invalid trade_type.")
+        print(f"[TRADE_VALIDATION_REJECTED] check=request_validation user_id={user_id} ticker={norm_ticker} reason=invalid_trade_type")
+        raise HTTPException(status_code=400, detail="Invalid trade_type.", headers={"X-Debug-Rejected-By": "request_validation"})
         
-    # Rate limit check dynamically per trade_type (BUY vs SELL)
-    client_ip = request.client.host
+    # Rate limit check (using user-scoped key) - checks if user ALREADY exceeded limit
+    client_ip = getattr(getattr(request, 'client', None), 'host', '127.0.0.1')
+    rate_key = f"{user_id}:{client_ip}"
     endpoint = f"/api/trade/{trade_type.lower()}"
-    rate_limiter.check_limit(client_ip, endpoint, limit=3)
+    rate_limiter.check_limit(rate_key, endpoint, limit=3)
         
     price = get_current_price(norm_ticker)
     total_cost = price * qty
     
     portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
     if not portfolio_res.data:
-        raise HTTPException(status_code=404, detail="Portfolio not found.")
+        print(f"[TRADE_VALIDATION_REJECTED] check=portfolio_exists user_id={user_id} ticker={norm_ticker} reason=portfolio_not_found")
+        raise HTTPException(status_code=404, detail="Portfolio not found.", headers={"X-Debug-Rejected-By": "portfolio_check"})
         
     portfolio = portfolio_res.data[0]
     portfolio_id = portfolio["id"]
@@ -750,28 +762,38 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     if trade_type == "BUY":
         try:
             active_parts = db.table("challenge_participants")\
-                .select("challenge_id, challenges!inner(title, challenge_type, target_tickers)")\
+                .select("challenge_id, challenges!inner(title, challenge_type, target_tickers, is_active)")\
                 .eq("user_id", user_id)\
                 .execute().data or []
                 
             for pt in active_parts:
-                ch_info = pt["challenges"]
-                ch_type = ch_info["challenge_type"]
-                allowed_tickers = ch_info["target_tickers"] or []
-                ch_title = ch_info["title"]
+                ch_info = pt.get("challenges") or {}
+                if not ch_info.get("is_active", True):
+                    continue
+
+                ch_type = ch_info.get("challenge_type")
+                allowed_tickers = ch_info.get("target_tickers") or []
+                ch_title = ch_info.get("title")
                 
                 if ch_type == "sector_restricted":
                     if norm_ticker not in allowed_tickers:
+                        detail_msg = f"Trade blocked. '{norm_ticker}' is not allowed in active challenge '{ch_title}'."
+                        print(f"[TRADE_VALIDATION_REJECTED] check=challenge_sector user_id={user_id} ticker={norm_ticker} detail={detail_msg}")
                         raise HTTPException(
                             status_code=400,
-                            detail=f"Trade blocked. '{norm_ticker}' is not allowed in active challenge '{ch_title}'."
+                            detail=detail_msg,
+                            headers={"X-Debug-Rejected-By": "challenge_sector_check"}
                         )
                 elif ch_type == "signal_restricted":
-                    sig_res = train_and_predict_signal(norm_ticker)
-                    if sig_res.get("signal") != "BUY":
+                    sig_res = get_stock_ai_signal(norm_ticker)
+                    current_sig = sig_res.get("signal") if isinstance(sig_res, dict) else None
+                    if current_sig != "BUY":
+                        detail_msg = f"Trade blocked. Active challenge '{ch_title}' only allows trading stocks with an AI BUY signal."
+                        print(f"[TRADE_VALIDATION_REJECTED] check=challenge_signal user_id={user_id} ticker={norm_ticker} current_signal={current_sig} detail={detail_msg}")
                         raise HTTPException(
                             status_code=400,
-                            detail=f"Trade blocked. Active challenge '{ch_title}' only allows trading stocks with an AI BUY signal."
+                            detail=detail_msg,
+                            headers={"X-Debug-Rejected-By": "challenge_signal_check"}
                         )
         except HTTPException:
             raise
@@ -780,11 +802,27 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
 
     if trade_type == "BUY":
         if cash < total_cost:
+            detail_msg = "Insufficient virtual cash."
+            print(f"[TRADE_VALIDATION_REJECTED] check=cash_balance user_id={user_id} ticker={norm_ticker} detail={detail_msg}")
             raise HTTPException(
                 status_code=400, 
-                detail=f"Insufficient virtual cash."
+                detail=detail_msg,
+                headers={"X-Debug-Rejected-By": "cash_balance_check"}
+            )
+    elif trade_type == "SELL":
+        if not holding or float(holding["quantity"]) < qty:
+            detail_msg = "Insufficient stock quantity."
+            print(f"[TRADE_VALIDATION_REJECTED] check=stock_quantity user_id={user_id} ticker={norm_ticker} detail={detail_msg}")
+            raise HTTPException(
+                status_code=400, 
+                detail=detail_msg,
+                headers={"X-Debug-Rejected-By": "stock_quantity_check"}
             )
             
+    # Record rate limit hit ONLY after all trade validation checks have passed successfully
+    rate_limiter.record_hit(rate_key, endpoint)
+            
+    if trade_type == "BUY":
         new_cash = cash - total_cost
         
         if holding:
@@ -807,13 +845,6 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
             }).execute()
             
     elif trade_type == "SELL":
-        if not holding or float(holding["quantity"]) < qty:
-            held_qty = float(holding["quantity"]) if holding else 0.0
-            raise HTTPException(
-                status_code=400, 
-                detail=f"Insufficient stock quantity."
-            )
-            
         new_cash = cash + total_cost
         curr_qty = float(holding["quantity"])
         new_qty = curr_qty - qty
@@ -3308,6 +3339,30 @@ def seed_challenges():
         print("Challenges seeded successfully")
     except Exception as e:
         print(f"Seed challenges error: {e}")
+
+@app.get("/api/user/active-challenges")
+def get_user_active_challenges(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
+    try:
+        active_parts = db.table("challenge_participants")\
+            .select("challenge_id, challenges!inner(id, title, description, challenge_type, target_tickers, is_active)")\
+            .eq("user_id", user_id)\
+            .execute().data or []
+            
+        result = []
+        for pt in active_parts:
+            ch = pt.get("challenges")
+            if ch and ch.get("is_active", True):
+                result.append({
+                    "id": ch.get("id") or pt.get("challenge_id"),
+                    "title": ch.get("title", "Active Challenge"),
+                    "description": ch.get("description", ""),
+                    "challenge_type": ch.get("challenge_type"),
+                    "target_tickers": ch.get("target_tickers") or []
+                })
+        return result
+    except Exception as e:
+        print(f"Error fetching user active challenges: {e}")
+        return []
 
 @app.get("/api/challenges")
 def get_challenges():

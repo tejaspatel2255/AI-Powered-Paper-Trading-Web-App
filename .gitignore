@@ -27,6 +27,8 @@ backend/venv/
 backend/.venv/
 env/
 backend/env/
+*.egg-info/
+.eggs/
 
 # ========================================================
 # Environment Variables & Secrets — NEVER commit these
@@ -36,10 +38,11 @@ backend/env/
 !.env.example
 frontend/.env
 frontend/.env.*
-!frontend/.env.example
+frontend/.env.local
+!.frontend/.env.example
 backend/.env
 backend/.env.*
-!backend/.env.example
+!.backend/.env.example
 .secrets
 *.key
 *.pem
@@ -92,4 +95,3 @@ backend/test_endpoints.py
 backend/test_ai_engine.py
 scratch/
 *.scratch
-

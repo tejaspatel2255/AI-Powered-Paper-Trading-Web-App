@@ -8,6 +8,7 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
   const [quantity, setQuantity] = useState(1)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState(null) // { type: 'success' | 'error', text: string }
+  const [activeChallenges, setActiveChallenges] = useState([])
 
   // Reset states when ticker changes
   useEffect(() => {
@@ -15,6 +16,29 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
     setMessage(null)
     setTradeType(initialType)
   }, [stock?.ticker, initialType])
+
+  // Fetch active challenges user has joined
+  useEffect(() => {
+    const fetchActiveChallenges = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        const token = session?.access_token
+        if (!token) return
+
+        const realFetch = window.__ss_original_fetch || window.fetch
+        const res = await realFetch(`${API_BASE_URL}/api/user/active-challenges`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        if (res.ok) {
+          const data = await res.json()
+          setActiveChallenges(data || [])
+        }
+      } catch (err) {
+        console.error("Failed to load active challenges:", err)
+      }
+    }
+    fetchActiveChallenges()
+  }, [])
 
   if (!stock || !portfolio) return null
 
@@ -93,9 +117,70 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
   return (
     <div className="bg-[#111827] border border-[#1e2d45] p-4 sm:p-6 rounded-2xl shadow-xl flex flex-col self-start w-full min-w-0 overflow-hidden">
       <div>
-        <h3 className="text-lg font-bold text-[#f1f5f9] mb-5">
+        <h3 className="text-lg font-bold text-[#f1f5f9] mb-4">
           Order Window
         </h3>
+
+        {/* Active Challenges Banner */}
+        {activeChallenges.length > 0 && (
+          <div className="mb-5 p-3.5 bg-[#1a2234] border border-[#1e2d45] rounded-xl space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#f1f5f9] flex items-center gap-1.5 uppercase tracking-wide">
+                🏆 Active Challenge{activeChallenges.length > 1 ? 's' : ''} ({activeChallenges.length})
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-[#00d4a8]/10 text-[#00d4a8] font-mono font-semibold">
+                Rules Enforced
+              </span>
+            </div>
+            
+            <div className="space-y-2">
+              {activeChallenges.map((ch) => {
+                let isCompliant = true
+                let statusReason = ""
+
+                if (ch.challenge_type === 'sector_restricted') {
+                  const allowed = (ch.target_tickers || []).includes(stock.ticker)
+                  isCompliant = allowed
+                  statusReason = allowed 
+                    ? `✓ '${stock.ticker}' is allowed in target list` 
+                    : `✕ '${stock.ticker}' not in target list (${(ch.target_tickers || []).map(t => t.replace('.NS','')).join(', ')})`
+                } else if (ch.challenge_type === 'signal_restricted') {
+                  const signalIsBuy = stock.signal === 'BUY'
+                  isCompliant = signalIsBuy
+                  statusReason = signalIsBuy 
+                    ? `✓ AI BUY Signal active` 
+                    : `✕ Requires AI BUY signal (Current: ${stock.signal || 'HOLD/SELL'})`
+                }
+
+                return (
+                  <div 
+                    key={ch.id || ch.title} 
+                    className={`p-2.5 rounded-lg border text-xs flex flex-col gap-1 ${
+                      isCompliant 
+                        ? 'bg-[#00d4a8]/5 border-[#00d4a8]/30 text-[#f1f5f9]' 
+                        : 'bg-[#ff4757]/5 border-[#ff4757]/30 text-[#f1f5f9]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-semibold">
+                      <span className="text-white font-bold">{ch.title}</span>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        isCompliant ? 'bg-[#00d4a8]/20 text-[#00d4a8]' : 'bg-[#ff4757]/20 text-[#ff4757]'
+                      }`}>
+                        {isCompliant ? '✓ Stock Allowed' : '✕ Trade Blocked'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#94a3b8] leading-tight">
+                      {ch.description}
+                    </p>
+                    <div className={`text-[11px] font-medium mt-0.5 ${isCompliant ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
+                      {statusReason}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
  
         {/* Tab Selection */}
         <div className="flex gap-2 mb-5 bg-[#1a2234] border border-[#1e2d45] p-1 rounded-xl">

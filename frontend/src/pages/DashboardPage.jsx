@@ -1145,7 +1145,7 @@ export default function DashboardPage({ initialTicker }) {
           {/* Trade Order Panel (Span 1) */}
           <div className="lg:col-span-1 mb-8 self-start space-y-4 min-w-0 w-full">
             <TradePanel
-              stock={stockData}
+              stock={{ ...stockData, signal: aiSignal?.signal }}
               portfolio={portfolio}
               onTradeSuccess={handleTradeSuccess}
             />
