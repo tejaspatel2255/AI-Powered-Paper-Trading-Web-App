@@ -334,7 +334,7 @@ class JournalRequest(BaseModel):
     emotion: str
 
 # JWT token extraction dependency with cryptographic signature verification
-def get_user_id(authorization: str = Header(...)) -> str:
+def get_user_id(authorization: str = Header(None)) -> str:
     payload = get_current_user(authorization)
     user_id = payload.get("sub")
     if not user_id:
@@ -343,7 +343,7 @@ def get_user_id(authorization: str = Header(...)) -> str:
 
 
 # Dependency to retrieve an RLS-enforced Supabase client instance authenticated as the user
-def get_user_db(authorization: str = Header(...)) -> Any:
+def get_user_db(authorization: str = Header(None)) -> Any:
     get_current_user(authorization)
     token = authorization
     if authorization.lower().startswith("bearer "):
@@ -662,7 +662,9 @@ def get_stock_data(ticker: str, period: str = "3mo"):
 
 # 2. AI SIGNAL ENDPOINT: Train model and return Buy/Hold/Sell prediction
 @app.get("/api/stock/{ticker}/signal")
-def get_stock_ai_signal(ticker: str):
+def get_stock_ai_signal(ticker: str, user_id: str = Depends(get_user_id)):
+    rate_limiter.check_limit(user_id, "/api/stock/signal", limit=10)
+    rate_limiter.record_hit(user_id, "/api/stock/signal")
     norm_ticker = normalize_ticker(ticker)
     cache_key = f"ai_signal_{norm_ticker}"
     cached = get_cached(cache_key, duration_minutes=15)
@@ -2101,8 +2103,9 @@ def get_user_badges(user_id: str = Depends(get_user_id), db: Client = Depends(ge
 
 # 1. AI SIGNAL EXPLAINER
 @app.get("/api/signal/explain/{ticker}")
-def get_signal_explanation(ticker: str, request: Request):
-    rate_limiter.check_limit(request.client.host, "/api/signal/explain", limit=5)
+def get_signal_explanation(ticker: str, request: Request, user_id: str = Depends(get_user_id)):
+    rate_limiter.check_limit(user_id, "/api/signal/explain", limit=10)
+    rate_limiter.record_hit(user_id, "/api/signal/explain")
     norm_ticker = normalize_ticker(ticker)
     cache_key = f"signal_explain_{norm_ticker}"
     cached = get_cached(cache_key, duration_minutes=30)

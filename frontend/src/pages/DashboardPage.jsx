@@ -479,8 +479,33 @@ export default function DashboardPage({ initialTicker }) {
       setLoadingSignal(true)
     }
     try {
-      const response = await fetchWithTimeout(`${API_BASE_URL}/api/stock/${tickerToFetch}/signal`)
-      if (!response.ok) throw new Error()
+      const token = await getToken()
+      if (!token) {
+        if (!localStorage.getItem(cacheKey)) {
+          setAiSignal({
+            signal: 'HOLD',
+            confidence: 50.0,
+            error: 'Log in to view live AI signal analysis'
+          })
+        }
+        return
+      }
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/stock/${tickerToFetch}/signal`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      })
+      if (!response.ok) {
+        if (response.status === 401 && !localStorage.getItem(cacheKey)) {
+          setAiSignal({
+            signal: 'HOLD',
+            confidence: 50.0,
+            error: 'Session expired. Please log in again.'
+          })
+          return
+        }
+        throw new Error()
+      }
       const data = await response.json()
       setAiSignal(data)
       localStorage.setItem(cacheKey, JSON.stringify(data))
@@ -510,7 +535,18 @@ export default function DashboardPage({ initialTicker }) {
       setLoadingExplain(true)
     }
     try {
-      const response = await fetchWithTimeout(`${API_BASE_URL}/api/signal/explain/${tickerToFetch}`)
+      const token = await getToken()
+      if (!token) {
+        if (!localStorage.getItem(cacheKey)) {
+          setExplainData(null)
+        }
+        return
+      }
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/signal/explain/${tickerToFetch}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      })
       if (response.ok) {
         const data = await response.json()
         setExplainData(data)
