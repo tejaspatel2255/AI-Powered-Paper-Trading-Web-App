@@ -149,7 +149,13 @@ To set up the Supabase PostgreSQL database, execute the SQL schema files in your
 To run the trade validation and challenge enforcement unit test suite:
 ```bash
 cd backend
-python test_trade_validation.py
+python -m pytest test_trade_validation.py -q
+```
+
+To run static lint / syntax verification:
+```bash
+cd backend
+python -m pyflakes main.py
 ```
 
 ---

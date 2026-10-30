@@ -10,7 +10,6 @@ import yfinance as yf
 import pandas as pd
 from datetime import datetime, timedelta, date
 import requests
-import jwt
 from groq import Groq
 from threading import Thread
 import time
@@ -46,8 +45,18 @@ app.add_middleware(
 )
 
 
-# Initialize Groq client
-groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+# Initialize Groq client lazily
+_cached_groq_client = None
+
+def get_groq_client():
+    global _cached_groq_client
+    if _cached_groq_client is not None:
+        return _cached_groq_client
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key or not api_key.strip():
+        return None
+    _cached_groq_client = Groq(api_key=api_key.strip())
+    return _cached_groq_client
 
 # ========================================================
 # RATE LIMITING SYSTEM
@@ -139,7 +148,12 @@ async def websocket_price_stream(websocket: WebSocket):
             # Generate real-time micro price fluctuations
             updates = {}
             for ticker in subscribed_tickers:
-                base_price = last_prices.get(ticker) or get_current_price(ticker)
+                base_price = last_prices.get(ticker)
+                if not base_price:
+                    try:
+                        base_price = await asyncio.to_thread(get_current_price, ticker)
+                    except Exception:
+                        continue
                 # Apply realistic live micro fluctuation (e.g. -0.25% to +0.25%)
                 fluctuation = (math.sin(time.time() * 2 + hash(ticker)) * 0.0015) + ((time.time() % 3 - 1.5) * 0.0008)
                 new_price = round(max(1.0, base_price * (1 + fluctuation)), 2)
@@ -330,7 +344,7 @@ def get_user_id(authorization: str = Header(...)) -> str:
 
 # Dependency to retrieve an RLS-enforced Supabase client instance authenticated as the user
 def get_user_db(authorization: str = Header(...)) -> Any:
-    payload = get_current_user(authorization)
+    get_current_user(authorization)
     token = authorization
     if authorization.lower().startswith("bearer "):
         token = authorization[7:]
@@ -370,7 +384,7 @@ def get_current_price(ticker: str) -> float:
     except Exception as e:
         print(f"Error fetching price for {ticker}: {e}")
         try:
-            df = yf.download(ticker, period="5d", period_override="5d", progress=False)
+            df = yf.download(ticker, period="5d", progress=False)
             if not df.empty:
                 if isinstance(df.columns, pd.MultiIndex):
                     df.columns = df.columns.get_level_values(0)
@@ -1505,7 +1519,7 @@ def remove_from_watchlist(ticker: str, user_id: str = Depends(get_user_id), db: 
 
 # 4. WATCHLIST: Get all watchlist items with live prices and signals
 @app.get("/api/watchlist")
-async def get_watchlist(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
+def get_watchlist(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
         result = db.table("watchlist").select("*").eq("user_id", user_id).execute()
         items = result.data if result.data else []
@@ -1885,7 +1899,6 @@ def get_portfolio_risk_metrics(user_id: str = Depends(get_user_id), db: Client =
                 "risk_rating": "Low Risk"
             }
         p_id = portfolio_res.data[0]["id"]
-        cash = float(portfolio_res.data[0]["cash"])
         
         holdings_res = db.table("holdings").select("ticker, quantity").eq("portfolio_id", p_id).execute()
         holdings = holdings_res.data or []
@@ -2190,20 +2203,24 @@ Here are the technical indicators:
 
 Write a 2-3 sentence explanation in plain English (no jargon) that a beginner Indian investor can understand. Explain WHY the AI gave a {signal} signal based on these indicators. Be specific, mention the actual numbers. Keep it under 60 words. Do not use bullet points. Do not start with "The AI" — start directly with the insight."""
 
-        try:
-            groq_response = groq_client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
-                messages=[{"role": "user", "content": groq_prompt}],
-                max_tokens=120,
-                temperature=0.4
-            )
-            summary = groq_response.choices[0].message.content.strip()
-        except Exception as groq_err:
-            print(f"Groq failed: {groq_err}")
-            summary = (f"The AI issued a {signal} signal with {confidence}% confidence "
-                       f"based on RSI at {rsi_value} ({rsi_label}), "
-                       f"MACD showing {macd_label.lower()}, and "
-                       f"price momentum of {momentum}% over 5 days.")
+        fallback_summary = (f"The AI issued a {signal} signal with {confidence}% confidence "
+                           f"based on RSI at {rsi_value} ({rsi_label}), "
+                           f"MACD showing {macd_label.lower()}, and "
+                           f"price momentum of {momentum}% over 5 days.")
+        summary = fallback_summary
+        client = get_groq_client()
+        if client:
+            try:
+                groq_response = client.chat.completions.create(
+                    model="llama-3.3-70b-versatile",
+                    messages=[{"role": "user", "content": groq_prompt}],
+                    max_tokens=120,
+                    temperature=0.4
+                )
+                summary = groq_response.choices[0].message.content.strip()
+            except Exception as groq_err:
+                print(f"Groq failed: {groq_err}")
+                summary = fallback_summary
 
         if rsi_sentiment == "bullish":
             rsi_interpretation = "RSI below 30 suggests the stock is oversold and may reverse upward soon"
@@ -2317,7 +2334,7 @@ def get_alerts(user_id: str = Depends(get_user_id), db: Client = Depends(get_use
 @app.delete("/api/alerts/{alert_id}")
 def delete_alert(alert_id: str, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        res = db.table("price_alerts").delete().eq("id", alert_id).eq("user_id", user_id).execute()
+        db.table("price_alerts").delete().eq("id", alert_id).eq("user_id", user_id).execute()
         return {"message": "Alert deleted"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
@@ -2360,7 +2377,7 @@ def get_journal_entries(user_id: str = Depends(get_user_id), db: Client = Depend
 @app.delete("/api/journal/{entry_id}")
 def delete_journal_entry(entry_id: str, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        res = db.table("journal_entries").delete().eq("id", entry_id).eq("user_id", user_id).execute()
+        db.table("journal_entries").delete().eq("id", entry_id).eq("user_id", user_id).execute()
         return {"message": "Deleted"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
@@ -3044,17 +3061,7 @@ Write in prose paragraphs not bullet points.
 Each section starts with the header in CAPS then a newline."""
 
         ai_summary = ""
-        try:
-            response = groq_client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=500,
-                temperature=0.5
-            )
-            ai_summary = response.choices[0].message.content.strip()
-        except Exception as e:
-            print(f"Groq API call failed: {e}")
-            ai_summary = f"""MARKET OVERVIEW
+        fallback_summary = f"""MARKET OVERVIEW
 Markets are showing {sentiment.lower()} sentiments today. NIFTY 50 closed at {nifty_value:.0f} with a change of {nifty_change:+.2f}%. Meanwhile, the SENSEX ended at {sensex_value:.0f} moving by {sensex_change:+.2f}%.
 
 KEY MOVERS
@@ -3068,6 +3075,22 @@ Investors should monitor global market cues, institutional flows, and volume con
 
 RISK METER: Medium
 Volatility is moderate as buyers and sellers digest domestic and international cues."""
+
+        client = get_groq_client()
+        if client:
+            try:
+                response = client.chat.completions.create(
+                    model="llama-3.3-70b-versatile",
+                    messages=[{"role": "user", "content": prompt}],
+                    max_tokens=500,
+                    temperature=0.5
+                )
+                ai_summary = response.choices[0].message.content.strip()
+            except Exception as e:
+                print(f"Groq API call failed: {e}")
+                ai_summary = fallback_summary
+        else:
+            ai_summary = fallback_summary
 
         result = {
             "date": date_str,
@@ -3748,7 +3771,11 @@ Instructions:
 - Always include a friendly disclaimer: "This is for paper trading education, not formal financial advice."
 """
         
-        completion = groq_client.chat.completions.create(
+        client = get_groq_client()
+        if not client:
+            raise HTTPException(status_code=503, detail="AI service is not configured")
+
+        completion = client.chat.completions.create(
             model="llama-3.3-70b-versatile",
             messages=[
                 {"role": "system", "content": system_prompt},
@@ -3759,6 +3786,8 @@ Instructions:
         )
         reply = completion.choices[0].message.content.strip()
         return {"reply": reply}
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"AI Assistant Error: {e}")
         return {"reply": "I'm experiencing a brief network pause. As a general rule: Always check RSI and MACD crossovers before entering any position!"}
@@ -3796,6 +3825,7 @@ def audit_portfolio_health(user_id: str = Depends(get_user_id), db: Client = Dep
             
         # Calculate current values & sectors
         holdings_tickers = [h["ticker"] for h in holdings]
+        avg_prices = {x["ticker"]: float(x["avg_buy_price"]) for x in holdings}
         current_prices = {}
         try:
             price_df = yf.download(holdings_tickers, period="5d", progress=False)
@@ -3803,7 +3833,7 @@ def audit_portfolio_health(user_id: str = Depends(get_user_id), db: Client = Dep
                 try:
                     current_prices[t] = extract_live_price(price_df, t)
                 except Exception:
-                    current_prices[t] = float(h.get("avg_buy_price", 100.0))
+                    current_prices[t] = avg_prices.get(t, 100.0)
         except Exception:
             for h in holdings:
                 current_prices[h["ticker"]] = float(h.get("avg_buy_price", 100.0))
@@ -3874,33 +3904,38 @@ Respond in STRICT JSON format with EXACTLY these keys:
 DO NOT add markdown, code fences or extra text outside valid JSON.
 """
         ai_result = {}
-        try:
-            completion = groq_client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
-                messages=[
-                    {"role": "system", "content": "You are a senior portfolio manager & financial risk analyst for Indian stock markets (NSE/BSE). Respond only in valid JSON format."},
-                    {"role": "user", "content": prompt}
-                ],
-                max_tokens=400,
-                temperature=0.4
-            )
-            raw_json = completion.choices[0].message.content.strip()
-            if raw_json.startswith("```"):
-                raw_json = raw_json.split("```")[1].replace("json", "").strip()
-            import json
-            ai_result = json.loads(raw_json)
-        except Exception as groq_err:
-            print(f"Groq portfolio audit error: {groq_err}")
-            ai_result = {
-                "health_rating": "Moderate Concentration Risk",
-                "summary": f"Your portfolio is heavily allocated to {top_sector} ({top_sector_pct}%). Consider rebalancing to hedge market volatility.",
-                "risk_exposure_warning": f"Concentration warning: {top_sector} represents {top_sector_pct}% of total assets.",
-                "actionable_recommendations": [
-                    "Diversify across non-correlated sectors like Banking (HDFCBANK, ICICIBANK) and Consumer Goods.",
-                    "Maintain a trailing stop-loss of 5-7% on top gainers to lock in paper profits.",
-                    "Keep 15-20% cash reserve for strategic dip buying."
-                ]
-            }
+        fallback_audit = {
+            "health_rating": "Moderate Concentration Risk",
+            "summary": f"Your portfolio is heavily allocated to {top_sector} ({top_sector_pct}%). Consider rebalancing to hedge market volatility.",
+            "risk_exposure_warning": f"Concentration warning: {top_sector} represents {top_sector_pct}% of total assets.",
+            "actionable_recommendations": [
+                "Diversify across non-correlated sectors like Banking (HDFCBANK, ICICIBANK) and Consumer Goods.",
+                "Maintain a trailing stop-loss of 5-7% on top gainers to lock in paper profits.",
+                "Keep 15-20% cash reserve for strategic dip buying."
+            ]
+        }
+        client = get_groq_client()
+        if client:
+            try:
+                completion = client.chat.completions.create(
+                    model="llama-3.3-70b-versatile",
+                    messages=[
+                        {"role": "system", "content": "You are a senior portfolio manager & financial risk analyst for Indian stock markets (NSE/BSE). Respond only in valid JSON format."},
+                        {"role": "user", "content": prompt}
+                    ],
+                    max_tokens=400,
+                    temperature=0.4
+                )
+                raw_json = completion.choices[0].message.content.strip()
+                if raw_json.startswith("```"):
+                    raw_json = raw_json.split("```")[1].replace("json", "").strip()
+                import json
+                ai_result = json.loads(raw_json)
+            except Exception as groq_err:
+                print(f"Groq portfolio audit error: {groq_err}")
+                ai_result = fallback_audit
+        else:
+            ai_result = fallback_audit
             
         return {
             "diversification_score": diversification_score,

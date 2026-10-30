@@ -39,10 +39,10 @@ backend/env/
 frontend/.env
 frontend/.env.*
 frontend/.env.local
-!.frontend/.env.example
+!frontend/.env.example
 backend/.env
 backend/.env.*
-!.backend/.env.example
+!backend/.env.example
 .secrets
 *.key
 *.pem
