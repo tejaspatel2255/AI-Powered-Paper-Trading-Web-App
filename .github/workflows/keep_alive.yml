@@ -1,0 +1,21 @@
+name: Keep Render Backend Alive
+
+on:
+  schedule:
+    # Runs every 5 minutes — prevents Render free tier 15-min spin-down
+    - cron: '*/5 * * * *'
+  workflow_dispatch: # Allow manual trigger
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping StockSensei Backend Health
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://ai-powered-paper-trading-web-app.onrender.com/api/health)
+          echo "Health check status: $STATUS"
+          if [ "$STATUS" != "200" ]; then
+            echo "WARNING: Backend returned $STATUS"
+          else
+            echo "Backend is alive and healthy!"
+          fi
