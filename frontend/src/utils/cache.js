@@ -2,17 +2,19 @@
  * Client-Side TTL & Stale-While-Revalidate LocalStorage Caching Utility
  */
 
-export const getCachedData = (key, ttlMinutes = 5) => {
+export const getCachedData = (key, ttlSeconds = 60, returnStale = false) => {
   try {
     const raw = localStorage.getItem(`ss_cache_${key}`);
     if (!raw) return null;
     const { data, timestamp } = JSON.parse(raw);
-    const ageMinutes = (Date.now() - timestamp) / (1000 * 60);
-    if (ageMinutes > ttlMinutes) {
-      localStorage.removeItem(`ss_cache_${key}`);
+    const ageSeconds = (Date.now() - timestamp) / 1000;
+    if (ageSeconds > ttlSeconds) {
+      if (returnStale) {
+        return { data, isStale: true, ageSeconds };
+      }
       return null;
     }
-    return data;
+    return returnStale ? { data, isStale: false, ageSeconds } : data;
   } catch (e) {
     return null;
   }
@@ -38,6 +40,27 @@ export const clearCache = (key) => {
       Object.keys(localStorage)
         .filter((k) => k.startsWith("ss_cache_"))
         .forEach((k) => localStorage.removeItem(k));
+    }
+  } catch (e) {
+    // empty
+  }
+};
+
+/**
+ * One-time purge of legacy untracked caches and stale mock data
+ */
+export const runOneTimePurge = () => {
+  try {
+    if (localStorage.getItem('ss_data_version') !== '2') {
+      const toRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('stocksensei_') || k === 'sb-token')) {
+          toRemove.push(k);
+        }
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+      localStorage.setItem('ss_data_version', '2');
     }
   } catch (e) {
     // empty

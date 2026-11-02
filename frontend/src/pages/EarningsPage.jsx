@@ -31,27 +31,8 @@ export default function EarningsPage() {
         }
       } catch (err) {
         console.error(err)
-        // Fallback Earnings Dataset for Indian NIFTY 50 Blue-Chips
-        setData({
-          upcoming: [
-            { ticker: "RELIANCE.NS", company_name: "Reliance Industries Ltd.", earnings_date: "2026-08-14", eps_estimate: 25.40, days_until: 7, is_soon: true },
-            { ticker: "TCS.NS", company_name: "Tata Consultancy Services", earnings_date: "2026-08-18", eps_estimate: 32.80, days_until: 11, is_soon: false },
-            { ticker: "INFY.NS", company_name: "Infosys Ltd.", earnings_date: "2026-08-20", eps_estimate: 16.50, days_until: 13, is_soon: false },
-            { ticker: "HDFCBANK.NS", company_name: "HDFC Bank Ltd.", earnings_date: "2026-08-22", eps_estimate: 18.20, days_until: 15, is_soon: false },
-            { ticker: "ICICIBANK.NS", company_name: "ICICI Bank Ltd.", earnings_date: "2026-08-25", eps_estimate: 14.10, days_until: 18, is_soon: false },
-            { ticker: "BAJFINANCE.NS", company_name: "Bajaj Finance Ltd.", earnings_date: "2026-08-28", eps_estimate: 85.00, days_until: 21, is_soon: false },
-            { ticker: "MARUTI.NS", company_name: "Maruti Suzuki India Ltd.", earnings_date: "2026-08-30", eps_estimate: 120.50, days_until: 23, is_soon: false }
-          ],
-          recent: [
-            { ticker: "SBIN.NS", company_name: "State Bank of India", earnings_date: "2026-08-02", eps_estimate: 14.20, eps_actual: 15.80, surprise_percent: 11.3, beat_miss: "Beat" },
-            { ticker: "TATAMOTORS.NS", company_name: "Tata Motors Ltd.", earnings_date: "2026-07-28", eps_estimate: 20.50, eps_actual: 23.40, surprise_percent: 14.1, beat_miss: "Beat" },
-            { ticker: "SUNPHARMA.NS", company_name: "Sun Pharmaceutical Industries", earnings_date: "2026-07-25", eps_estimate: 10.50, eps_actual: 10.80, surprise_percent: 2.8, beat_miss: "Beat" },
-            { ticker: "BHARTIARTL.NS", company_name: "Bharti Airtel Ltd.", earnings_date: "2026-07-20", eps_estimate: 8.00, eps_actual: 8.20, surprise_percent: 2.5, beat_miss: "Beat" },
-            { ticker: "ITC.NS", company_name: "ITC Ltd.", earnings_date: "2026-07-18", eps_estimate: 4.90, eps_actual: 5.10, surprise_percent: 4.1, beat_miss: "Beat" },
-            { ticker: "WIPRO.NS", company_name: "Wipro Ltd.", earnings_date: "2026-07-15", eps_estimate: 5.90, eps_actual: 5.60, surprise_percent: -5.1, beat_miss: "Miss" }
-          ]
-        })
-        setError("")
+        setData({ upcoming: [], recent: [] })
+        setError("Corporate earnings calendar is currently unavailable or updating from live exchange records.")
       } finally {
         setLoading(false)
       }

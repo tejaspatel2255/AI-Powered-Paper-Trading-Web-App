@@ -13,6 +13,7 @@ import ExitedTradesTable from '../components/ExitedTradesTable'
 import NewsSection from '../components/NewsSection'
 import { API_BASE_URL } from '../config'
 import { fetchWithTimeout, fetchWithRetry } from '../utils/api'
+import { getCachedData, setCachedData } from '../utils/cache'
 
 const SUPPORTED_STOCKS = [
   // NIFTY 50 & Heavyweights
@@ -170,6 +171,7 @@ export default function DashboardPage({ initialTicker }) {
   const [loadingStock, setLoadingStock] = useState(false)
   const [loadingSignal, setLoadingSignal] = useState(false)
   const [loadingPortfolio, setLoadingPortfolio] = useState(true)
+  const [portfolioLoadedInSession, setPortfolioLoadedInSession] = useState(false)
   const [stockError, setStockError] = useState(null)
 
   // Close suggestions on click outside
@@ -212,13 +214,9 @@ export default function DashboardPage({ initialTicker }) {
 
   // Fetch watchlist data
   const fetchWatchlist = async () => {
-    const cached = localStorage.getItem('stocksensei_watchlist')
+    const cached = getCachedData('watchlist', 60)
     if (cached) {
-      try {
-        setWatchedTickers(JSON.parse(cached))
-      } catch (e) {
-      // empty
-    }
+      setWatchedTickers(cached)
     }
     try {
       const { data: { session } } = await supabase.auth.getSession()
@@ -231,7 +229,7 @@ export default function DashboardPage({ initialTicker }) {
         const data = await res.json()
         const tickers = data.map(item => item.ticker)
         setWatchedTickers(tickers)
-        localStorage.setItem('stocksensei_watchlist', JSON.stringify(tickers))
+        setCachedData('watchlist', tickers)
       }
     } catch (e) {
       console.error("Failed to load watchlist on dashboard:", e)
@@ -247,9 +245,6 @@ export default function DashboardPage({ initialTicker }) {
         alert("Please log in again.")
         return
       }
-      console.log("Token found:", token.substring(0, 20) + "...")
-      console.log("Current ticker:", currentTicker)
-      console.log("Is currently watched:", isWatched)
 
       if (!isWatched) {
         const res = await fetchWithTimeout(`${API_BASE_URL}/api/watchlist`, {
@@ -263,15 +258,12 @@ export default function DashboardPage({ initialTicker }) {
             company_name: stockData?.company_name || stockData?.name || currentTicker
           })
         })
-        console.log("POST /api/watchlist status:", res.status)
         if (res.ok) {
           const updatedTickers = [...watchedTickers, currentTicker]
           setWatchedTickers(updatedTickers)
-          localStorage.setItem('stocksensei_watchlist', JSON.stringify(updatedTickers))
+          setCachedData('watchlist', updatedTickers)
           showToast("Added to watchlist ★")
         } else {
-          const err = await res.text()
-          console.error("POST failed:", err)
           showToast("Failed to add. Check console.")
         }
       } else {
@@ -282,15 +274,11 @@ export default function DashboardPage({ initialTicker }) {
             headers: { "Authorization": "Bearer " + token }
           }
         )
-        console.log("DELETE /api/watchlist status:", res.status)
         if (res.ok) {
           const updatedTickers = watchedTickers.filter(t => t !== currentTicker)
           setWatchedTickers(updatedTickers)
-          localStorage.setItem('stocksensei_watchlist', JSON.stringify(updatedTickers))
+          setCachedData('watchlist', updatedTickers)
           showToast("Removed from watchlist")
-        } else {
-          const err = await res.text()
-          console.error("DELETE failed:", err)
         }
       }
     } catch (error) {
@@ -307,27 +295,21 @@ export default function DashboardPage({ initialTicker }) {
 
   // Fetch portfolio data
   const fetchPortfolio = async () => {
-    const cached = localStorage.getItem('stocksensei_portfolio')
+    const cached = getCachedData('portfolio', 30)
     if (cached) {
-      try {
-        setPortfolio(JSON.parse(cached))
-        setLoadingPortfolio(false)
-      } catch (e) {
-      // empty
-    }
+      setPortfolio(cached)
+      setLoadingPortfolio(false)
     }
     try {
       const token = await getToken()
-      if (token) {
-        localStorage.setItem('sb-token', token)
-      }
       const response = await fetchWithTimeout(`${API_BASE_URL}/api/portfolio`, {
         headers: { 'Authorization': `Bearer ${token}` }
       }, 15000, realFetch)
       if (!response.ok) throw new Error('Failed to fetch portfolio')
       const data = await response.json()
       setPortfolio(data)
-      localStorage.setItem('stocksensei_portfolio', JSON.stringify(data))
+      setPortfolioLoadedInSession(true)
+      setCachedData('portfolio', data)
     } catch (err) {
       console.error(err)
     } finally {
@@ -337,13 +319,9 @@ export default function DashboardPage({ initialTicker }) {
 
   // Fetch trade history
   const fetchTradeHistory = async () => {
-    const cached = localStorage.getItem('stocksensei_trades')
+    const cached = getCachedData('trades', 30)
     if (cached) {
-      try {
-        setTradeHistory(JSON.parse(cached))
-      } catch (e) {
-      // empty
-    }
+      setTradeHistory(cached)
     }
     try {
       const token = await getToken()
@@ -353,20 +331,16 @@ export default function DashboardPage({ initialTicker }) {
       if (!response.ok) throw new Error('Failed to fetch trades')
       const data = await response.json()
       setTradeHistory(data)
-      localStorage.setItem('stocksensei_trades', JSON.stringify(data))
+      setCachedData('trades', data)
     } catch (err) {
       console.error(err)
     }
   }
 
   const fetchExitedTrades = async () => {
-    const cached = localStorage.getItem('stocksensei_exited_trades')
+    const cached = getCachedData('exited_trades', 30)
     if (cached) {
-      try {
-        setExitedTrades(JSON.parse(cached))
-      } catch (e) {
-      // empty
-    }
+      setExitedTrades(cached)
     }
     try {
       const token = await getToken()
@@ -376,14 +350,14 @@ export default function DashboardPage({ initialTicker }) {
       if (!response.ok) throw new Error('Failed to fetch exited trades')
       const data = await response.json()
       setExitedTrades(data)
-      localStorage.setItem('stocksensei_exited_trades', JSON.stringify(data))
+      setCachedData('exited_trades', data)
     } catch (err) {
       console.error(err)
     }
   }
 
   // Fetch stock and AI data
-  const fetchStockData = async (tickerToFetch, periodOverride) => {
+  const fetchStockData = async (tickerToFetch, periodOverride, silent = false) => {
     const cleanTicker = (tickerToFetch || 'RELIANCE.NS').toUpperCase()
     const activePeriodParam = periodOverride || chartPeriod
     const periodMap = {
@@ -398,43 +372,30 @@ export default function DashboardPage({ initialTicker }) {
       'MAX': 'max'
     }
     const resolvedPeriod = periodMap[activePeriodParam] || '3mo'
-    const cacheKey = `stocksensei_stock_${cleanTicker}_${resolvedPeriod}`
+    const cacheKey = `stock_${cleanTicker}_${resolvedPeriod}`
     
-    const cached = localStorage.getItem(cacheKey)
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached)
-        setStockData(parsed)
-        setCurrentTicker(parsed.ticker)
-        setLoadingStock(false)
-      } catch (e) {
-        // empty
-      }
-    } else {
+    const cachedEntry = getCachedData(cacheKey, 60, true)
+    if (cachedEntry && cachedEntry.data) {
+      setStockData(cachedEntry.data)
+      setCurrentTicker(cachedEntry.data.ticker)
+      if (!silent) setLoadingStock(false)
+    } else if (!silent) {
       setLoadingStock(true)
     }
     setStockError(null)
     setShowAlertPanel(false)
 
     // Load cached signal/explain or only reset if no cache exists for this cleanTicker
-    const cachedSignal = localStorage.getItem(`stocksensei_signal_${cleanTicker}`)
+    const cachedSignal = getCachedData(`signal_${cleanTicker}`, 900)
     if (cachedSignal) {
-      try {
-        setAiSignal(JSON.parse(cachedSignal))
-      } catch (e) {
-        setAiSignal(null)
-      }
+      setAiSignal(cachedSignal)
     } else if (cleanTicker !== currentTicker) {
       setAiSignal(null)
     }
 
-    const cachedExplain = localStorage.getItem(`stocksensei_explain_${cleanTicker}`)
+    const cachedExplain = getCachedData(`explain_${cleanTicker}`, 900)
     if (cachedExplain) {
-      try {
-        setExplainData(JSON.parse(cachedExplain))
-      } catch (e) {
-        setExplainData(null)
-      }
+      setExplainData(cachedExplain)
     } else if (cleanTicker !== currentTicker) {
       setExplainData(null)
     }
@@ -453,7 +414,8 @@ export default function DashboardPage({ initialTicker }) {
 
       setStockData(data)
       setCurrentTicker(data.ticker)
-      localStorage.setItem(cacheKey, JSON.stringify(data))
+      setCachedData(cacheKey, data)
+      setStockError(null)
       
       // Track successful stock search safely
       try {
@@ -462,64 +424,43 @@ export default function DashboardPage({ initialTicker }) {
         // Analytics failure should never break data flow
       }
     } catch (err) {
-      if (!localStorage.getItem(cacheKey)) {
-        const cleanName = cleanTicker.replace('.NS', '').replace('.BO', '')
-        const fallbackObj = {
-          ticker: cleanTicker,
-          name: `${cleanName} Ltd.`,
-          sector: "Indian Equities",
-          industry: "Market Asset",
-          summary: `${cleanName} is one of India's leading publicly traded companies.`,
-          price: 1850.50,
-          open: 1840.00,
-          high: 1875.00,
-          low: 1830.00,
-          volume: 1250000,
-          change: 10.50,
-          changePercent: 0.57,
-          chartData: [
-            { date: "2026-08-01", open: 1820, high: 1840, low: 1810, close: 1835, volume: 1000000 },
-            { date: "2026-08-02", open: 1835, high: 1860, low: 1830, close: 1850, volume: 1100000 },
-            { date: "2026-08-03", open: 1850, high: 1870, low: 1845, close: 1860, volume: 1200000 },
-            { date: "2026-08-04", open: 1860, high: 1865, low: 1840, close: 1845, volume: 950000 },
-            { date: "2026-08-05", open: 1845, high: 1875, low: 1830, close: 1850.5, volume: 1250000 }
-          ]
-        }
-        setStockData(fallbackObj)
-        setCurrentTicker(cleanTicker)
+      const staleFallback = getCachedData(cacheKey, 604800, true) // up to 7 days stale fallback
+      if (staleFallback && staleFallback.data) {
+        setStockData({
+          ...staleFallback.data,
+          is_stale: true,
+          stale_reason: "Live market update failed; showing last recorded data."
+        })
+        setCurrentTicker(staleFallback.data.ticker)
         setStockError(null)
+      } else {
+        setStockError(err.message || 'Market data temporarily unavailable')
       }
     } finally {
-      setLoadingStock(false)
+      if (!silent) setLoadingStock(false)
     }
   }
 
   // Fetch AI Signal with retry and optional cache bypass
   const fetchAiSignal = async (tickerToFetch, bypassCache = false) => {
     const cleanTicker = (tickerToFetch || 'RELIANCE.NS').toUpperCase()
-    const cacheKey = `stocksensei_signal_${cleanTicker}`
+    const cacheKey = `signal_${cleanTicker}`
     
     if (!bypassCache) {
-      const cached = localStorage.getItem(cacheKey)
+      const cached = getCachedData(cacheKey, 900)
       if (cached) {
-        try {
-          const parsed = JSON.parse(cached)
-          setAiSignal(parsed)
-          setLoadingSignal(false)
-        } catch (e) {
-          // empty
-        }
-      } else {
-        setLoadingSignal(true)
+        setAiSignal(cached)
+        setLoadingSignal(false)
+        return
       }
-    } else {
-      setLoadingSignal(true)
     }
+    setLoadingSignal(true)
 
     try {
       const token = await getToken()
       if (!token) {
-        if (!localStorage.getItem(cacheKey) || bypassCache) {
+        const cached = getCachedData(cacheKey, 900)
+        if (!cached || bypassCache) {
           setAiSignal({
             signal: 'HOLD',
             confidence: 50.0,
@@ -539,10 +480,11 @@ export default function DashboardPage({ initialTicker }) {
       const data = await response.json()
       setAiSignal(data)
       if (data && data.success !== false) {
-        localStorage.setItem(cacheKey, JSON.stringify(data))
+        setCachedData(cacheKey, data)
       }
     } catch (err) {
-      if (!localStorage.getItem(cacheKey) || bypassCache) {
+      const cached = getCachedData(cacheKey, 900)
+      if (!cached || bypassCache) {
         setAiSignal({
           signal: 'HOLD',
           confidence: 50.0,
@@ -558,22 +500,18 @@ export default function DashboardPage({ initialTicker }) {
   // Fetch AI Signal explanation
   const fetchExplainData = async (tickerToFetch) => {
     const cleanTicker = (tickerToFetch || 'RELIANCE.NS').toUpperCase()
-    const cacheKey = `stocksensei_explain_${cleanTicker}`
-    const cached = localStorage.getItem(cacheKey)
+    const cacheKey = `explain_${cleanTicker}`
+    const cached = getCachedData(cacheKey, 900)
     if (cached) {
-      try {
-        setExplainData(JSON.parse(cached))
-        setLoadingExplain(false)
-      } catch (e) {
-      // empty
-    }
+      setExplainData(cached)
+      setLoadingExplain(false)
     } else {
       setLoadingExplain(true)
     }
     try {
       const token = await getToken()
       if (!token) {
-        if (!localStorage.getItem(cacheKey)) {
+        if (!cached) {
           setExplainData(null)
         }
         return
@@ -586,15 +524,15 @@ export default function DashboardPage({ initialTicker }) {
       if (response.ok) {
         const data = await response.json()
         setExplainData(data)
-        localStorage.setItem(cacheKey, JSON.stringify(data))
+        setCachedData(cacheKey, data)
       } else {
-        if (!localStorage.getItem(cacheKey)) {
+        if (!cached) {
           setExplainData(null)
         }
       }
     } catch (err) {
       console.error("Failed to fetch explanation:", err)
-      if (!localStorage.getItem(cacheKey)) {
+      if (!cached) {
         setExplainData(null)
       }
     } finally {
@@ -684,6 +622,46 @@ export default function DashboardPage({ initialTicker }) {
     fetchExitedTrades()
     fetchWatchlist()
   }, [initialTicker, location])
+
+  // Auto-refresh: 30s when market is open, 5m (300s) when closed, only when tab is visible
+  useEffect(() => {
+    const intervalMs = stockData?.market_status === 'open' ? 30000 : 300000
+    const doRefresh = () => {
+      if (document.visibilityState === 'visible' && currentTicker) {
+        fetchStockData(currentTicker, chartPeriod, true)
+        fetchPortfolio()
+      }
+    }
+
+    const timerId = setInterval(doRefresh, intervalMs)
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        doRefresh()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      clearInterval(timerId)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [currentTicker, chartPeriod, stockData?.market_status])
+
+  const formatIST = (isoString) => {
+    if (!isoString) return ''
+    try {
+      const d = new Date(isoString)
+      return d.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+      }) + ' IST'
+    } catch (e) {
+      return ''
+    }
+  }
 
   const handleTradeSuccess = () => {
     fetchPortfolio()
@@ -997,6 +975,21 @@ export default function DashboardPage({ initialTicker }) {
                     <span className="px-2 py-0.5 text-xs font-medium bg-[#1a2234] text-[#94a3b8] rounded-md inline-flex items-center shrink-0">
                       {stockData.ticker}
                     </span>
+                    {stockData.market_status && (
+                      <span className={`px-2 py-0.5 text-[11px] font-semibold rounded-md uppercase tracking-wider inline-flex items-center gap-1.5 shrink-0 ${
+                        stockData.market_status === 'open'
+                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                          : 'bg-slate-800 text-slate-400 border border-slate-700'
+                      }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${stockData.market_status === 'open' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+                        {stockData.market_status === 'open' ? 'Market Open' : stockData.market_status === 'weekend' ? 'Weekend' : 'Market Closed'}
+                      </span>
+                    )}
+                    {stockData.as_of && (
+                      <span className="text-[11px] text-[#64748b] font-mono shrink-0">
+                        {formatIST(stockData.as_of)}
+                      </span>
+                    )}
                   </div>
  
                   <div className="flex items-center gap-2 mt-2">
@@ -1088,8 +1081,15 @@ export default function DashboardPage({ initialTicker }) {
                   </div>
                                 </div>
               </div>
-  
-              {/* Price Alert Form Panel */}
+
+              {/* Stale / Delayed Data Banner */}
+              {stockData.is_stale && (
+                <div className="mb-4 px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs flex items-center justify-between">
+                  <span>
+                    ⚠️ Delayed/Cached Market Data {stockData.as_of ? `(last session: ${formatIST(stockData.as_of)})` : ''}. {stockData.stale_reason || 'Prices will update when live exchange trading resumes.'}
+                  </span>
+                </div>
+              )}
               {showAlertPanel && (
                 <div className="mb-4 bg-[#111827] border border-[#1e2d45] rounded-xl p-4 flex flex-col gap-3 max-w-sm animate-fade-in">
                   <span className="text-xs font-bold text-[#94a3b8]">
@@ -1243,6 +1243,7 @@ export default function DashboardPage({ initialTicker }) {
               stock={{ ...stockData, signal: aiSignal?.signal }}
               portfolio={portfolio}
               onTradeSuccess={handleTradeSuccess}
+              portfolioLoadedInSession={portfolioLoadedInSession}
             />
             {portfolio?.holdings?.find(h => h.ticker === currentTicker) && (
               <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-5 hover:border-[#ff4757]/30 transition-all duration-300">

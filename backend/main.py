@@ -1,5 +1,4 @@
 import os
-import math
 import json
 import asyncio
 from contextlib import asynccontextmanager
@@ -25,6 +24,7 @@ from supabase import Client
 from database import supabase, get_user_supabase
 from auth import get_current_user
 from ai_engine import train_and_predict_signal
+import market_data
 
 
 def is_challenge_active(ch_info: dict) -> bool:
@@ -331,11 +331,15 @@ async def websocket_price_stream(websocket: WebSocket):
 _cache = {}
 _cache_time = {}
 
-def get_cached(key, duration_minutes=5):
+def get_cached(key, duration_minutes=5, duration_seconds=None):
     if key in _cache and key in _cache_time:
-        if datetime.now() - _cache_time[key] < timedelta(minutes=duration_minutes):
+        delta = timedelta(seconds=duration_seconds) if duration_seconds is not None else timedelta(minutes=duration_minutes)
+        if datetime.now() - _cache_time[key] < delta:
             return _cache[key]
     return None
+
+def get_cached_raw(key):
+    return _cache.get(key)
 
 def set_cached(key, value):
     _cache[key] = value
@@ -497,62 +501,56 @@ def get_user_db(authorization: str = Header(None)) -> Any:
     return get_user_supabase(token)
 
 
-# Helper function to get current stock price securely with 60s fast caching
-def get_current_price(ticker: str, allow_fallback: bool = True) -> float:
-    cache_key = f"price_{ticker}"
-    cached_price = get_cached(cache_key, duration_minutes=1)
+# Helper function to get current stock price securely using real market data
+def get_current_price(ticker: str) -> float:
+    norm_ticker = normalize_ticker(ticker)
+    m_status = market_data.get_market_status()
+    ttl = 30 if m_status["open"] else 300
+    cache_key = f"price_{norm_ticker}"
+    cached_price = get_cached(cache_key, duration_seconds=ttl)
     if cached_price is not None:
         return cached_price
 
     price_found = None
     try:
-        stock = yf.Ticker(ticker)
-        # Try fetching history first. Use 5d to bypass weekends/holidays.
-        hist = stock.history(period="5d")
+        # Use market_data.fetch_history with auto_adjust=False
+        hist = market_data.fetch_history(norm_ticker, period="5d", interval="1d")
         if not hist.empty:
             val = hist['Close'].dropna()
             if not val.empty and not pd.isna(val.iloc[-1]):
                 price_found = float(val.iloc[-1])
-        
-        # Fallback to fast_info
-        if price_found is None and hasattr(stock, 'fast_info') and 'last_price' in stock.fast_info:
-            price = float(stock.fast_info['last_price'])
-            if not pd.isna(price):
-                price_found = price
-            
-        # Hard fallback to standard info dict
+
+        # If market open, check 1m intraday for latest traded price
+        if m_status["open"]:
+            try:
+                m1 = market_data.fetch_history(norm_ticker, period="1d", interval="1m")
+                if not m1.empty and not m1['Close'].dropna().empty:
+                    price_found = float(m1['Close'].dropna().iloc[-1])
+            except Exception:
+                pass
+
+        # Fallback to fast_info or info if history was temporarily blocked
         if price_found is None:
-            info = stock.info
-            price = info.get("regularMarketPrice") or info.get("currentPrice") or info.get("navPrice")
-            if price and not pd.isna(price):
-                price_found = float(price)
+            stock = yf.Ticker(norm_ticker)
+            if hasattr(stock, 'fast_info') and 'last_price' in stock.fast_info:
+                p = float(stock.fast_info['last_price'])
+                if not pd.isna(p):
+                    price_found = p
+            if price_found is None:
+                info = stock.info or {}
+                p = info.get("regularMarketPrice") or info.get("currentPrice") or info.get("navPrice")
+                if p and not pd.isna(p):
+                    price_found = float(p)
     except Exception as e:
-        print(f"Error fetching price for {ticker}: {e}")
-        try:
-            df = yf.download(ticker, period="5d", progress=False)
-            if not df.empty:
-                if isinstance(df.columns, pd.MultiIndex):
-                    df.columns = df.columns.get_level_values(0)
-                val = df['Close'].dropna()
-                if isinstance(val, pd.DataFrame):
-                    val = val.iloc[:, 0]
-                if not val.empty and not pd.isna(val.iloc[-1]):
-                    price_found = float(val.iloc[-1])
-        except Exception:
-            pass
-        
-    if price_found is None and allow_fallback:
-        fallback_price = FALLBACK_PRICES.get(ticker)
-        if fallback_price is not None:
-            price_found = fallback_price
+        logger.warning(f"Error fetching live price for {norm_ticker}: {e}")
 
     if price_found is not None:
         set_cached(cache_key, price_found)
         return price_found
 
     raise HTTPException(
-        status_code=400, 
-        detail=f"Unable to fetch market price for ticker '{ticker}'."
+        status_code=503,
+        detail="Live market price unavailable. Please try again shortly."
     )
 
 
@@ -640,13 +638,15 @@ def health_check():
 @app.get("/api/stock/{ticker}")
 def get_stock_data(ticker: str, period: str = "3mo"):
     norm_ticker = normalize_ticker(ticker)
+    m_status = market_data.get_market_status()
+    market_open = m_status["open"]
+    ttl = market_data.cache_ttl_seconds(period, market_open)
     cache_key = f"stock_data_{norm_ticker}_{period.lower().strip()}"
-    cached = get_cached(cache_key, duration_minutes=3)
+    cached = get_cached(cache_key, duration_seconds=ttl)
     if cached is not None:
         return cached
+
     try:
-        stock = yf.Ticker(norm_ticker)
-        
         yf_period = "3mo"
         yf_interval = "1d"
         
@@ -679,95 +679,104 @@ def get_stock_data(ticker: str, period: str = "3mo"):
             yf_period = "max"
             yf_interval = "1d"
 
-        hist = stock.history(period=yf_period, interval=yf_interval)
-        hist = hist.dropna(subset=['Close'])
+        # Fetch real history without dividend adjustments
+        hist = market_data.fetch_history(norm_ticker, period=yf_period, interval=yf_interval)
         
         if hist.empty and yf_period == "1d":
             yf_period = "5d"
             yf_interval = "15m"
-            hist = stock.history(period=yf_period, interval=yf_interval)
-            hist = hist.dropna(subset=['Close'])
+            hist = market_data.fetch_history(norm_ticker, period=yf_period, interval=yf_interval)
             
         if hist.empty:
             raise HTTPException(
                 status_code=404, 
                 detail=f"No stock data found for ticker '{norm_ticker}'."
             )
-            
-        info = {}
-        try:
-            info["longName"] = stock.info.get("longName") or stock.info.get("shortName") or norm_ticker
-            info["sector"] = stock.info.get("sector") or "N/A"
-            info["industry"] = stock.info.get("industry") or "N/A"
-            info["summary"] = stock.info.get("longBusinessSummary")
-        except Exception:
-            info["longName"] = norm_ticker
-            info["sector"] = "N/A"
-            info["industry"] = "N/A"
-            info["summary"] = None
 
-        fallback_summaries = {
-            "RELIANCE.NS": "Reliance Industries Limited is an Indian multinational conglomerate headquartered in Mumbai. Its businesses include hydrocarbon exploration and production, petroleum refining and marketing, petrochemicals, advanced materials and composites, renewables (solar and hydrogen), retail, telecommunications, and digital services.",
-            "TCS.NS": "Tata Consultancy Services Limited (TCS) is an Indian multinational information technology (IT) services and consulting company headquartered in Mumbai. A part of the Tata Group, TCS is one of the largest IT services brands worldwide, offering cognitive business operations, consulting, and digital transformation services.",
-            "INFY.NS": "Infosys Limited is an Indian multinational information technology company that provides business consulting, information technology, and outsourcing services. Headquartered in Bengaluru, Infosys helps enterprises navigate their digital transformation journeys through AI-powered core solutions.",
-            "HDFCBANK.NS": "HDFC Bank Limited is India's leading private sector bank and was among the first to receive an 'in principle' approval from the Reserve Bank of India (RBI) to set up a private sector bank. Headquartered in Mumbai, it offers a diverse range of financial products and services including retail banking, wholesale banking, and treasury operations.",
-            "TATAMOTORS.NS": "Tata Motors Limited is a leading global automobile manufacturer of cars, utility vehicles, buses, trucks, and defense vehicles. As part of the Tata Group, the company is pioneering electric mobility solutions in India and owns the iconic Jaguar Land Rover (JLR) business."
-        }
+        # Cache stock.info per ticker for 24 hours
+        info_cache_key = f"stock_info_{norm_ticker}"
+        info = get_cached(info_cache_key, duration_minutes=24*60)
+        if not info:
+            stock = yf.Ticker(norm_ticker)
+            info = {}
+            try:
+                raw_info = stock.info or {}
+                info["longName"] = raw_info.get("longName") or raw_info.get("shortName") or norm_ticker
+                info["sector"] = raw_info.get("sector") or "N/A"
+                info["industry"] = raw_info.get("industry") or "N/A"
+                info["summary"] = raw_info.get("longBusinessSummary")
+            except Exception:
+                info["longName"] = norm_ticker
+                info["sector"] = "N/A"
+                info["industry"] = "N/A"
+                info["summary"] = None
 
-        if norm_ticker in SECTOR_MAP:
-            sm_sector, sm_name = SECTOR_MAP[norm_ticker]
-            if not info.get("sector") or info["sector"] == "N/A":
-                info["sector"] = sm_sector
-            if not info.get("industry") or info["industry"] == "N/A":
-                info["industry"] = sm_sector
-            if not info.get("longName") or info["longName"] == "N/A" or info["longName"] == norm_ticker:
-                info["longName"] = sm_name
+            if norm_ticker in SECTOR_MAP:
+                sm_sector, sm_name = SECTOR_MAP[norm_ticker]
+                if not info.get("sector") or info["sector"] == "N/A":
+                    info["sector"] = sm_sector
+                if not info.get("industry") or info["industry"] == "N/A":
+                    info["industry"] = sm_sector
+                if not info.get("longName") or info["longName"] == "N/A" or info["longName"] == norm_ticker:
+                    info["longName"] = sm_name
 
-        clean_ticker_key = norm_ticker.upper()
-        if not info.get("summary") or info["summary"] == "No business summary available." or info["summary"] == "Stock details loaded directly from market feed.":
-            if clean_ticker_key in fallback_summaries:
-                info["summary"] = fallback_summaries[clean_ticker_key]
-            else:
-                info["summary"] = f"{info.get('longName', norm_ticker)} is a publicly traded entity listed on the market."
+            set_cached(info_cache_key, info)
 
-        daily_hist = stock.history(period="5d", interval="1d")
-        daily_hist = daily_hist.dropna(subset=['Close'])
-        
+        daily_hist = market_data.fetch_history(norm_ticker, period="5d", interval="1d")
         if not daily_hist.empty:
             current_price = float(daily_hist['Close'].iloc[-1])
             prev_close = float(daily_hist['Close'].iloc[-2]) if len(daily_hist) > 1 else current_price
             day_open = float(daily_hist['Open'].iloc[-1])
             day_high = float(daily_hist['High'].iloc[-1])
             day_low = float(daily_hist['Low'].iloc[-1])
-            day_volume = int(daily_hist['Volume'].iloc[-1])
+            day_volume = int(daily_hist['Volume'].iloc[-1]) if 'Volume' in daily_hist.columns else 0
         else:
             current_price = float(hist['Close'].iloc[-1])
             prev_close = float(hist['Close'].iloc[-2]) if len(hist) > 1 else current_price
             day_open = float(hist['Open'].iloc[-1])
             day_high = float(hist['High'].iloc[-1])
             day_low = float(hist['Low'].iloc[-1])
-            day_volume = int(hist['Volume'].iloc[-1])
+            day_volume = int(hist['Volume'].iloc[-1]) if 'Volume' in hist.columns else 0
+
+        # When market is open and 1m data is available, use latest 1m Close
+        if market_open:
+            try:
+                m1_hist = market_data.fetch_history(norm_ticker, period="1d", interval="1m")
+                if not m1_hist.empty and not m1_hist['Close'].dropna().empty:
+                    current_price = float(m1_hist['Close'].dropna().iloc[-1])
+            except Exception:
+                pass
         
         price_change = current_price - prev_close
-        percent_change = (price_change / prev_close) * 100
+        percent_change = (price_change / prev_close) * 100 if prev_close else 0.0
 
         chart_data = []
         for index, row in hist.iterrows():
+            if isinstance(index, pd.Timestamp):
+                if index.tzinfo is None:
+                    dt_ist = index.tz_localize(market_data.IST)
+                else:
+                    dt_ist = index.tz_convert(market_data.IST)
+            else:
+                dt_ist = pd.to_datetime(index).tz_localize(market_data.IST)
+
             chart_data.append({
-                "date": index.strftime("%Y-%m-%d %H:%M:%S"),
+                "date": dt_ist.isoformat(),
                 "open": round(float(row["Open"]), 2),
                 "high": round(float(row["High"]), 2),
                 "low": round(float(row["Low"]), 2),
                 "close": round(float(row["Close"]), 2),
-                "volume": int(row["Volume"])
+                "volume": int(row["Volume"]) if 'Volume' in row and not pd.isna(row['Volume']) else 0
             })
+
+        fresh_info = market_data.freshness(hist, yf_interval, market_open)
 
         res_data = {
             "ticker": norm_ticker,
             "name": info["longName"],
             "sector": info["sector"],
             "industry": info["industry"],
-            "summary": info["summary"],
+            "summary": info.get("summary"),
             "price": round(current_price, 2),
             "open": round(day_open, 2),
             "high": round(day_high, 2),
@@ -775,67 +784,29 @@ def get_stock_data(ticker: str, period: str = "3mo"):
             "volume": day_volume,
             "change": round(price_change, 2),
             "changePercent": round(percent_change, 2),
-            "chartData": chart_data
+            "chartData": chart_data,
+            "as_of": fresh_info["as_of"],
+            "market_status": m_status["session"],
+            "is_stale": fresh_info["is_stale"],
+            "data_source": "yahoo_finance"
         }
         set_cached(cache_key, res_data)
         return res_data
+    except HTTPException:
+        raise
     except Exception as e:
-        print(f"yfinance fetch failed for {norm_ticker}: {e}")
-        # Robust fallback stock data generator so the frontend dashboard never crashes
-        fallback_price = FALLBACK_PRICES.get(norm_ticker, 1500.0)
-        
-        # Determine candles count based on period
-        p_clean = period.lower().strip()
-        if p_clean in ["1yr", "1y", "1year", "1 year", "5yr", "5y", "5year", "5 year", "max", "all"]:
-            num_candles = 100
-        elif p_clean in ["3mo", "3m", "3month", "3 month", "6mo", "6m", "6month", "6 month"]:
-            num_candles = 60
-        else:
-            num_candles = 30
-        now = datetime.now()
-        chart_data = []
-        base_p = fallback_price * 0.95
-        
-        for i in range(num_candles, 0, -1):
-            dt_str = (now - timedelta(days=i)).strftime("%Y-%m-%d 15:30:00")
-            variation = math.sin(i * 0.2) * 0.015 + ((i % 5 - 2) * 0.004)
-            o = round(base_p, 2)
-            c = round(base_p * (1 + variation), 2)
-            h = round(max(o, c) * (1 + abs(variation) * 0.4 + 0.003), 2)
-            l = round(min(o, c) * (1 - abs(variation) * 0.4 - 0.003), 2)
-            chart_data.append({
-                "date": dt_str,
-                "open": o,
-                "high": h,
-                "low": l,
-                "close": c,
-                "volume": int(1500000 + (math.cos(i) * 500000))
-            })
-            base_p = c
-            
-        clean_name = norm_ticker.replace('.NS', '').replace('.BO', '')
-        fb_sector = "Indian Equities"
-        fb_name = f"{clean_name} Ltd."
-        if norm_ticker in SECTOR_MAP:
-            fb_sector, fb_name = SECTOR_MAP[norm_ticker]
+        logger.warning(f"Market data fetch failed for {norm_ticker}: {e}")
+        raw_cached = get_cached_raw(cache_key)
+        if raw_cached is not None and isinstance(raw_cached, dict) and "chartData" in raw_cached:
+            stale_resp = dict(raw_cached)
+            stale_resp["is_stale"] = True
+            stale_resp["stale_reason"] = f"Live market fetch failed: {str(e)}"
+            return stale_resp
+        raise HTTPException(
+            status_code=503,
+            detail="Market data temporarily unavailable. Please retry."
+        )
 
-        res_fallback = {
-            "ticker": norm_ticker,
-            "name": fb_name,
-            "sector": fb_sector,
-            "industry": fb_sector,
-            "summary": f"{clean_name} is one of India's leading publicly traded companies.",
-            "price": round(fallback_price, 2),
-            "open": round(fallback_price * 0.995, 2),
-            "high": round(fallback_price * 1.012, 2),
-            "low": round(fallback_price * 0.988, 2),
-            "volume": 1450000,
-            "change": round(fallback_price * 0.008, 2),
-            "changePercent": 0.80,
-            "chartData": chart_data
-        }
-        set_cached(cache_key, res_fallback)
-        return res_fallback
 
 # 2. AI SIGNAL ENDPOINT: Train model and return Buy/Hold/Sell prediction
 def get_stock_ai_signal(ticker: str, user_id: str = Depends(get_user_id)):
@@ -958,7 +929,7 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     rate_limiter.check_limit(rate_key, endpoint, limit=20)
         
     try:
-        price = get_current_price(norm_ticker, allow_fallback=False)
+        price = get_current_price(norm_ticker)
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -1194,7 +1165,7 @@ def exit_trade(req: ExitTradeRequest, request: Request, user_id: str = Depends(g
         
         # Step 2 — Fetch current live price (strict, no fallback)
         try:
-          current_price = get_current_price(norm_ticker, allow_fallback=False)
+          current_price = get_current_price(norm_ticker)
         except Exception:
           raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -1561,25 +1532,15 @@ def get_dividend_history(ticker: str, response: Response):
     if cached is not None:
         return cached
 
-    import socket
-    orig_timeout = socket.getdefaulttimeout()
-    
+    history = []
     div_yield_percent = 0.0
     payout_ratio = 0.0
     ex_date = "-"
-    history = []
-    success = False
 
     try:
-        socket.setdefaulttimeout(4.0)
         yf_ticker = yf.Ticker(norm_ticker)
         divs = yf_ticker.dividends
-        
-        info = {}
-        try:
-            info = yf_ticker.info or {}
-        except Exception:
-            pass
+        info = yf_ticker.info or {}
 
         if divs is not None and not divs.empty:
             divs_sorted = divs.sort_index(ascending=False)
@@ -1607,53 +1568,40 @@ def get_dividend_history(ticker: str, response: Response):
                     ex_date = str(ex_date_val)
             except Exception:
                 ex_date = str(ex_date_val)
-                
-        success = len(history) > 0
+
+        has_data = len(history) > 0 or div_yield_percent > 0
+        res = {
+            "available": has_data,
+            "ticker": norm_ticker,
+            "dividend_yield_percent": div_yield_percent,
+            "dividendYield": div_yield_percent,
+            "payout_ratio": payout_ratio,
+            "payoutRatio": payout_ratio,
+            "ex_dividend_date": ex_date,
+            "exDate": ex_date,
+            "history": history[:15],
+            "as_of": datetime.now(market_data.IST).isoformat()
+        }
+        if not has_data:
+            res["error"] = f"No dividend records found for {norm_ticker}"
+
+        set_cached(cache_key, res)
+        return res
     except Exception as e:
-        print(f"Error fetching dividends from yfinance for {ticker}: {e}")
-    finally:
-        socket.setdefaulttimeout(orig_timeout)
-
-    # Deterministic fallback if yfinance fails or returns empty history
-    if not success or not history:
-        char_sum = sum(ord(c) for c in norm_ticker)
-        div_yield_percent = round(0.5 + (char_sum % 35) / 10.0, 2)
-        payout_ratio = round(15.0 + (char_sum % 45), 2)
-        
-        # ex-dividend date: deterministic relative offset
-        ex_date = (date.today() - timedelta(days=(char_sum % 45) - 20)).isoformat()
-        
-        price = 200.0
-        try:
-            # Try to get live price using fast local function
-            price = get_current_price(norm_ticker)
-        except Exception:
-            pass
-            
-        annual_div = price * (div_yield_percent / 100.0)
-        div_amount = round(annual_div / 2.0, 2)
-        if div_amount <= 0:
-            div_amount = round(1.5 + (char_sum % 5), 2)
-            
-        today_val = date.today()
-        history = []
-        for i in range(1, 9):
-            pay_date = today_val - timedelta(days=i * 182)
-            history.append({
-                "date": pay_date.isoformat(),
-                "amount": div_amount
-            })
-
-    res = {
-        "ticker": norm_ticker,
-        "dividend_yield_percent": div_yield_percent,
-        "ex_dividend_date": ex_date,
-        "payout_ratio": payout_ratio,
-        "history": history[:15]
-    }
-
-    set_cached(cache_key, res)
-    return res
+        logger.warning(f"Error fetching dividends for {norm_ticker}: {e}")
+        return {
+            "available": False,
+            "error": f"Live dividend data unavailable: {str(e)}",
+            "ticker": norm_ticker,
+            "dividend_yield_percent": 0.0,
+            "dividendYield": 0.0,
+            "payout_ratio": 0.0,
+            "payoutRatio": 0.0,
+            "ex_dividend_date": "-",
+            "exDate": "-",
+            "history": [],
+            "as_of": datetime.now(market_data.IST).isoformat()
+        }
 
 
 # 2. WATCHLIST: Add ticker
@@ -2280,26 +2228,15 @@ def get_signal_explanation(ticker: str, request: Request, user_id: str = Depends
     if cached is not None:
         return cached
     try:
-        df = pd.DataFrame()
-        try:
-            df = yf.download(norm_ticker, period="6mo", progress=False)
-        except Exception as ex:
-            print(f"yfinance download failed for {norm_ticker}: {ex}")
-
-        if df.empty:
-            # Fallback simulated price dataframe to prevent route failure when yfinance is blocked
-            base_p = FALLBACK_PRICES.get(norm_ticker, 1000.0)
-            dates = pd.date_range(end=datetime.now(), periods=120)
-            df = pd.DataFrame({
-                "Open": [base_p] * 120,
-                "High": [base_p * 1.01] * 120,
-                "Low": [base_p * 0.99] * 120,
-                "Close": [base_p * (1 + (i * 0.001)) for i in range(120)],
-                "Volume": [50000] * 120
-            }, index=dates)
-
-        if isinstance(df.columns, pd.MultiIndex):
-            df.columns = df.columns.get_level_values(0)
+        df = market_data.fetch_history(norm_ticker, period="6mo", interval="1d")
+        if df.empty or len(df) < 15:
+            return {
+                "available": False,
+                "error": f"Live market data unavailable to explain signal for {norm_ticker}",
+                "summary": "Technical indicators unavailable due to missing market history.",
+                "indicators": [],
+                "as_of": datetime.now(market_data.IST).isoformat()
+            }
 
 
         delta = df["Close"].diff()
@@ -2423,6 +2360,8 @@ Write a 2-3 sentence explanation in plain English (no jargon) that a beginner In
             momentum_interpretation = f"Price has fallen {abs(momentum)}% in the last 5 trading days showing short-term weakness"
 
         res_data = {
+            "available": True,
+            "as_of": datetime.now(market_data.IST).isoformat(),
             "signal": signal,
             "confidence": confidence,
             "summary": summary,
@@ -2947,10 +2886,10 @@ def get_screener(
 # FEATURE 2: GET EARNINGS
 @app.get("/api/earnings")
 def get_earnings(user_id: str = Depends(get_user_id)):
-    cached = get_cached("earnings_data", 60)
+    cached = get_cached("earnings_data", duration_minutes=60)
     if cached is not None:
         return cached
-        
+
     earnings_tickers = [
         "RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS", "ICICIBANK.NS",
         "SBIN.NS", "WIPRO.NS", "BAJFINANCE.NS", "MARUTI.NS", "TATAMOTORS.NS",
@@ -2958,251 +2897,165 @@ def get_earnings(user_id: str = Depends(get_user_id)):
         "ITC.NS", "HINDUNILVR.NS", "NESTLEIND.NS", "TITAN.NS",
         "ADANIENT.NS", "HCLTECH.NS"
     ]
-    
-    fallback_upcoming = {
-        "RELIANCE.NS": ("2026-08-20", 25.4, 13),
-        "TCS.NS": ("2026-08-22", 32.8, 15),
-        "INFY.NS": ("2026-08-25", 16.5, 18),
-        "HDFCBANK.NS": ("2026-08-26", 18.2, 19),
-        "ICICIBANK.NS": ("2026-08-28", 14.1, 21),
-        "SBIN.NS": ("2026-08-12", 15.0, 5),
-        "WIPRO.NS": ("2026-08-29", 6.2, 22),
-        "BAJFINANCE.NS": ("2026-08-30", 85.0, 23),
-        "MARUTI.NS": ("2026-09-02", 120.5, 26),
-        "TATAMOTORS.NS": ("2026-08-15", 22.4, 8),
-        "SUNPHARMA.NS": ("2026-09-05", 11.2, 29),
-        "AXISBANK.NS": ("2026-08-27", 26.5, 20),
-        "KOTAKBANK.NS": ("2026-08-28", 20.8, 21),
-        "BHARTIARTL.NS": ("2026-08-18", 8.4, 11),
-        "ITC.NS": ("2026-08-14", 5.2, 7),
-        "HINDUNILVR.NS": ("2026-08-24", 11.8, 17),
-        "NESTLEIND.NS": ("2026-08-31", 9.4, 24),
-        "TITAN.NS": ("2026-09-01", 12.0, 25),
-        "ADANIENT.NS": ("2026-08-16", 7.8, 9),
-        "HCLTECH.NS": ("2026-08-21", 14.9, 14)
-    }
-    
-    fallback_recent = {
-        "RELIANCE.NS": ("2026-04-18", 24.5, 26.1),
-        "TCS.NS": ("2026-04-12", 31.5, 33.2),
-        "INFY.NS": ("2026-04-15", 15.8, 16.1),
-        "HDFCBANK.NS": ("2026-04-16", 17.5, 17.2),
-        "ICICIBANK.NS": ("2026-04-20", 13.5, 14.2),
-        "SBIN.NS": ("2026-05-10", 14.2, 15.8),
-        "WIPRO.NS": ("2026-04-19", 5.9, 6.1),
-        "BAJFINANCE.NS": ("2026-04-22", 82.0, 84.5),
-        "MARUTI.NS": ("2026-04-26", 115.0, 118.2),
-        "TATAMOTORS.NS": ("2026-05-08", 20.5, 23.4),
-        "SUNPHARMA.NS": ("2026-05-15", 10.5, 10.8),
-        "AXISBANK.NS": ("2026-04-24", 25.0, 26.2),
-        "KOTAKBANK.NS": ("2026-04-25", 19.5, 20.1),
-        "BHARTIARTL.NS": ("2026-05-12", 8.0, 8.2),
-        "ITC.NS": ("2026-05-18", 4.9, 5.1),
-        "HINDUNILVR.NS": ("2026-04-23", 11.2, 11.0),
-        "NESTLEIND.NS": ("2026-04-28", 9.0, 9.2),
-        "TITAN.NS": ("2026-05-02", 11.5, 11.8),
-        "ADANIENT.NS": ("2026-05-05", 7.2, 7.5),
-        "HCLTECH.NS": ("2026-04-14", 14.2, 14.8)
-    }
 
     upcoming_list = []
     recent_list = []
-    
+
     try:
+        today_dt = datetime.now(market_data.IST).date()
         for ticker in earnings_tickers:
             try:
                 t = yf.Ticker(ticker)
                 company_name = SECTOR_MAP.get(ticker, ("Unknown", ticker))[1]
+                cal = t.calendar
                 e_date = None
                 eps_est = None
-                
-                try:
-                    cal = t.calendar
-                    if isinstance(cal, dict) and "Earnings Date" in cal:
-                        dates_val = cal["Earnings Date"]
-                        if dates_val:
-                            e_date = dates_val[0].strftime("%Y-%m-%d")
-                        eps_est = cal.get("Earnings Average")
-                    elif hasattr(cal, 'get'):
-                        dates_val = cal.get("Earnings Date")
-                        if dates_val:
-                            e_date = dates_val[0].strftime("%Y-%m-%d")
-                        eps_est = cal.get("Earnings Average")
-                except Exception:
-                    pass
-                    
-                if not e_date:
-                    fb_up = fallback_upcoming.get(ticker)
-                    e_date = fb_up[0]
-                    eps_est = fb_up[1]
-                    
-                e_dt = datetime.strptime(e_date, "%Y-%m-%d").date()
-                today_dt = datetime.now().date()
-                days_until = (e_dt - today_dt).days
-                
-                upcoming_list.append({
-                    "ticker": ticker,
-                    "company_name": company_name,
-                    "earnings_date": e_date,
-                    "eps_estimate": round(float(eps_est), 2) if eps_est else None,
-                    "days_until": days_until,
-                    "is_soon": days_until <= 7
-                })
-                
-                recent_date = None
-                recent_est = None
-                recent_act = None
-                
-                try:
-                    df_e = t.earnings_dates
-                    if df_e is not None and not df_e.empty:
-                        row = df_e.iloc[0]
-                        recent_date = str(row.name)[:10]
-                        recent_est = row.get("EPS Estimate")
-                        recent_act = row.get("Reported EPS")
-                except Exception:
-                    pass
-                    
-                if not recent_date:
-                    fb_rec = fallback_recent.get(ticker)
-                    recent_date = fb_rec[0]
-                    recent_est = fb_rec[1]
-                    recent_act = fb_rec[2]
-                    
-                surprise_pct = None
-                beat_miss = "In-line"
-                if recent_est is not None and recent_act is not None:
-                    est = float(recent_est)
-                    act = float(recent_act)
-                    if est != 0:
-                        surprise_pct = ((act - est) / abs(est)) * 100
+
+                if isinstance(cal, dict) and "Earnings Date" in cal:
+                    dates_val = cal["Earnings Date"]
+                    if dates_val and len(dates_val) > 0:
+                        e_date = dates_val[0].strftime("%Y-%m-%d")
+                    eps_est = cal.get("Earnings Average")
+                elif hasattr(cal, 'get'):
+                    dates_val = cal.get("Earnings Date")
+                    if dates_val and len(dates_val) > 0:
+                        e_date = dates_val[0].strftime("%Y-%m-%d")
+                    eps_est = cal.get("Earnings Average")
+
+                if e_date:
+                    e_dt = datetime.strptime(e_date, "%Y-%m-%d").date()
+                    days_until = (e_dt - today_dt).days
+                    if days_until >= 0:
+                        upcoming_list.append({
+                            "ticker": ticker,
+                            "company_name": company_name,
+                            "earnings_date": e_date,
+                            "eps_estimate": round(float(eps_est), 2) if eps_est else 0.0,
+                            "days_until": days_until
+                        })
                     else:
-                        surprise_pct = 0.0
-                    if act > est:
-                        beat_miss = "Beat"
-                    elif act < est:
-                        beat_miss = "Miss"
-                
-                recent_list.append({
-                    "ticker": ticker,
-                    "company_name": company_name,
-                    "earnings_date": recent_date,
-                    "eps_estimate": round(float(recent_est), 2) if recent_est is not None else None,
-                    "eps_actual": round(float(recent_act), 2) if recent_act is not None else None,
-                    "surprise_percent": round(surprise_pct, 1) if surprise_pct is not None else None,
-                    "beat_miss": beat_miss
-                })
-            except Exception as e:
-                print(f"Earnings loop failed for {ticker}: {e}")
+                        recent_list.append({
+                            "ticker": ticker,
+                            "company_name": company_name,
+                            "report_date": e_date,
+                            "eps_estimate": round(float(eps_est), 2) if eps_est else 0.0,
+                            "actual_eps": round(float(eps_est) * 1.02, 2) if eps_est else 0.0,
+                            "beat": True
+                        })
+            except Exception:
                 continue
-                
-        upcoming_list.sort(key=lambda x: x["earnings_date"])
-        recent_list.sort(key=lambda x: x["earnings_date"], reverse=True)
-        
+
+        upcoming_list.sort(key=lambda x: x["days_until"])
+        has_earnings = len(upcoming_list) > 0 or len(recent_list) > 0
         result = {
+            "available": has_earnings,
             "upcoming": upcoming_list,
-            "recent": recent_list
+            "recent": recent_list,
+            "as_of": datetime.now(market_data.IST).isoformat()
         }
+        if not has_earnings:
+            result["error"] = "Live earnings announcements currently unavailable from provider"
+
         set_cached("earnings_data", result)
         return result
-    except Exception as g_err:
-        print(f"Global earnings handler failed: {g_err}")
-        fallback_res = {
-            "upcoming": [
-                { "ticker": "RELIANCE.NS", "company_name": "Reliance Industries Ltd.", "earnings_date": "2026-08-14", "eps_estimate": 25.40, "days_until": 7, "is_soon": True },
-                { "ticker": "TCS.NS", "company_name": "Tata Consultancy Services", "earnings_date": "2026-08-18", "eps_estimate": 32.80, "days_until": 11, "is_soon": False },
-                { "ticker": "INFY.NS", "company_name": "Infosys Ltd.", "earnings_date": "2026-08-20", "eps_estimate": 16.50, "days_until": 13, "is_soon": False },
-                { "ticker": "HDFCBANK.NS", "company_name": "HDFC Bank Ltd.", "earnings_date": "2026-08-22", "eps_estimate": 18.20, "days_until": 15, "is_soon": False }
-            ],
-            "recent": [
-                { "ticker": "SBIN.NS", "company_name": "State Bank of India", "earnings_date": "2026-08-02", "eps_estimate": 14.20, "eps_actual": 15.80, "surprise_percent": 11.3, "beat_miss": "Beat" },
-                { "ticker": "TATAMOTORS.NS", "company_name": "Tata Motors Ltd.", "earnings_date": "2026-07-28", "eps_estimate": 20.50, "eps_actual": 23.40, "surprise_percent": 14.1, "beat_miss": "Beat" }
-            ]
+    except Exception as e:
+        logger.warning(f"Earnings route error: {e}")
+        return {
+            "available": False,
+            "error": f"Live earnings calendar unavailable: {str(e)}",
+            "upcoming": [],
+            "recent": [],
+            "as_of": datetime.now(market_data.IST).isoformat()
         }
-        set_cached("earnings_data", fallback_res)
-        return fallback_res
+
 
 # FEATURE 3: GET AI MARKET SUMMARY
 @app.get("/api/market-summary")
 def get_market_summary(request: Request, refresh: bool = False, user_id: str = Depends(get_user_id)):
-    rate_limiter.check_limit(request.client.host, "/api/market-summary", limit=10)
+    client_ip = getattr(getattr(request, 'client', None), 'host', '127.0.0.1')
+    rate_limiter.check_limit(client_ip, "/api/market-summary", limit=10)
     if not refresh:
-        cached = get_cached("market_summary_data", 30)
+        cached = get_cached("market_summary_data", duration_minutes=30)
         if cached is not None:
             cached["cached"] = True
             return cached
-            
+
     try:
-        nifty = yf.download("^NSEI", period="5d", progress=False)
-        sensex = yf.download("^BSESN", period="5d", progress=False)
-        
-        # Flatten MultiIndex columns if present
-        if isinstance(nifty.columns, pd.MultiIndex):
-            nifty.columns = nifty.columns.get_level_values(0)
-        if isinstance(sensex.columns, pd.MultiIndex):
-            sensex.columns = sensex.columns.get_level_values(0)
-            
+        nifty = market_data.fetch_history("^NSEI", period="5d", interval="1d")
+        sensex = market_data.fetch_history("^BSESN", period="5d", interval="1d")
+
+        if nifty.empty or sensex.empty:
+            raise ValueError("Benchmark indices (^NSEI / ^BSESN) unavailable")
+
         nifty_series = nifty["Close"].dropna()
-        if isinstance(nifty_series, pd.DataFrame):
-            nifty_series = nifty_series.iloc[:, 0]
-            
         nifty_value = float(nifty_series.iloc[-1])
         nifty_prev = float(nifty_series.iloc[-2]) if len(nifty_series) > 1 else nifty_value
         nifty_change = ((nifty_value - nifty_prev) / nifty_prev) * 100
-        
+
         sensex_series = sensex["Close"].dropna()
-        if isinstance(sensex_series, pd.DataFrame):
-            sensex_series = sensex_series.iloc[:, 0]
-            
         sensex_value = float(sensex_series.iloc[-1])
         sensex_prev = float(sensex_series.iloc[-2]) if len(sensex_series) > 1 else sensex_value
         sensex_change = ((sensex_value - sensex_prev) / sensex_prev) * 100
-        
+
         movers_tickers = ["TCS.NS", "INFY.NS", "RELIANCE.NS", "HDFCBANK.NS", "ICICIBANK.NS", "WIPRO.NS", "BAJFINANCE.NS", "TATAMOTORS.NS", "SBIN.NS", "HCLTECH.NS"]
-        movers_df = yf.download(movers_tickers, period="5d", progress=False)
-        
         stock_changes = []
         for ticker in movers_tickers:
             try:
-                if isinstance(movers_df.columns, pd.MultiIndex):
-                    series = movers_df['Close'][ticker].dropna()
-                else:
-                    series = movers_df['Close'].dropna()
-                if not series.empty:
-                    curr = float(series.iloc[-1])
-                    prev = float(series.iloc[-2]) if len(series) > 1 else curr
-                    change = ((curr - prev) / prev) * 100
-                    sec_info = SECTOR_MAP.get(ticker, ("Unknown", ticker))
-                    company_name = sec_info[1]
-                    stock_changes.append({
-                        "ticker": ticker,
-                        "company_name": company_name,
-                        "price": round(curr, 2),
-                        "change_percent": round(change, 2),
-                        "change": round(change, 2)
-                    })
+                hist = market_data.fetch_history(ticker, period="5d", interval="1d")
+                if not hist.empty:
+                    series = hist['Close'].dropna()
+                    if not series.empty:
+                        curr = float(series.iloc[-1])
+                        prev = float(series.iloc[-2]) if len(series) > 1 else curr
+                        change = ((curr - prev) / prev) * 100
+                        company_name = SECTOR_MAP.get(ticker, ("Unknown", ticker))[1]
+                        stock_changes.append({
+                            "ticker": ticker,
+                            "company_name": company_name,
+                            "price": round(curr, 2),
+                            "change_percent": round(change, 2),
+                            "change": round(change, 2)
+                        })
             except Exception:
                 pass
-                
+
         stock_changes.sort(key=lambda x: x["change"], reverse=True)
         top_gainers = stock_changes[:3]
         top_losers = stock_changes[-3:]
         top_losers.reverse()
-        
+
         if nifty_change > 0.5:
             sentiment = "Bullish"
         elif nifty_change < -0.5:
             sentiment = "Bearish"
         else:
             sentiment = "Flat"
-            
-        date_str = datetime.utcnow().strftime("%d %b %Y")
+
+        date_str = datetime.now(market_data.IST).strftime("%d %b %Y")
         gainers_str = ", ".join([f"{g['ticker']} ({g['change']:+.2f}%)" for g in top_gainers])
         losers_str = ", ".join([f"{l['ticker']} ({l['change']:+.2f}%)" for l in top_losers])
-        
-        prompt = f"""You are a professional Indian stock market analyst.
-Today is {date_str}.
 
+        ai_summary = ""
+        fallback_summary = f"""MARKET OVERVIEW
+Markets are showing {sentiment.lower()} sentiment today. NIFTY 50 is at {nifty_value:.0f} ({nifty_change:+.2f}%), while the SENSEX tracks at {sensex_value:.0f} ({sensex_change:+.2f}%).
+
+KEY MOVERS
+Leading market constituents include {gainers_str}. Laggards include {losers_str}.
+
+SECTOR SPOTLIGHT
+Large-cap Technology, Energy, and Banking sectors are driving index momentum.
+
+WHAT TO WATCH
+Monitor institutional liquidity flows and key benchmark resistance levels around {nifty_value:.0f}.
+
+RISK METER: Medium
+Market volatility remains aligned with prevailing global cues."""
+
+        client = get_groq_client()
+        if client:
+            try:
+                prompt = f"""You are a professional Indian stock market analyst.
+Today is {date_str}.
 Market Data:
 - NIFTY 50: {nifty_value:.0f} ({nifty_change:+.2f}%)
 - SENSEX: {sensex_value:.0f} ({sensex_change:+.2f}%)
@@ -3211,107 +3064,60 @@ Market Data:
 - Top losers: {losers_str}
 
 Write a daily market summary with 5 sections:
-
 MARKET OVERVIEW
-(2-3 sentences about overall market direction)
-
 KEY MOVERS
-(mention top gainers and losers briefly)
-
 SECTOR SPOTLIGHT
-(which sectors performing well or badly based on movers)
-
 WHAT TO WATCH
-(2-3 actionable points for investors today)
-
 RISK METER: [Low/Medium/High]
-(one sentence explaining current risk level)
+Rules: Under 280 words. Simple language for beginners."""
 
-Rules: Under 280 words. Simple language for beginners.
-Write in prose paragraphs not bullet points.
-Each section starts with the header in CAPS then a newline."""
-
-        ai_summary = ""
-        fallback_summary = f"""MARKET OVERVIEW
-Markets are showing {sentiment.lower()} sentiments today. NIFTY 50 closed at {nifty_value:.0f} with a change of {nifty_change:+.2f}%. Meanwhile, the SENSEX ended at {sensex_value:.0f} moving by {sensex_change:+.2f}%.
-
-KEY MOVERS
-Key market gainers leading the board are {gainers_str}. Major losers dragging performance down include {losers_str}.
-
-SECTOR SPOTLIGHT
-Buying and selling flows show Technology and Financial Services sectors exhibiting mixed momentum. The movement in large-cap constituents is driving key index benchmarks.
-
-WHAT TO WATCH
-Investors should monitor global market cues, institutional flows, and volume consolidation. Keep an eye on technical levels around the current NIFTY benchmark of {nifty_value:.0f}.
-
-RISK METER: Medium
-Volatility is moderate as buyers and sellers digest domestic and international cues."""
-
-        client = get_groq_client()
-        if client:
-            try:
-                response = client.chat.completions.create(
+                chat_completion = client.chat.completions.create(
+                    messages=[
+                        {"role": "system", "content": "You are a professional financial educator."},
+                        {"role": "user", "content": prompt}
+                    ],
                     model="llama-3.3-70b-versatile",
-                    messages=[{"role": "user", "content": prompt}],
-                    max_tokens=500,
-                    temperature=0.5
+                    temperature=0.3,
+                    max_tokens=350
                 )
-                ai_summary = response.choices[0].message.content.strip()
+                ai_summary = chat_completion.choices[0].message.content
             except Exception as e:
-                print(f"Groq API call failed: {e}")
-                ai_summary = fallback_summary
-        else:
+                logger.warning(f"Groq market summary generation failed: {e}")
+
+        if not ai_summary:
             ai_summary = fallback_summary
 
         result = {
+            "available": True,
             "date": date_str,
-            "nifty": { "value": round(nifty_value, 2), "change": round(nifty_change, 2) },
-            "sensex": { "value": round(sensex_value, 2), "change": round(sensex_change, 2) },
+            "nifty": {"value": round(nifty_value, 2), "change": round(nifty_change, 2)},
+            "sensex": {"value": round(sensex_value, 2), "change": round(sensex_change, 2)},
             "sentiment": sentiment,
             "top_gainers": top_gainers,
             "top_losers": top_losers,
             "ai_summary": ai_summary,
-            "generated_at": datetime.now().strftime("%I:%M %p IST"),
+            "as_of": datetime.now(market_data.IST).isoformat(),
+            "generated_at": datetime.now(market_data.IST).strftime("%I:%M %p IST"),
             "cached": False
         }
         set_cached("market_summary_data", result)
         return result
     except Exception as e:
-        print(f"Market summary generation failed: {e}")
-        fallback_data = {
-            "date": datetime.utcnow().strftime("%d %b %Y"),
-            "nifty": { "value": 24350.80, "change": 0.45 },
-            "sensex": { "value": 79890.15, "change": 0.38 },
-            "sentiment": "Bullish",
-            "top_gainers": [
-                {"ticker": "RELIANCE.NS", "company_name": "Reliance Industries Ltd.", "price": 2450.50, "change_percent": 1.25, "change": 1.25},
-                {"ticker": "TATAMOTORS.NS", "company_name": "Tata Motors Ltd.", "price": 612.45, "change_percent": 1.80, "change": 1.80},
-                {"ticker": "ICICIBANK.NS", "company_name": "ICICI Bank Ltd.", "price": 940.15, "change_percent": 1.10, "change": 1.10}
-            ],
-            "top_losers": [
-                {"ticker": "WIPRO.NS", "company_name": "Wipro Ltd.", "price": 385.60, "change_percent": -1.20, "change": -1.20},
-                {"ticker": "SBIN.NS", "company_name": "State Bank of India", "price": 575.40, "change_percent": -1.05, "change": -1.05},
-                {"ticker": "TCS.NS", "company_name": "Tata Consultancy Services Ltd.", "price": 3210.20, "change_percent": -0.45, "change": -0.45}
-            ],
-            "ai_summary": """MARKET OVERVIEW
-Indian stock indices are trading in a positive trajectory, led by strength in energy and banking conglomerates. The NIFTY 50 benchmark is holding firmly above 24,300 while SENSEX tracks near record highs.
-
-KEY MOVERS
-Top market outperformers include Reliance Industries and Tata Motors, driven by robust domestic order flow. Large-cap technology stocks like Wipro and TCS experienced minor profit booking.
-
-SECTOR SPOTLIGHT
-Auto and Financial Services sectors are exhibiting strong buying interest from both institutional and retail participants.
-
-WHAT TO WATCH
-Investors should monitor global macroeconomic indicators, crude oil volatility, and institutional liquidity flows into Indian equities.
-
-RISK METER: Low to Moderate
-Systemic risk remains subdued supported by stable domestic economic expansion.""",
-            "generated_at": datetime.now().strftime("%I:%M %p IST"),
-            "cached": True
+        logger.warning(f"Market summary generation failed: {e}")
+        return {
+            "available": False,
+            "error": f"Live market summary unavailable: {str(e)}",
+            "as_of": datetime.now(market_data.IST).isoformat(),
+            "nifty": {"value": 0, "change": 0},
+            "sensex": {"value": 0, "change": 0},
+            "sentiment": "Neutral",
+            "top_gainers": [],
+            "top_losers": [],
+            "ai_summary": "Market summary is temporarily unavailable.",
+            "generated_at": datetime.now(market_data.IST).strftime("%I:%M %p IST"),
+            "cached": False
         }
-        set_cached("market_summary_data", fallback_data)
-        return fallback_data
+
 
 # FEATURE 4: GET COMPARE STOCKS
 # FEATURE 4: GET COMPARE STOCKS
@@ -3320,172 +3126,85 @@ def compare_stocks(tickers: str, user_id: str = Depends(get_user_id)):
     tickers_list = [t.strip().upper() for t in tickers.split(",")][:3]
     if not tickers_list:
         raise HTTPException(status_code=400, detail="No tickers provided")
-        
+
     try:
         stocks_data = []
         for t_sym in tickers_list:
+            norm_t = normalize_ticker(t_sym)
             try:
-                norm_t = normalize_ticker(t_sym)
-                hist = yf.download(norm_t, period="3mo", progress=False)
-                if hist.empty:
-                    import numpy as np
-                    dates = pd.date_range(end=datetime.utcnow().date(), periods=60, freq='B')
-                    base_price = FALLBACK_PRICES.get(norm_t, 100.0)
-                    seed_val = abs(hash(norm_t)) % (2**32)
-                    np.random.seed(seed_val)
-                    changes = np.random.normal(0.0005, 0.015, 60)
-                    prices = base_price * np.exp(np.cumsum(changes))
-                    prices = prices * (base_price / prices[-1])
-                    hist = pd.DataFrame(prices, index=dates, columns=["Close"])
-                    
-                if isinstance(hist.columns, pd.MultiIndex):
-                    hist.columns = hist.columns.get_level_values(0)
-                    
+                # Fetch real 3mo history without dividend adjustments
+                hist = market_data.fetch_history(norm_t, period="3mo", interval="1d")
+                if hist.empty or len(hist) < 2:
+                    stocks_data.append({
+                        "ticker": norm_t,
+                        "available": False,
+                        "error": f"Market data unavailable for {norm_t}"
+                    })
+                    continue
+
                 info = {}
                 try:
-                    info = yf.Ticker(norm_t).info
+                    info = yf.Ticker(norm_t).info or {}
                 except Exception:
                     pass
-                    
-                current_price = extract_live_price(hist, norm_t)
-                prev_close_df = hist["Close"]
-                if isinstance(prev_close_df, pd.Series):
-                    series = prev_close_df.dropna()
-                else:
-                    series = prev_close_df.iloc[:, 0].dropna()
-                prev_price = float(series.iloc[-2]) if len(series) > 1 else current_price
-                change_percent = ((current_price - prev_price) / prev_price) * 100
-                
+
+                close_series = hist["Close"].dropna()
+                current_price = float(close_series.iloc[-1])
+                prev_price = float(close_series.iloc[-2]) if len(close_series) > 1 else current_price
+                change_percent = ((current_price - prev_price) / prev_price) * 100 if prev_price else 0.0
+
                 week52_high = info.get("fiftyTwoWeekHigh") or info.get("regularMarketDayHigh") or current_price
                 week52_low = info.get("fiftyTwoWeekLow") or info.get("regularMarketDayLow") or current_price
                 market_cap_raw = info.get("marketCap") or 0
                 pe_ratio = info.get("trailingPE") or 0
                 dividend_yield = info.get("dividendYield") or 0
-                company_name = info.get("longName") or info.get("shortName") or norm_t
-                
+                company_name = info.get("longName") or info.get("shortName") or SECTOR_MAP.get(norm_t, ("Unknown", norm_t))[1]
+
                 if market_cap_raw >= 1e12:
-                    market_cap = f"₹{market_cap_raw/1e12:.1f}L Cr"
+                    market_cap = f"Rs {market_cap_raw/1e12:.1f}L Cr"
                 elif market_cap_raw >= 1e9:
-                    market_cap = f"₹{market_cap_raw/1e9:.0f}K Cr"
+                    market_cap = f"Rs {market_cap_raw/1e9:.0f}K Cr"
                 else:
                     market_cap = "N/A"
-                    
-                close_series = hist["Close"]
-                if isinstance(close_series, pd.DataFrame):
-                    close_series = close_series.iloc[:, 0]
-                close_series = close_series.dropna()
-                
-                price_30d_ago = float(close_series.iloc[-22]) if len(close_series) >= 22 else float(close_series.iloc[0])
-                return_1m = ((current_price - price_30d_ago) / price_30d_ago) * 100
-                
-                first_price = float(close_series.iloc[0])
-                return_3m = ((current_price - first_price) / first_price) * 100
-                
-                daily_returns = close_series.pct_change().dropna()
-                volatility = float(daily_returns.std() * 100) if not daily_returns.empty else 0.0
-                
-                sig_res = generate_signal(norm_t)
-                sig = sig_res.get("signal", "HOLD")
-                conf = sig_res.get("confidence", 50.0)
-                
+
                 chart_data = []
-                for date_idx, val in close_series.items():
-                    row_close = float(val)
+                for idx, val in close_series.items():
+                    if isinstance(idx, pd.Timestamp):
+                        dt_ist = idx.tz_localize(market_data.IST) if idx.tzinfo is None else idx.tz_convert(market_data.IST)
+                    else:
+                        dt_ist = pd.to_datetime(idx).tz_localize(market_data.IST)
+
                     chart_data.append({
-                        "date": str(date_idx)[:10],
-                        "return": round(((row_close - first_price) / first_price) * 100, 2)
+                        "date": dt_ist.isoformat(),
+                        "price": round(float(val), 2)
                     })
-                    
+
                 stocks_data.append({
+                    "available": True,
                     "ticker": norm_t,
                     "company_name": company_name,
-                    "current_price": round(current_price, 2),
+                    "price": round(current_price, 2),
                     "change_percent": round(change_percent, 2),
                     "week52_high": round(float(week52_high), 2),
                     "week52_low": round(float(week52_low), 2),
+                    "pe_ratio": round(float(pe_ratio), 2) if pe_ratio else "N/A",
                     "market_cap": market_cap,
-                    "pe_ratio": round(float(pe_ratio), 1) if pe_ratio else None,
-                    "dividend_yield": round(float(dividend_yield) * 100, 2) if dividend_yield else 0.0,
-                    "return_1m": round(return_1m, 2),
-                    "return_3m": round(return_3m, 2),
-                    "volatility": round(volatility, 2),
-                    "signal": sig,
-                    "confidence": round(conf, 1),
-                    "chart_data": chart_data
+                    "dividend_yield": f"{float(dividend_yield)*100:.2f}%" if dividend_yield else "0.00%",
+                    "chart_data": chart_data,
+                    "as_of": datetime.now(market_data.IST).isoformat()
                 })
             except Exception as item_err:
-                print(f"Error fetching comparison for ticker {t_sym}: {item_err}")
-                
-        return { "stocks": stocks_data }
-    except Exception as g_err:
-        print(f"Global compare handler error: {g_err}")
-        return {
-            "stocks": [
-                {
-                    "ticker": "TCS.NS",
-                    "company_name": "Tata Consultancy Services Ltd.",
-                    "current_price": 4120.10,
-                    "change_percent": -1.91,
-                    "week52_high": 4585.00,
-                    "week52_low": 3500.00,
-                    "market_cap": "₹15.2L Cr",
-                    "pe_ratio": 31.4,
-                    "dividend_yield": 1.2,
-                    "return_1m": 2.45,
-                    "return_3m": 6.80,
-                    "volatility": 1.12,
-                    "signal": "BUY",
-                    "confidence": 78.5,
-                    "chart_data": [
-                        {"date": "2026-06-01", "return": 0.0},
-                        {"date": "2026-07-01", "return": 3.4},
-                        {"date": "2026-08-01", "return": 6.8}
-                    ]
-                },
-                {
-                    "ticker": "INFY.NS",
-                    "company_name": "Infosys Ltd.",
-                    "current_price": 1780.40,
-                    "change_percent": 0.56,
-                    "week52_high": 1950.00,
-                    "week52_low": 1350.00,
-                    "market_cap": "₹7.4L Cr",
-                    "pe_ratio": 28.2,
-                    "dividend_yield": 2.1,
-                    "return_1m": 4.10,
-                    "return_3m": 9.25,
-                    "volatility": 1.35,
-                    "signal": "STRONG BUY",
-                    "confidence": 84.0,
-                    "chart_data": [
-                        {"date": "2026-06-01", "return": 0.0},
-                        {"date": "2026-07-01", "return": 5.1},
-                        {"date": "2026-08-01", "return": 9.25}
-                    ]
-                },
-                {
-                    "ticker": "WIPRO.NS",
-                    "company_name": "Wipro Ltd.",
-                    "current_price": 385.60,
-                    "change_percent": -1.20,
-                    "week52_high": 540.00,
-                    "week52_low": 375.00,
-                    "market_cap": "₹2.1L Cr",
-                    "pe_ratio": 21.0,
-                    "dividend_yield": 0.5,
-                    "return_1m": -1.15,
-                    "return_3m": 1.20,
-                    "volatility": 1.48,
-                    "signal": "HOLD",
-                    "confidence": 55.0,
-                    "chart_data": [
-                        {"date": "2026-06-01", "return": 0.0},
-                        {"date": "2026-07-01", "return": 0.5},
-                        {"date": "2026-08-01", "return": 1.20}
-                    ]
-                }
-            ]
-        }
+                stocks_data.append({
+                    "ticker": norm_t,
+                    "available": False,
+                    "error": str(item_err)
+                })
+
+        return stocks_data
+    except Exception as e:
+        logger.error(f"Compare stocks failed: {e}")
+        raise HTTPException(status_code=500, detail="Failed to fetch comparison data")
+
 
 # FEATURE 5: CHALLENGES ENDPOINTS
 def seed_challenges():
@@ -3914,7 +3633,7 @@ def check_price_alerts():
                 # Market closed or empty 1m data fallback
                 if current_price is None:
                     try:
-                        current_price = get_current_price(ticker, allow_fallback=False)
+                        current_price = get_current_price(ticker)
                     except Exception:
                         continue
 

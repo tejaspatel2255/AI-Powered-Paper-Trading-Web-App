@@ -162,8 +162,8 @@ const ChartTooltip = ({ active, payload, isIntraday, indicators }) => {
     const data = payload[0].payload
     const date = new Date(data.date)
     const formattedLabel = isIntraday 
-      ? date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }) + ' ' + date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
-      : date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' })
+      ? date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric' }) + ' ' + date.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false })
+      : date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'short', day: 'numeric' })
 
     return (
       <div className="p-3 border border-[#1e2d45] text-xs shadow-2xl bg-[#0a0f1e]/95 rounded-lg">
@@ -340,8 +340,8 @@ export default function StockChart({ chartData, isUp }) {
               dy={10}
               tickFormatter={(dateStr) => {
                 const date = new Date(dateStr)
-                if (isIntraday) return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
-                return date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })
+                if (isIntraday) return date.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false })
+                return date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric' })
               }}
             />
             <YAxis stroke="#475569" fontSize={10} tickLine={false} axisLine={false} domain={yDomain} tickFormatter={formatYAxis} orientation="right" />

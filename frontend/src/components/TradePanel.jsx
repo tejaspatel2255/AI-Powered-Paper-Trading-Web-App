@@ -4,7 +4,7 @@ import { API_BASE_URL } from '../config'
 import { supabase } from '../supabaseClient'
 import { fetchWithTimeout } from '../utils/api'
 
-export default function TradePanel({ stock, portfolio, onTradeSuccess, initialType = 'BUY' }) {
+export default function TradePanel({ stock, portfolio, onTradeSuccess, initialType = 'BUY', portfolioLoadedInSession = true }) {
   const [tradeType, setTradeType] = useState(initialType) // 'BUY' or 'SELL'
   const [quantity, setQuantity] = useState(1)
   const [loading, setLoading] = useState(false)
@@ -55,12 +55,12 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
   const isBuy = tradeType === 'BUY'
   
   // Validation checks
-  const canSubmit = quantity > 0 && 
+  const canSubmit = portfolioLoadedInSession && quantity > 0 && 
     (isBuy ? totalCost <= availableCash : quantity <= ownedQuantity)
 
   const handleTrade = async (e) => {
     e.preventDefault()
-    if (!canSubmit || loading) return
+    if (!canSubmit || loading || !portfolioLoadedInSession) return
 
     setLoading(true)
     setMessage(null)
@@ -313,9 +313,11 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
           >
             {loading 
               ? 'EXECUTING ORDER...' 
-              : isBuy 
-                ? `BUY ${quantity} SHARES` 
-                : `SELL ${quantity} SHARES`}
+              : !portfolioLoadedInSession
+                ? 'SYNCING PORTFOLIO...'
+                : isBuy 
+                  ? `BUY ${quantity} SHARES` 
+                  : `SELL ${quantity} SHARES`}
           </button>
         </form>
       </div>

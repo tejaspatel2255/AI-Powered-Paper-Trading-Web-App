@@ -17,6 +17,7 @@ import { Loader2 } from 'lucide-react'
 import { supabase } from './supabaseClient'
 import { API_BASE_URL } from './config'
 import { fetchWithTimeout, warmUpBackend } from './utils/api'
+import { runOneTimePurge } from './utils/cache'
 
 // Import 6 new Phase 4 pages
 import ScreenerPage from './pages/ScreenerPage'
@@ -67,6 +68,7 @@ function AppContent() {
   const [isWakingUp, setIsWakingUp] = useState(false)
 
   useEffect(() => {
+    runOneTimePurge()
     warmUpBackend()
     let wasHealthy = false
     const wakeupTimer = setTimeout(() => {
