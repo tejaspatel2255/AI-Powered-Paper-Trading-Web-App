@@ -46,15 +46,18 @@ def test_get_watchlist_endpoint(client, mock_db):
         assert data[0]["ticker"] == "TCS.NS"
 
 def test_get_portfolio_analytics_endpoint(client, mock_db):
-    """Verifies GET /api/portfolio/analytics returns calculated performance metrics."""
+    """Verifies GET /api/analytics returns calculated performance metrics."""
     mock_portfolio = MagicMock()
     mock_portfolio.data = [{"id": "p1", "user_id": MOCK_USER_ID, "cash": 950000.0}]
-    
+
     mock_holdings = MagicMock()
     mock_holdings.data = [
         {"id": "h1", "portfolio_id": "p1", "ticker": "INFY.NS", "quantity": 10, "avg_buy_price": 1400.0}
     ]
-    
+
+    mock_trades = MagicMock()
+    mock_trades.data = []
+
     mock_exited = MagicMock()
     mock_exited.data = [
         {"id": "e1", "user_id": MOCK_USER_ID, "profit_loss": 5000.0, "return_percent": 5.0}
@@ -66,19 +69,24 @@ def test_get_portfolio_analytics_endpoint(client, mock_db):
             tbl.select.return_value.eq.return_value.execute.return_value = mock_portfolio
         elif name == "holdings":
             tbl.select.return_value.eq.return_value.execute.return_value = mock_holdings
+        elif name == "trades":
+            tbl.select.return_value.eq.return_value.execute.return_value = mock_trades
         elif name == "exited_trades":
             tbl.select.return_value.eq.return_value.execute.return_value = mock_exited
         return tbl
 
     mock_db.table.side_effect = mock_table
 
-    with patch("main.get_current_price", return_value={"price": 1450.0, "change_percent": 1.5}):
-        response = client.get("/api/analytics")
-        assert response.status_code == 200
-        data = response.json()
-        assert "stats" in data
-        assert "sectorAllocation" in data
-        assert "bestPerformers" in data
+    with patch("main.yf.download", side_effect=Exception("Offline")):
+        with patch("main.get_current_price", return_value=1450.0):
+            response = client.get("/api/analytics")
+            assert response.status_code == 200
+            data = response.json()
+            # Assert on actual response keys returned by /api/analytics
+            assert "sector_allocation" in data
+            assert "top_gainers_losers" in data
+            assert "portfolio_value_over_time" in data
+            assert "trading_stats" in data
 
 def test_audit_price_lookup_failure_resilience(client, mock_db):
     """
