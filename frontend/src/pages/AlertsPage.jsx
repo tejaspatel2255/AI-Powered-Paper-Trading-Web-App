@@ -259,9 +259,14 @@ export default function AlertsPage() {
           <p className="text-sm text-[#94a3b8] mt-1.5 font-medium flex items-center gap-2">
             Get notified instantly when stocks hit your target price
             {wsConnected && (
-              <span className="bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 text-[10px] px-2 py-0.5 rounded-full font-bold font-mono animate-pulse">
-                ⚡ Live WS Monitoring
-              </span>
+              <>
+                <span className="text-[10px] text-[#94a3b8] font-mono">
+                  Prices delayed ~15 min
+                </span>
+                <span className="bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 text-[10px] px-2 py-0.5 rounded-full font-bold font-mono animate-pulse">
+                  ⚡ Live WS Monitoring
+                </span>
+              </>
             )}
           </p>
         </div>

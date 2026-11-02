@@ -314,5 +314,27 @@ class TestTradeValidationPipeline(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json().get("detail"), "Live market price unavailable. Please try again shortly.")
 
+    @patch("main.get_current_price")
+    def test_websocket_prices_subscribe_and_receive_ticker_update(self, mock_get_price):
+        """9. WebSocket /ws/prices connects, subscribes, and receives TICKER_UPDATE with delayed flag"""
+        mock_get_price.return_value = 2500.50
+
+        # Prime shared prices store in main for testing immediate sender response
+        from datetime import datetime
+        main._ws_shared_prices["TCS.NS"] = {
+            "price": 2500.50,
+            "prev": 2500.50,
+            "timestamp": datetime.utcnow().isoformat()
+        }
+
+        with self.client.websocket_connect("/ws/prices") as websocket:
+            websocket.send_json({"action": "subscribe", "tickers": ["TCS.NS"]})
+            data = websocket.receive_json()
+
+            self.assertEqual(data.get("type"), "TICKER_UPDATE")
+            self.assertTrue(data.get("delayed"))
+            self.assertIn("TCS.NS", data.get("data", {}))
+            self.assertEqual(data["data"]["TCS.NS"]["price"], 2500.50)
+
 if __name__ == "__main__":
     unittest.main()

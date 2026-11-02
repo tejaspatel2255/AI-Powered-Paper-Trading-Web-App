@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, HTTPException, Header, status, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 import yfinance as yf
 import pandas as pd
 from datetime import datetime, timedelta, date, timezone
@@ -54,9 +54,12 @@ _alert_worker_thread = None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _alert_worker_stop_event, _alert_worker_thread
+    global _alert_worker_stop_event, _alert_worker_thread, _ws_price_worker_task
     # Startup: Seed current week's challenges
     seed_challenges()
+    
+    # Start price stream worker task (runs every 15s)
+    _ws_price_worker_task = asyncio.create_task(_price_stream_worker())
     
     # Start alert worker only if enabled (default true)
     enable_worker = os.getenv("ENABLE_ALERT_WORKER", "true").strip().lower() != "false"
@@ -69,6 +72,8 @@ async def lifespan(app: FastAPI):
     yield
     
     # Shutdown
+    if _ws_price_worker_task:
+        _ws_price_worker_task.cancel()
     if _alert_worker_stop_event:
         _alert_worker_stop_event.set()
         print("Stopping alert checker worker...")
@@ -165,82 +170,130 @@ class RateLimiter:
 rate_limiter = RateLimiter()
 
 # ========================================================
-# WEBSOCKET REAL-TIME STREAMING MANAGER
+# WEBSOCKET REAL-TIME STREAMING SERVICE (REAL DELAYED PRICES)
 # ========================================================
-class ConnectionManager:
-    def __init__(self):
-        self.active_connections: List[WebSocket] = []
 
-    async def connect(self, websocket: WebSocket):
-        await websocket.accept()
-        self.active_connections.append(websocket)
+# Active websocket subscriptions: {websocket: set(tickers)}
+_ws_subscribers: Dict[WebSocket, set] = {}
+# Shared live price store: {ticker: {"price": float, "prev": float, "timestamp": str}}
+_ws_shared_prices: Dict[str, Dict[str, Any]] = {}
+_ws_price_worker_task: Optional[asyncio.Task] = None
 
-    def disconnect(self, websocket: WebSocket):
-        if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
+async def _price_stream_worker():
+    """Background asyncio task that every 15s fetches real prices for union of all subscribed tickers."""
+    while True:
+        try:
+            # Collect union of tickers requested across all connected websockets
+            all_tickers = set()
+            for tickers in list(_ws_subscribers.values()):
+                all_tickers.update(tickers)
 
-    async def broadcast(self, message: dict):
-        for connection in list(self.active_connections):
-            try:
-                await connection.send_json(message)
-            except Exception:
-                self.disconnect(connection)
+            if all_tickers:
+                for ticker in all_tickers:
+                    try:
+                        price = await asyncio.to_thread(get_current_price, ticker, allow_fallback=False)
+                        now_ts = datetime.utcnow().isoformat()
+                        prev_entry = _ws_shared_prices.get(ticker)
+                        prev_price = prev_entry["price"] if prev_entry else price
+                        _ws_shared_prices[ticker] = {
+                            "price": round(float(price), 2),
+                            "prev": round(float(prev_price), 2),
+                            "timestamp": now_ts
+                        }
+                    except Exception:
+                        # Skip tickers that fail to fetch live market price
+                        continue
 
-ws_manager = ConnectionManager()
+            await asyncio.sleep(15)
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            print(f"Price stream worker error: {e}")
+            await asyncio.sleep(15)
 
 @app.websocket("/ws/prices")
 async def websocket_price_stream(websocket: WebSocket):
-    await ws_manager.connect(websocket)
-    subscribed_tickers = ["RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS", "ICICIBANK.NS"]
-    last_prices = {}
+    await websocket.accept()
+    # Default initial subscriptions
+    subscribed = {"RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS", "ICICIBANK.NS"}
+    _ws_subscribers[websocket] = subscribed
+
+    async def reader_task():
+        while True:
+            try:
+                data = await websocket.receive_text()
+                try:
+                    payload = json.loads(data)
+                except Exception:
+                    continue
+
+                if isinstance(payload, dict) and payload.get("action") == "subscribe":
+                    raw_tickers = payload.get("tickers")
+                    if isinstance(raw_tickers, list):
+                        valid_tickers = set()
+                        for t in raw_tickers[:25]:
+                            if isinstance(t, str) and t.strip():
+                                valid_tickers.add(normalize_ticker(t.strip()))
+                        _ws_subscribers[websocket] = valid_tickers
+            except WebSocketDisconnect:
+                break
+            except Exception:
+                break
+
+    async def sender_task():
+        last_sent_prices: Dict[str, float] = {}
+        while True:
+            try:
+                current_subs = _ws_subscribers.get(websocket, set())
+                updates = {}
+                for ticker in current_subs:
+                    entry = _ws_shared_prices.get(ticker)
+                    if not entry:
+                        continue
+                    price = entry["price"]
+                    prev_price = last_sent_prices.get(ticker, entry["prev"])
+                    change = round(price - prev_price, 2)
+                    direction = "up" if change > 0 else ("down" if change < 0 else "neutral")
+                    last_sent_prices[ticker] = price
+
+                    updates[ticker] = {
+                        "ticker": ticker,
+                        "price": price,
+                        "change": change,
+                        "direction": direction,
+                        "timestamp": entry["timestamp"]
+                    }
+
+                # Only broadcast message if we have updates ready to send
+                if updates:
+                    await websocket.send_json({
+                        "type": "TICKER_UPDATE",
+                        "data": updates,
+                        "delayed": True
+                    })
+
+                await asyncio.sleep(3)
+            except WebSocketDisconnect:
+                break
+            except Exception:
+                break
+
+    r_task = asyncio.create_task(reader_task())
+    s_task = asyncio.create_task(sender_task())
 
     try:
-        while True:
-            # Check for incoming client subscriptions or heartbeat
-            try:
-                data = await asyncio.wait_for(websocket.receive_text(), timeout=0.1)
-                payload = json.loads(data)
-                if payload.get("action") == "subscribe" and isinstance(payload.get("tickers"), list):
-                    subscribed_tickers = [normalize_ticker(t) for t in payload["tickers"]]
-            except asyncio.TimeoutError:
-                pass
-            except Exception:
-                pass
-
-            # Generate real-time micro price fluctuations
-            updates = {}
-            for ticker in subscribed_tickers:
-                base_price = last_prices.get(ticker)
-                if not base_price:
-                    try:
-                        base_price = await asyncio.to_thread(get_current_price, ticker)
-                    except Exception:
-                        continue
-                # Apply realistic live micro fluctuation (e.g. -0.25% to +0.25%)
-                fluctuation = (math.sin(time.time() * 2 + hash(ticker)) * 0.0015) + ((time.time() % 3 - 1.5) * 0.0008)
-                new_price = round(max(1.0, base_price * (1 + fluctuation)), 2)
-                change = round(new_price - base_price, 2)
-                
-                last_prices[ticker] = new_price
-                updates[ticker] = {
-                    "ticker": ticker,
-                    "price": new_price,
-                    "change": change,
-                    "direction": "up" if change >= 0 else "down",
-                    "timestamp": datetime.utcnow().isoformat()
-                }
-
-            await websocket.send_json({
-                "type": "TICKER_UPDATE",
-                "data": updates
-            })
-            
-            await asyncio.sleep(1.5) # Millisecond streaming intervals (1.5s live tick)
-    except WebSocketDisconnect:
-        ws_manager.disconnect(websocket)
-    except Exception as e:
-        print(f"WebSocket error: {e}")
-        ws_manager.disconnect(websocket)
+        done, pending = await asyncio.wait(
+            [r_task, s_task],
+            return_when=asyncio.FIRST_COMPLETED
+        )
+        for task in pending:
+            task.cancel()
+    finally:
+        _ws_subscribers.pop(websocket, None)
+        try:
+            await websocket.close()
+        except Exception:
+            pass
 
 # ========================================================
 # CACHING SYSTEM FOR HEAVY ROUTES

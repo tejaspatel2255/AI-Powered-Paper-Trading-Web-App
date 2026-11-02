@@ -5,7 +5,7 @@ import { useWebSocketPrices } from '../hooks/useWebSocketPrices'
 export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, exitingTicker }) {
   const [selectedDivTicker, setSelectedDivTicker] = useState(null)
   const holdingsTickers = holdings ? holdings.map((h) => h.ticker) : []
-  const { livePrices, flashingTickers, connected } = useWebSocketPrices(holdingsTickers)
+  const { livePrices, flashingTickers, connected, delayed } = useWebSocketPrices(holdingsTickers)
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-IN', {
@@ -22,9 +22,14 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
           <span className={`w-2 h-2 rounded-full ${connected ? 'bg-[#00d4a8] animate-ping' : 'bg-gray-500'}`} title={connected ? 'WebSocket Live Stream Active' : 'Connecting WebSocket...'} />
         </h3>
         {connected && (
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 font-semibold font-mono uppercase tracking-wider">
-            ⚡ Live WS Stream
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-[#94a3b8] font-mono">
+              Prices delayed ~15 min
+            </span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 font-semibold font-mono uppercase tracking-wider">
+              ⚡ Live WS Stream
+            </span>
+          </div>
         )}
       </div>
 

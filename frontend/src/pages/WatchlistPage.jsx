@@ -132,6 +132,9 @@ export default function WatchlistPage({ onSelectTicker }) {
         </div>
         {connected && (
           <div className="flex items-center gap-2 self-start md:self-auto">
+            <span className="text-[11px] text-[#94a3b8] font-mono">
+              Prices delayed ~15 min
+            </span>
             <span className="text-xs px-3 py-1 rounded-full bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 font-semibold font-mono uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
               <span className="w-2 h-2 rounded-full bg-[#00d4a8] animate-pulse"></span>
               WebSocket Live Stream
