@@ -73,7 +73,7 @@ def test_get_portfolio_analytics_endpoint(client, mock_db):
     mock_db.table.side_effect = mock_table
 
     with patch("main.get_current_price", return_value={"price": 1450.0, "change_percent": 1.5}):
-        response = client.get("/api/portfolio/analytics")
+        response = client.get("/api/analytics")
         assert response.status_code == 200
         data = response.json()
         assert "stats" in data
