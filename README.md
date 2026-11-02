@@ -156,7 +156,7 @@ To set up the Supabase PostgreSQL database, execute the consolidated idempotent 
 To run the complete automated test suite (Auth verification, Trade validation, and Challenges):
 ```bash
 cd backend
-python -m pytest test_auth.py test_trade_validation.py -q
+python -m pytest -q test_trade_validation.py test_auth.py test_challenges.py
 ```
 
 To run static lint / syntax verification:

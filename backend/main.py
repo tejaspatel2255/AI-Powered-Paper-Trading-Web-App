@@ -2,15 +2,17 @@ import os
 import math
 import json
 import asyncio
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, HTTPException, Header, status, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any
 import yfinance as yf
 import pandas as pd
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, date, timezone
 import requests
 from groq import Groq
+import threading
 from threading import Thread
 import time
 
@@ -19,7 +21,60 @@ from database import supabase, get_user_supabase
 from auth import get_current_user
 from ai_engine import train_and_predict_signal
 
-app = FastAPI(title="StockSensei API", version="1.0.0")
+
+def is_challenge_active(ch_info: dict) -> bool:
+    if not ch_info:
+        return False
+    if not ch_info.get("is_active", True):
+        return False
+    end_date_raw = ch_info.get("end_date")
+    if not end_date_raw:
+        return True
+    try:
+        if isinstance(end_date_raw, datetime):
+            end_dt = end_date_raw
+        else:
+            end_dt = datetime.fromisoformat(str(end_date_raw).replace("Z", "+00:00"))
+        
+        if end_dt.tzinfo is None:
+            now_dt = datetime.utcnow()
+        else:
+            now_dt = datetime.now(timezone.utc)
+            if end_dt.tzinfo != timezone.utc:
+                end_dt = end_dt.astimezone(timezone.utc)
+        return end_dt > now_dt
+    except Exception as e:
+        print(f"Error checking challenge expiry: {e}")
+        return True
+
+
+# Alert worker stop event
+_alert_worker_stop_event = None
+_alert_worker_thread = None
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global _alert_worker_stop_event, _alert_worker_thread
+    # Startup: Seed current week's challenges
+    seed_challenges()
+    
+    # Start alert worker only if enabled (default true)
+    enable_worker = os.getenv("ENABLE_ALERT_WORKER", "true").strip().lower() != "false"
+    if enable_worker:
+        _alert_worker_stop_event = threading.Event()
+        _alert_worker_thread = Thread(target=run_alert_checker, args=(_alert_worker_stop_event,), daemon=True)
+        _alert_worker_thread.start()
+        print("Background alert checker worker started.")
+    
+    yield
+    
+    # Shutdown
+    if _alert_worker_stop_event:
+        _alert_worker_stop_event.set()
+        print("Stopping alert checker worker...")
+
+app = FastAPI(title="StockSensei API", version="1.0.0", lifespan=lifespan)
+
 
 # Configure CORS for frontend communication securely
 ALLOWED_ORIGINS = [
@@ -791,13 +846,13 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     if trade_type == "BUY":
         try:
             active_parts = db.table("challenge_participants")\
-                .select("challenge_id, challenges!inner(title, challenge_type, target_tickers, is_active)")\
+                .select("challenge_id, challenges!inner(title, challenge_type, target_tickers, is_active, end_date)")\
                 .eq("user_id", user_id)\
                 .execute().data or []
                 
             for pt in active_parts:
                 ch_info = pt.get("challenges") or {}
-                if not ch_info.get("is_active", True):
+                if not is_challenge_active(ch_info):
                     continue
 
                 ch_type = ch_info.get("challenge_type")
@@ -3279,24 +3334,56 @@ def compare_stocks(tickers: str, user_id: str = Depends(get_user_id)):
 # FEATURE 5: CHALLENGES ENDPOINTS
 def seed_challenges():
     try:
-        existing = supabase.table("challenges").select("id").execute()
-        if existing.data and len(existing.data) > 0:
+        # Determine current week's Monday 00:00:00 UTC and Sunday 23:59:59 UTC
+        now_utc = datetime.now(timezone.utc)
+        start_of_week = (now_utc - timedelta(days=now_utc.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+        end_of_week = start_of_week + timedelta(days=6, hours=23, minutes=59, seconds=59)
+        
+        start_str = start_of_week.isoformat()
+        end_str = end_of_week.isoformat()
+        now_str = now_utc.isoformat()
+
+        # Check if an ACTIVE, non-expired challenge exists for current week
+        active_res = supabase.table("challenges")\
+            .select("id, start_date, end_date, is_active")\
+            .eq("is_active", True)\
+            .gte("end_date", now_str)\
+            .execute()
+        active_challenges = active_res.data or []
+        
+        # If any active non-expired challenges exist for the current week, do not re-seed
+        has_current_week_active = False
+        for c in active_challenges:
+            try:
+                c_end = datetime.fromisoformat(str(c["end_date"]).replace("Z", "+00:00"))
+                if c_end > now_utc:
+                    has_current_week_active = True
+                    break
+            except Exception:
+                continue
+
+        if has_current_week_active:
             return
-        
-        today = datetime.now()
-        monday = today - timedelta(days=today.weekday())
-        sunday = monday + timedelta(days=6)
-        monday_str = monday.isoformat()
-        sunday_str = sunday.isoformat()
-        
+
+        # Deactivate any expired challenges
+        try:
+            supabase.table("challenges")\
+                .update({"is_active": False})\
+                .eq("is_active", True)\
+                .lt("end_date", now_str)\
+                .execute()
+        except Exception as deact_err:
+            print(f"Failed to deactivate expired challenges: {deact_err}")
+
+        # Insert current week's challenges set
         challenges = [
             {
                 "title": "NIFTY IT Sprint 🖥️",
                 "description": "Trade only IT sector stocks. Best % return wins! Allowed stocks: TCS, INFY, WIPRO, HCLTECH, TECHM",
                 "challenge_type": "sector_restricted",
                 "target_tickers": ["TCS.NS","INFY.NS","WIPRO.NS","HCLTECH.NS","TECHM.NS"],
-                "start_date": monday_str,
-                "end_date": sunday_str,
+                "start_date": start_str,
+                "end_date": end_str,
                 "is_active": True
             },
             {
@@ -3304,8 +3391,8 @@ def seed_challenges():
                 "description": "Only banking stocks allowed. Can you beat the bankers? Allowed: HDFCBANK, ICICIBANK, SBIN, AXISBANK, KOTAK",
                 "challenge_type": "sector_restricted",
                 "target_tickers": ["HDFCBANK.NS","ICICIBANK.NS","SBIN.NS","AXISBANK.NS","KOTAKBANK.NS"],
-                "start_date": monday_str,
-                "end_date": sunday_str,
+                "start_date": start_str,
+                "end_date": end_str,
                 "is_active": True
             },
             {
@@ -3313,28 +3400,28 @@ def seed_challenges():
                 "description": "Only trade when AI gives BUY signal. Trust the machine! Any NSE stock with BUY signal is fair game.",
                 "challenge_type": "signal_restricted",
                 "target_tickers": [],
-                "start_date": monday_str,
-                "end_date": sunday_str,
+                "start_date": start_str,
+                "end_date": end_str,
                 "is_active": True
             }
         ]
         supabase.table("challenges").insert(challenges).execute()
-        print("Challenges seeded successfully")
+        print("Weekly challenges seeded successfully")
     except Exception as e:
-        print(f"Seed challenges error: {e}")
+        print(f"Seed challenges error (handled gracefully): {e}")
 
 @app.get("/api/user/active-challenges")
 def get_user_active_challenges(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
         active_parts = db.table("challenge_participants")\
-            .select("challenge_id, challenges!inner(id, title, description, challenge_type, target_tickers, is_active)")\
+            .select("challenge_id, challenges!inner(id, title, description, challenge_type, target_tickers, is_active, end_date)")\
             .eq("user_id", user_id)\
             .execute().data or []
             
         result = []
         for pt in active_parts:
             ch = pt.get("challenges")
-            if ch and ch.get("is_active", True):
+            if ch and is_challenge_active(ch):
                 result.append({
                     "id": ch.get("id") or pt.get("challenge_id"),
                     "title": ch.get("title", "Active Challenge"),
@@ -3650,12 +3737,31 @@ def check_price_alerts():
         if not alerts:
             return
         tickers = list(set([a["ticker"] for a in alerts]))
-        price_data = yf.download(tickers, period="1d", interval="1m", progress=False)
+        
+        price_data = None
+        try:
+            price_data = yf.download(tickers, period="1d", interval="1m", progress=False)
+        except Exception as dl_err:
+            print(f"Alert price download warning: {dl_err}")
+
         triggered_count = 0
         for alert in alerts:
             try:
                 ticker = alert["ticker"]
-                current_price = extract_live_price(price_data, ticker)
+                current_price = None
+                if price_data is not None and not price_data.empty:
+                    try:
+                        current_price = extract_live_price(price_data, ticker)
+                    except Exception:
+                        current_price = None
+                
+                # Market closed or empty 1m data fallback
+                if current_price is None:
+                    try:
+                        current_price = get_current_price(ticker, allow_fallback=False)
+                    except Exception:
+                        continue
+
                 target = float(alert["target_price"])
                 condition = alert["condition"]
                 triggered = (
@@ -3664,20 +3770,22 @@ def check_price_alerts():
                     (condition == "below" and current_price <= target)
                 )
                 if triggered:
-                    supabase.table("price_alerts").update({
+                    update_res = supabase.table("price_alerts").update({
                         "is_triggered": True,
                         "triggered_at": datetime.now().isoformat()
-                    }).eq("id", alert["id"]).execute()
+                    }).eq("id", alert["id"]).eq("is_triggered", False).execute()
                     
-                    supabase.table("notifications").insert({
-                        "user_id": alert["user_id"],
-                        "title": f"🔔 Price Alert: {ticker}",
-                        "message": f"{ticker} has gone {condition} your target of ₹{target}. Current price: ₹{current_price}",
-                        "type": "alert",
-                        "is_read": False
-                    }).execute()
-                    print(f"In-app notification saved for user {alert['user_id']}")
-                    triggered_count += 1
+                    # Only insert the notification if the update actually matched and returned a row
+                    if update_res.data and len(update_res.data) > 0:
+                        supabase.table("notifications").insert({
+                            "user_id": alert["user_id"],
+                            "title": f"🔔 Price Alert: {ticker}",
+                            "message": f"{ticker} has gone {condition} your target of ₹{target}. Current price: ₹{current_price}",
+                            "type": "alert",
+                            "is_read": False
+                        }).execute()
+                        print(f"In-app notification saved for user {alert['user_id']}")
+                        triggered_count += 1
             except Exception as e:
                 print(f"Alert check error for {alert.get('ticker')}: {e}")
                 continue
@@ -3685,13 +3793,15 @@ def check_price_alerts():
     except Exception as e:
         print(f"Alert checker crashed: {e}")
 
-def run_alert_checker():
-    while True:
+def run_alert_checker(stop_event=None):
+    # Run every 5 minutes (300s) instead of 15 minutes (900s)
+    while stop_event is None or not stop_event.is_set():
         check_price_alerts()
-        time.sleep(900)
-
-# Start background alert checker thread
-Thread(target=run_alert_checker, daemon=True).start()
+        # Sleep in short increments to respond quickly to shutdown events
+        for _ in range(300):
+            if stop_event is not None and stop_event.is_set():
+                break
+            time.sleep(1)
 
 # ========================================================
 # AI CHATBOT ASSISTANT ENDPOINT
@@ -3911,13 +4021,10 @@ DO NOT add markdown, code fences or extra text outside valid JSON.
         print(f"Portfolio audit handler error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-# Startup Event Seeding
-
-@app.on_event("startup")
-def startup_event():
-    seed_challenges()
+# Startup Event handled via FastAPI lifespan context manager
 
 if __name__ == "__main__":
     import uvicorn
     port = int(os.getenv("PORT", 8000))
-    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=True)
+    dev_reload = os.getenv("DEV_RELOAD", "false").strip().lower() == "true"
+    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=dev_reload)
