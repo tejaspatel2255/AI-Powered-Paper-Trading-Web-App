@@ -123,10 +123,14 @@ paper-trading-app/
 │   ├── package.json          # Node dependencies
 │   ├── vite.config.js        # Vite bundler settings
 │   └── vercel.json           # Vercel deployment rewrite rules
-├── supabase_schema.sql       # Core database tables & auth triggers
-├── phase2_schema.sql         # Alerts and trading journal tables
-├── phase3_schema.sql         # Copy trading & user profiles extensions
-├── exited_trades_schema.sql  # Closed trades table schema
+├── docs/
+│   └── DB_AUDIT.md           # Database tables, schema & query audit
+├── supabase/
+│   ├── README.md             # Migration execution instructions
+│   └── migrations/           # Idempotent database migrations
+│       ├── 001_base.sql      # Core tables, indexes, and base RLS
+│       ├── 002_challenges.sql# Challenges & participants schema
+│       └── 003_rls_hardening.sql # Strict portfolio privacy & RLS hardening
 ├── .gitignore                # Git repository exclusions
 └── README.md                 # Documentation
 ```
@@ -135,21 +139,22 @@ paper-trading-app/
 
 ## 🗃️ Database Setup (Supabase)
 
-To set up the Supabase PostgreSQL database, execute the SQL schema files in your Supabase SQL Editor in the following order:
+To set up the Supabase PostgreSQL database, execute the consolidated idempotent migrations in your Supabase SQL Editor in numerical order:
 
-1. **`supabase_schema.sql`**: Core user profiles, portfolios, holdings, and trade records.
-2. **`phase2_schema.sql`**: Price alerts and trade journal schemas.
-3. **`phase3_schema.sql`**: Copy trading structures and profile extensions.
-4. **`exited_trades_schema.sql`**: Realized P&L closed trade logs.
+1. **`supabase/migrations/001_base.sql`**: Core user profiles, portfolios, holdings, trade logs, exited trades, watchlist, price alerts, journal entries, copy trading, and notifications with base RLS policies.
+2. **`supabase/migrations/002_challenges.sql`**: Active challenges and participant tracking tables with indexes and access rules.
+3. **`supabase/migrations/003_rls_hardening.sql`**: Strict privacy policy on portfolios (`auth.uid() = user_id`) and removal of redundant client-side mutation privileges.
+
+*(Refer to [`supabase/README.md`](supabase/README.md) and [`docs/DB_AUDIT.md`](docs/DB_AUDIT.md) for full audit details).*
 
 ---
 
 ## 🧪 Running Automated Tests
 
-To run the trade validation and challenge enforcement unit test suite:
+To run the complete automated test suite (Auth verification, Trade validation, and Challenges):
 ```bash
 cd backend
-python -m pytest test_trade_validation.py -q
+python -m pytest test_auth.py test_trade_validation.py -q
 ```
 
 To run static lint / syntax verification:

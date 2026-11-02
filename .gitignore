@@ -95,3 +95,4 @@ backend/test_endpoints.py
 backend/test_ai_engine.py
 scratch/
 *.scratch
+*.pyc
