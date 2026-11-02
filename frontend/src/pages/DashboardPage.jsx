@@ -12,7 +12,7 @@ import TradeHistory from '../components/TradeHistory'
 import ExitedTradesTable from '../components/ExitedTradesTable'
 import NewsSection from '../components/NewsSection'
 import { API_BASE_URL } from '../config'
-import { fetchWithTimeout } from '../utils/api'
+import { fetchWithTimeout, fetchWithRetry } from '../utils/api'
 
 const SUPPORTED_STOCKS = [
   // NIFTY 50 & Heavyweights
@@ -384,6 +384,7 @@ export default function DashboardPage({ initialTicker }) {
 
   // Fetch stock and AI data
   const fetchStockData = async (tickerToFetch, periodOverride) => {
+    const cleanTicker = (tickerToFetch || 'RELIANCE.NS').toUpperCase()
     const activePeriodParam = periodOverride || chartPeriod
     const periodMap = {
       'Current Day': 'current_day',
@@ -397,7 +398,7 @@ export default function DashboardPage({ initialTicker }) {
       'MAX': 'max'
     }
     const resolvedPeriod = periodMap[activePeriodParam] || '3mo'
-    const cacheKey = `stocksensei_stock_${tickerToFetch}_${resolvedPeriod}`
+    const cacheKey = `stocksensei_stock_${cleanTicker}_${resolvedPeriod}`
     
     const cached = localStorage.getItem(cacheKey)
     if (cached) {
@@ -405,27 +406,45 @@ export default function DashboardPage({ initialTicker }) {
         const parsed = JSON.parse(cached)
         setStockData(parsed)
         setCurrentTicker(parsed.ticker)
-        
-        // Populate signal/explain caches if present to minimize visual lag
-        const cachedSignal = localStorage.getItem(`stocksensei_signal_${tickerToFetch}`)
-        if (cachedSignal) setAiSignal(JSON.parse(cachedSignal))
-        const cachedExplain = localStorage.getItem(`stocksensei_explain_${tickerToFetch}`)
-        if (cachedExplain) setExplainData(JSON.parse(cachedExplain))
-        
         setLoadingStock(false)
       } catch (e) {
-      // empty
-    }
+        // empty
+      }
     } else {
       setLoadingStock(true)
     }
     setStockError(null)
-    setAiSignal(null)
-    setExplainData(null)
     setShowAlertPanel(false)
 
+    // Load cached signal/explain or only reset if no cache exists for this cleanTicker
+    const cachedSignal = localStorage.getItem(`stocksensei_signal_${cleanTicker}`)
+    if (cachedSignal) {
+      try {
+        setAiSignal(JSON.parse(cachedSignal))
+      } catch (e) {
+        setAiSignal(null)
+      }
+    } else if (cleanTicker !== currentTicker) {
+      setAiSignal(null)
+    }
+
+    const cachedExplain = localStorage.getItem(`stocksensei_explain_${cleanTicker}`)
+    if (cachedExplain) {
+      try {
+        setExplainData(JSON.parse(cachedExplain))
+      } catch (e) {
+        setExplainData(null)
+      }
+    } else if (cleanTicker !== currentTicker) {
+      setExplainData(null)
+    }
+
+    // Fire AI signal and explanation in PARALLEL with stock request immediately
+    fetchAiSignal(cleanTicker)
+    fetchExplainData(cleanTicker)
+
     try {
-      const response = await fetchWithTimeout(`${API_BASE_URL}/api/stock/${tickerToFetch}?period=${resolvedPeriod}`)
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/stock/${cleanTicker}?period=${resolvedPeriod}`)
       const data = await response.json()
 
       if (!response.ok) {
@@ -436,15 +455,14 @@ export default function DashboardPage({ initialTicker }) {
       setCurrentTicker(data.ticker)
       localStorage.setItem(cacheKey, JSON.stringify(data))
       
-      // Track successful stock search
-      track('stock_searched', { ticker: data.ticker })
-
-      // Parallel / sequence calls
-      fetchAiSignal(data.ticker)
-      fetchExplainData(data.ticker)
+      // Track successful stock search safely
+      try {
+        track('stock_searched', { ticker: data.ticker })
+      } catch (trackErr) {
+        // Analytics failure should never break data flow
+      }
     } catch (err) {
       if (!localStorage.getItem(cacheKey)) {
-        const cleanTicker = tickerToFetch.toUpperCase()
         const cleanName = cleanTicker.replace('.NS', '').replace('.BO', '')
         const fallbackObj = {
           ticker: cleanTicker,
@@ -476,57 +494,60 @@ export default function DashboardPage({ initialTicker }) {
     }
   }
 
-  // Fetch AI Signal
-  const fetchAiSignal = async (tickerToFetch) => {
-    const cacheKey = `stocksensei_signal_${tickerToFetch}`
-    const cached = localStorage.getItem(cacheKey)
-    if (cached) {
-      try {
-        setAiSignal(JSON.parse(cached))
-        setLoadingSignal(false)
-      } catch (e) {
-      // empty
-    }
+  // Fetch AI Signal with retry and optional cache bypass
+  const fetchAiSignal = async (tickerToFetch, bypassCache = false) => {
+    const cleanTicker = (tickerToFetch || 'RELIANCE.NS').toUpperCase()
+    const cacheKey = `stocksensei_signal_${cleanTicker}`
+    
+    if (!bypassCache) {
+      const cached = localStorage.getItem(cacheKey)
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached)
+          setAiSignal(parsed)
+          setLoadingSignal(false)
+        } catch (e) {
+          // empty
+        }
+      } else {
+        setLoadingSignal(true)
+      }
     } else {
       setLoadingSignal(true)
     }
+
     try {
       const token = await getToken()
       if (!token) {
-        if (!localStorage.getItem(cacheKey)) {
+        if (!localStorage.getItem(cacheKey) || bypassCache) {
           setAiSignal({
             signal: 'HOLD',
             confidence: 50.0,
-            error: 'Log in to view live AI signal analysis'
+            error: 'Log in to view live AI signal analysis',
+            success: false
           })
         }
         return
       }
-      const response = await fetchWithTimeout(`${API_BASE_URL}/api/stock/${tickerToFetch}/signal`, {
+
+      const response = await fetchWithRetry(`${API_BASE_URL}/api/stock/${cleanTicker}/signal`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
-      })
-      if (!response.ok) {
-        if (response.status === 401 && !localStorage.getItem(cacheKey)) {
-          setAiSignal({
-            signal: 'HOLD',
-            confidence: 50.0,
-            error: 'Session expired. Please log in again.'
-          })
-          return
-        }
-        throw new Error()
-      }
+      }, { retries: 2, timeoutMs: 45000 })
+
       const data = await response.json()
       setAiSignal(data)
-      localStorage.setItem(cacheKey, JSON.stringify(data))
+      if (data && data.success !== false) {
+        localStorage.setItem(cacheKey, JSON.stringify(data))
+      }
     } catch (err) {
-      if (!localStorage.getItem(cacheKey)) {
+      if (!localStorage.getItem(cacheKey) || bypassCache) {
         setAiSignal({
           signal: 'HOLD',
           confidence: 50.0,
-          error: 'Failed to generate prediction'
+          error: err.message || 'Failed to generate prediction',
+          success: false
         })
       }
     } finally {
@@ -536,7 +557,8 @@ export default function DashboardPage({ initialTicker }) {
 
   // Fetch AI Signal explanation
   const fetchExplainData = async (tickerToFetch) => {
-    const cacheKey = `stocksensei_explain_${tickerToFetch}`
+    const cleanTicker = (tickerToFetch || 'RELIANCE.NS').toUpperCase()
+    const cacheKey = `stocksensei_explain_${cleanTicker}`
     const cached = localStorage.getItem(cacheKey)
     if (cached) {
       try {
@@ -1025,7 +1047,7 @@ export default function DashboardPage({ initialTicker }) {
                       <div className="flex items-center gap-1 text-xs text-[#94a3b8] font-medium py-1">
                         <Loader2 size={12} className="animate-spin text-[#00d4a8]" /> Training...
                       </div>
-                    ) : aiSignal ? (
+                    ) : (aiSignal && aiSignal.success !== false && !aiSignal.error) ? (
                       <div className="flex flex-col items-start gap-1">
                         <div className={`flex items-center gap-2 cursor-default ${
                           aiSignal.signal === 'BUY'
@@ -1049,9 +1071,22 @@ export default function DashboardPage({ initialTicker }) {
                           </div>
                         )}
                       </div>
-                    ) : null}
+                    ) : (
+                      <div className="flex items-center gap-2 py-1" title={aiSignal?.error || "AI prediction model temporarily unavailable"}>
+                        <span className="text-xs text-[#94a3b8] font-medium flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#64748b]" /> Unavailable
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => fetchAiSignal(currentTicker, true)}
+                          className="text-[10px] px-1.5 py-0.5 rounded bg-[#1e2d45] hover:bg-[#2a3c5a] text-[#00d4a8] transition-colors cursor-pointer"
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    )}
                   </div>
-                </div>
+                                </div>
               </div>
   
               {/* Price Alert Form Panel */}

@@ -16,7 +16,7 @@ import OnboardingModal from './components/OnboardingModal'
 import { Loader2 } from 'lucide-react'
 import { supabase } from './supabaseClient'
 import { API_BASE_URL } from './config'
-import { fetchWithTimeout } from './utils/api'
+import { fetchWithTimeout, warmUpBackend } from './utils/api'
 
 // Import 6 new Phase 4 pages
 import ScreenerPage from './pages/ScreenerPage'
@@ -67,6 +67,7 @@ function AppContent() {
   const [isWakingUp, setIsWakingUp] = useState(false)
 
   useEffect(() => {
+    warmUpBackend()
     let wasHealthy = false
     const wakeupTimer = setTimeout(() => {
       if (!wasHealthy) {

@@ -3,6 +3,8 @@ import math
 import json
 import asyncio
 from contextlib import asynccontextmanager
+from fastapi.responses import JSONResponse
+import traceback
 from fastapi import FastAPI, Depends, HTTPException, Header, status, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -83,11 +85,28 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="StockSensei API", version="1.0.0", lifespan=lifespan)
 
+# In FastAPI / Starlette, middlewares execute in reverse order of addition (outermost added last).
+# By registering the catch-all error handling middleware BEFORE CORSMiddleware, CORSMiddleware wraps
+# around it as the outer layer. When an unhandled exception occurs inside a route handler, this middleware
+# catches it and returns a standard JSONResponse(500), which then passes through CORSMiddleware to receive
+# the Access-Control-Allow-Origin headers, preventing browser "Failed to fetch" CORS errors.
+@app.middleware("http")
+async def catch_all_exceptions_middleware(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception:
+        traceback.print_exc()
+        logger.exception("Unhandled server exception caught in HTTP middleware")
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal server error. Please try again."}
+        )
 
-# Configure CORS for frontend communication securely
+# Configure CORS for frontend communication securely: strip whitespace and trailing slashes
+raw_allowed_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
 ALLOWED_ORIGINS = [
-    origin.strip() 
-    for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") 
+    origin.strip().rstrip("/")
+    for origin in raw_allowed_origins
     if origin.strip()
 ]
 
@@ -99,12 +118,20 @@ if "*" in ALLOWED_ORIGINS:
 else:
     origins_to_allow = ALLOWED_ORIGINS
 
+allowed_origin_regex = os.getenv("ALLOWED_ORIGIN_REGEX", "").strip() or None
+
+cors_kwargs = {
+    "allow_origins": origins_to_allow,
+    "allow_credentials": True,
+    "allow_methods": ["*"],
+    "allow_headers": ["*"],
+}
+if allowed_origin_regex:
+    cors_kwargs["allow_origin_regex"] = allowed_origin_regex
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins_to_allow,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    **cors_kwargs
 )
 
 
@@ -592,7 +619,22 @@ def read_root():
 @app.get("/api/health")
 @app.head("/api/health")
 def health_check():
-    return {"status": "healthy", "service": "StockSensei API"}
+    supabase_ok = False
+    try:
+        supabase.table("portfolios").select("id").limit(1).execute()
+        supabase_ok = True
+    except Exception:
+        supabase_ok = False
+
+    groq_ok = bool(os.getenv("GROQ_API_KEY", "").strip())
+
+    return {
+        "status": "healthy",
+        "service": "StockSensei API",
+        "supabase_reachable": supabase_ok,
+        "groq_configured": groq_ok,
+        "allowed_origins": origins_to_allow,
+    }
 
 # 1. STOCK DATA ROUTE: Fetch real-time price + historical chart data based on period
 @app.get("/api/stock/{ticker}")
@@ -671,6 +713,15 @@ def get_stock_data(ticker: str, period: str = "3mo"):
             "HDFCBANK.NS": "HDFC Bank Limited is India's leading private sector bank and was among the first to receive an 'in principle' approval from the Reserve Bank of India (RBI) to set up a private sector bank. Headquartered in Mumbai, it offers a diverse range of financial products and services including retail banking, wholesale banking, and treasury operations.",
             "TATAMOTORS.NS": "Tata Motors Limited is a leading global automobile manufacturer of cars, utility vehicles, buses, trucks, and defense vehicles. As part of the Tata Group, the company is pioneering electric mobility solutions in India and owns the iconic Jaguar Land Rover (JLR) business."
         }
+
+        if norm_ticker in SECTOR_MAP:
+            sm_sector, sm_name = SECTOR_MAP[norm_ticker]
+            if not info.get("sector") or info["sector"] == "N/A":
+                info["sector"] = sm_sector
+            if not info.get("industry") or info["industry"] == "N/A":
+                info["industry"] = sm_sector
+            if not info.get("longName") or info["longName"] == "N/A" or info["longName"] == norm_ticker:
+                info["longName"] = sm_name
 
         clean_ticker_key = norm_ticker.upper()
         if not info.get("summary") or info["summary"] == "No business summary available." or info["summary"] == "Stock details loaded directly from market feed.":
@@ -763,11 +814,16 @@ def get_stock_data(ticker: str, period: str = "3mo"):
             base_p = c
             
         clean_name = norm_ticker.replace('.NS', '').replace('.BO', '')
+        fb_sector = "Indian Equities"
+        fb_name = f"{clean_name} Ltd."
+        if norm_ticker in SECTOR_MAP:
+            fb_sector, fb_name = SECTOR_MAP[norm_ticker]
+
         res_fallback = {
             "ticker": norm_ticker,
-            "name": f"{clean_name} Ltd.",
-            "sector": "Indian Equities",
-            "industry": "Market Asset",
+            "name": fb_name,
+            "sector": fb_sector,
+            "industry": fb_sector,
             "summary": f"{clean_name} is one of India's leading publicly traded companies.",
             "price": round(fallback_price, 2),
             "open": round(fallback_price * 0.995, 2),
@@ -782,7 +838,6 @@ def get_stock_data(ticker: str, period: str = "3mo"):
         return res_fallback
 
 # 2. AI SIGNAL ENDPOINT: Train model and return Buy/Hold/Sell prediction
-@app.get("/api/stock/{ticker}/signal")
 def get_stock_ai_signal(ticker: str, user_id: str = Depends(get_user_id)):
     rate_limiter.check_limit(user_id, "/api/stock/signal", limit=10)
     rate_limiter.record_hit(user_id, "/api/stock/signal")
@@ -796,6 +851,28 @@ def get_stock_ai_signal(ticker: str, user_id: str = Depends(get_user_id)):
         raise HTTPException(status_code=400, detail=result.get("error", "Error calculating signal."))
     set_cached(cache_key, result)
     return result
+
+@app.get("/api/stock/{ticker}/signal")
+def stock_ai_signal_endpoint(ticker: str, user_id: str = Depends(get_user_id)):
+    norm_ticker = normalize_ticker(ticker)
+    degraded_cache_key = f"ai_signal_degraded_{norm_ticker}"
+    cached_degraded = get_cached(degraded_cache_key, duration_minutes=2)
+    if cached_degraded is not None:
+        return cached_degraded
+
+    try:
+        return get_stock_ai_signal(norm_ticker, user_id=user_id)
+    except Exception as e:
+        err_detail = getattr(e, "detail", str(e))
+        degraded = {
+            "signal": "HOLD",
+            "confidence": 50.0,
+            "success": False,
+            "error": str(err_detail),
+            "ticker": norm_ticker
+        }
+        set_cached(degraded_cache_key, degraded)
+        return degraded
 
 # 3. GET PORTFOLIO: Retrieve current user cash, holdings, and calculate live P&L
 @app.get("/api/portfolio")
@@ -965,106 +1042,116 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     # Record rate limit hit ONLY after all trade validation checks have passed successfully
     rate_limiter.record_hit(rate_key, endpoint)
             
-    # Atomic trade execution via PostgreSQL plpgsql RPC
+    # Database WRITE section (atomic RPC and follower copy-trading)
     try:
-        rpc_res = supabase.rpc("execute_trade", {
-            "p_user_id": user_id,
-            "p_ticker": norm_ticker,
-            "p_trade_type": trade_type,
-            "p_quantity": qty,
-            "p_price": price
-        }).execute()
-        rpc_data = rpc_res.data or {}
-        trade_id = rpc_data.get("trade_id")
-        new_cash = float(rpc_data.get("new_cash", cash - total_cost if trade_type == "BUY" else cash + total_cost))
-    except Exception as rpc_err:
-        err_msg = str(rpc_err)
-        if "INSUFFICIENT_CASH" in err_msg:
-            print(f"[TRADE_VALIDATION_REJECTED] check=cash_balance user_id={user_id} ticker={norm_ticker} detail=Insufficient virtual cash.")
-            raise HTTPException(status_code=400, detail="Insufficient virtual cash.", headers={"X-Debug-Rejected-By": "cash_balance_check"})
-        if "INSUFFICIENT_QUANTITY" in err_msg:
-            print(f"[TRADE_VALIDATION_REJECTED] check=stock_quantity user_id={user_id} ticker={norm_ticker} detail=Insufficient stock quantity.")
-            raise HTTPException(status_code=400, detail="Insufficient stock quantity.", headers={"X-Debug-Rejected-By": "stock_quantity_check"})
-        if "PORTFOLIO_NOT_FOUND" in err_msg:
-            raise HTTPException(status_code=404, detail="Portfolio not found.", headers={"X-Debug-Rejected-By": "portfolio_check"})
-        print(f"Atomic execute_trade RPC error: {rpc_err}")
-        raise HTTPException(status_code=500, detail="Failed to execute trade atomically.")
+        # Atomic trade execution via PostgreSQL plpgsql RPC
+        try:
+            rpc_res = supabase.rpc("execute_trade", {
+                "p_user_id": user_id,
+                "p_ticker": norm_ticker,
+                "p_trade_type": trade_type,
+                "p_quantity": qty,
+                "p_price": price
+            }).execute()
+            rpc_data = rpc_res.data or {}
+            trade_id = rpc_data.get("trade_id")
+            new_cash = float(rpc_data.get("new_cash", cash - total_cost if trade_type == "BUY" else cash + total_cost))
+        except Exception as rpc_err:
+            err_msg = str(rpc_err)
+            if "INSUFFICIENT_CASH" in err_msg:
+                print(f"[TRADE_VALIDATION_REJECTED] check=cash_balance user_id={user_id} ticker={norm_ticker} detail=Insufficient virtual cash.")
+                raise HTTPException(status_code=400, detail="Insufficient virtual cash.", headers={"X-Debug-Rejected-By": "cash_balance_check"})
+            if "INSUFFICIENT_QUANTITY" in err_msg:
+                print(f"[TRADE_VALIDATION_REJECTED] check=stock_quantity user_id={user_id} ticker={norm_ticker} detail=Insufficient stock quantity.")
+                raise HTTPException(status_code=400, detail="Insufficient stock quantity.", headers={"X-Debug-Rejected-By": "stock_quantity_check"})
+            if "PORTFOLIO_NOT_FOUND" in err_msg:
+                raise HTTPException(status_code=404, detail="Portfolio not found.", headers={"X-Debug-Rejected-By": "portfolio_check"})
+            print(f"Atomic execute_trade RPC error: {rpc_err}")
+            raise HTTPException(status_code=500, detail="Failed to execute trade atomically.")
 
-    # COPY TRADING EXECUTION
-    # NOTE: We use the global admin `supabase` client (service_role) here because copy-trading 
-    # executes writes on behalf of followers' portfolios, which the leader does not own 
-    # and cannot mutate using their own RLS token.
-    try:
-        followers = supabase.table("copy_trading")\
-            .select("follower_id")\
-            .eq("leader_id", user_id)\
-            .eq("is_active", True)\
-            .execute().data or []
-            
-        for follower in followers:
-            try:
-                fid = follower["follower_id"]
-                fp = supabase.table("portfolios").select("*").eq("user_id", fid).execute().data
-                if not fp:
+        # COPY TRADING EXECUTION
+        # NOTE: We use the global admin `supabase` client (service_role) here because copy-trading 
+        # executes writes on behalf of followers' portfolios, which the leader does not own 
+        # and cannot mutate using their own RLS token.
+        try:
+            followers = supabase.table("copy_trading")\
+                .select("follower_id")\
+                .eq("leader_id", user_id)\
+                .eq("is_active", True)\
+                .execute().data or []
+                
+            for follower in followers:
+                try:
+                    fid = follower["follower_id"]
+                    fp = supabase.table("portfolios").select("*").eq("user_id", fid).execute().data
+                    if not fp:
+                        continue
+                    f_portfolio = fp[0]
+                    fpid = f_portfolio["id"]
+                    follower_cash = float(f_portfolio["cash"])
+                    
+                    if trade_type == "BUY":
+                        cost = qty * price
+                        if follower_cash >= cost:
+                            copy_qty = qty
+                        elif follower_cash >= price:
+                            copy_qty = int(follower_cash // price)
+                        else:
+                            continue
+                        
+                        supabase.rpc("execute_trade", {
+                            "p_user_id": fid,
+                            "p_ticker": norm_ticker,
+                            "p_trade_type": "BUY",
+                            "p_quantity": copy_qty,
+                            "p_price": price
+                        }).execute()
+                        
+                        supabase.table("notifications").insert({
+                            "user_id": fid,
+                            "title": f"🔄 Copy Trade: BUY {norm_ticker}",
+                            "message": f"Auto-copied a BUY of {copy_qty} shares of {norm_ticker} at ₹{price}",
+                            "type": "info",
+                            "is_read": False
+                        }).execute()
+                    
+                    elif trade_type == "SELL":
+                        existing = supabase.table("holdings").select("*").eq("portfolio_id", fpid).eq("ticker", norm_ticker).execute().data
+                        if not existing:
+                            continue
+                        hold_qty = float(existing[0]["quantity"])
+                        copy_qty = min(qty, hold_qty)
+                        if copy_qty <= 0:
+                            continue
+                        
+                        supabase.rpc("execute_trade", {
+                            "p_user_id": fid,
+                            "p_ticker": norm_ticker,
+                            "p_trade_type": "SELL",
+                            "p_quantity": copy_qty,
+                            "p_price": price
+                        }).execute()
+                        
+                        supabase.table("notifications").insert({
+                            "user_id": fid,
+                            "title": f"🔄 Copy Trade: SELL {norm_ticker}",
+                            "message": f"Auto-copied a SELL of {copy_qty} shares of {norm_ticker} at ₹{price}",
+                            "type": "info",
+                            "is_read": False
+                        }).execute()
+                except Exception as follower_err:
+                    print(f"Copy trade failed: {follower_err}")
                     continue
-                f_portfolio = fp[0]
-                fpid = f_portfolio["id"]
-                follower_cash = float(f_portfolio["cash"])
-                
-                if trade_type == "BUY":
-                    cost = qty * price
-                    if follower_cash >= cost:
-                        copy_qty = qty
-                    elif follower_cash >= price:
-                        copy_qty = int(follower_cash // price)
-                    else:
-                        continue
-                    
-                    supabase.rpc("execute_trade", {
-                        "p_user_id": fid,
-                        "p_ticker": norm_ticker,
-                        "p_trade_type": "BUY",
-                        "p_quantity": copy_qty,
-                        "p_price": price
-                    }).execute()
-                    
-                    supabase.table("notifications").insert({
-                        "user_id": fid,
-                        "title": f"🔄 Copy Trade: BUY {norm_ticker}",
-                        "message": f"Auto-copied a BUY of {copy_qty} shares of {norm_ticker} at ₹{price}",
-                        "type": "info",
-                        "is_read": False
-                    }).execute()
-                
-                elif trade_type == "SELL":
-                    existing = supabase.table("holdings").select("*").eq("portfolio_id", fpid).eq("ticker", norm_ticker).execute().data
-                    if not existing:
-                        continue
-                    hold_qty = float(existing[0]["quantity"])
-                    copy_qty = min(qty, hold_qty)
-                    if copy_qty <= 0:
-                        continue
-                    
-                    supabase.rpc("execute_trade", {
-                        "p_user_id": fid,
-                        "p_ticker": norm_ticker,
-                        "p_trade_type": "SELL",
-                        "p_quantity": copy_qty,
-                        "p_price": price
-                    }).execute()
-                    
-                    supabase.table("notifications").insert({
-                        "user_id": fid,
-                        "title": f"🔄 Copy Trade: SELL {norm_ticker}",
-                        "message": f"Auto-copied a SELL of {copy_qty} shares of {norm_ticker} at ₹{price}",
-                        "type": "info",
-                        "is_read": False
-                    }).execute()
-            except Exception as follower_err:
-                print(f"Copy trade failed: {follower_err}")
-                continue
-    except Exception as copy_err:
-        print(f"Copy trade lookup failed: {copy_err}")
+        except Exception as copy_err:
+            print(f"Copy trade lookup failed: {copy_err}")
+    except HTTPException:
+        raise
+    except Exception as write_err:
+        print(f"[TRADE_ERROR] user_id={user_id} ticker={norm_ticker} error={write_err}")
+        raise HTTPException(
+            status_code=500,
+            detail="Trade could not be completed. Please check your portfolio before retrying."
+        )
     
     return {
         "success": True,
@@ -1120,76 +1207,86 @@ def exit_trade(req: ExitTradeRequest, request: Request, user_id: str = Depends(g
         profit_loss = total_proceeds - total_cost
         profit_loss_percent = ((profit_loss / total_cost) * 100) if total_cost > 0 else 0.0
         
-        # Step 4 — Update portfolio cash balance
-        new_cash = current_cash + total_proceeds
-        
-        supabase.table("portfolios").update({
-          "cash": round(new_cash, 2)
-        }).eq("id", portfolio_id).execute()
-        
-        # Step 5 — Delete holding completely
-        supabase.table("holdings")\
-          .delete()\
-          .eq("id", holding_data["id"])\
-          .execute()
-          
-        # Step 6 — Log trade in trades table
-        supabase.table("trades").insert({
-          "portfolio_id": portfolio_id,
-          "ticker": norm_ticker,
-          "trade_type": "SELL",
-          "quantity": quantity,
-          "price": round(current_price, 2)
-        }).execute()
-        
-        # Step 6.5 — Log in exited_trades table (with dedup guard)
-        existing_exit = db.table("exited_trades").select("id").eq(
-            "portfolio_id", portfolio_id
-        ).eq("ticker", norm_ticker).gte(
-            "closed_at", (datetime.utcnow() - timedelta(seconds=30)).isoformat()
-        ).execute()
-        
-        if not existing_exit.data:
-            supabase.table("exited_trades").insert({
+        # Database WRITE section for exit_trade
+        try:
+            # Step 4 — Update portfolio cash balance
+            new_cash = current_cash + total_proceeds
+            
+            supabase.table("portfolios").update({
+              "cash": round(new_cash, 2)
+            }).eq("id", portfolio_id).execute()
+            
+            # Step 5 — Delete holding completely
+            supabase.table("holdings")\
+              .delete()\
+              .eq("id", holding_data["id"])\
+              .execute()
+              
+            # Step 6 — Log trade in trades table
+            supabase.table("trades").insert({
               "portfolio_id": portfolio_id,
               "ticker": norm_ticker,
+              "trade_type": "SELL",
               "quantity": quantity,
-              "avg_buy_price": round(avg_buy_price, 2),
-              "exit_price": round(current_price, 2),
-              "profit_loss": round(profit_loss, 2),
-              "profit_loss_percent": round(profit_loss_percent, 2)
+              "price": round(current_price, 2)
             }).execute()
+            
+            # Step 6.5 — Log in exited_trades table (with dedup guard)
+            existing_exit = db.table("exited_trades").select("id").eq(
+                "portfolio_id", portfolio_id
+            ).eq("ticker", norm_ticker).gte(
+                "closed_at", (datetime.utcnow() - timedelta(seconds=30)).isoformat()
+            ).execute()
+            
+            if not existing_exit.data:
+                supabase.table("exited_trades").insert({
+                  "portfolio_id": portfolio_id,
+                  "ticker": norm_ticker,
+                  "quantity": quantity,
+                  "avg_buy_price": round(avg_buy_price, 2),
+                  "exit_price": round(current_price, 2),
+                  "profit_loss": round(profit_loss, 2),
+                  "profit_loss_percent": round(profit_loss_percent, 2)
+                }).execute()
 
-        
-        # Step 7 — Send in-app notification
-        pnl_text = (f"+₹{profit_loss:.2f}" if profit_loss >= 0 
-                    else f"-₹{abs(profit_loss):.2f}")
-        pnl_emoji = "🟢" if profit_loss >= 0 else "🔴"
-        
-        supabase.table("notifications").insert({
-          "user_id": user_id,
-          "title": f"{pnl_emoji} Position Closed: {norm_ticker}",
-          "message": (
-            f"Exited {quantity} shares of ${norm_ticker} at "
-            f"₹{current_price:.2f}. "
-            f"P&L: {pnl_text} "
-            f"({profit_loss_percent:.2f}%)"
-          ),
-          "type": "info",
-          "is_read": False
-        }).execute()
-        
-        # Step 8 — Return
-        return {
-          "message": "Position closed successfully",
-          "ticker": norm_ticker,
-          "quantity": quantity,
-          "exit_price": round(current_price, 2),
-          "total_proceeds": round(total_proceeds, 2),
-          "profit_loss": round(profit_loss, 2),
-          "profit_loss_percent": round(profit_loss_percent, 2),
-          "avg_buy_price": round(avg_buy_price, 2)
-        }
+            
+            # Step 7 — Send in-app notification
+            pnl_text = (f"+₹{profit_loss:.2f}" if profit_loss >= 0 
+                        else f"-₹{abs(profit_loss):.2f}")
+            pnl_emoji = "🟢" if profit_loss >= 0 else "🔴"
+            
+            supabase.table("notifications").insert({
+              "user_id": user_id,
+              "title": f"{pnl_emoji} Position Closed: {norm_ticker}",
+              "message": (
+                f"Exited {quantity} shares of ${norm_ticker} at "
+                f"₹{current_price:.2f}. "
+                f"P&L: {pnl_text} "
+                f"({profit_loss_percent:.2f}%)"
+              ),
+              "type": "info",
+              "is_read": False
+            }).execute()
+            
+            # Step 8 — Return
+            return {
+              "message": "Position closed successfully",
+              "ticker": norm_ticker,
+              "quantity": quantity,
+              "exit_price": round(current_price, 2),
+              "total_proceeds": round(total_proceeds, 2),
+              "profit_loss": round(profit_loss, 2),
+              "profit_loss_percent": round(profit_loss_percent, 2),
+              "avg_buy_price": round(avg_buy_price, 2)
+            }
+        except HTTPException:
+            raise
+        except Exception as write_err:
+            print(f"[TRADE_ERROR] user_id={user_id} ticker={norm_ticker} error={write_err}")
+            raise HTTPException(
+                status_code=500,
+                detail="Trade could not be completed. Please check your portfolio before retrying."
+            )
     except HTTPException:
         raise
     except Exception as e:

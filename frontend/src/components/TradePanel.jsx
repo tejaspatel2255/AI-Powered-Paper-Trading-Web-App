@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { Wallet, Info, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { API_BASE_URL } from '../config'
 import { supabase } from '../supabaseClient'
+import { fetchWithTimeout } from '../utils/api'
 
 export default function TradePanel({ stock, portfolio, onTradeSuccess, initialType = 'BUY' }) {
   const [tradeType, setTradeType] = useState(initialType) // 'BUY' or 'SELL'
@@ -59,7 +60,7 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
 
   const handleTrade = async (e) => {
     e.preventDefault()
-    if (!canSubmit) return
+    if (!canSubmit || loading) return
 
     setLoading(true)
     setMessage(null)
@@ -70,7 +71,7 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
       if (!token) throw new Error('No session found. Please log in again.')
 
       const realFetch = window.__ss_original_fetch || window.fetch
-      const response = await realFetch(`${API_BASE_URL}/api/trade`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/trade`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -81,12 +82,12 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
           trade_type: tradeType,
           quantity: Number(quantity)
         })
-      })
+      }, 30000, realFetch)
 
-      const data = await response.json()
+      const data = await response.json().catch(() => ({}))
 
       if (!response.ok) {
-        throw new Error(data.detail || 'Failed to execute trade')
+        throw new Error(data.detail || `Server error (${response.status})`)
       }
 
       setMessage({
@@ -99,10 +100,26 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
         onTradeSuccess()
       }
     } catch (err) {
-      setMessage({
-        type: 'error',
-        text: err.message
-      })
+      const msg = err.message || ''
+      const isNetworkOrTimeout = 
+        msg.includes('Cannot reach the server') || 
+        msg.includes('taking too long to respond') || 
+        msg.includes('Failed to fetch') ||
+        err.name === 'AbortError' ||
+        err.name === 'TypeError'
+
+      if (isNetworkOrTimeout) {
+        setMessage({
+          type: 'error',
+          text: "We couldn't confirm your order. Check Trade History or Portfolio before trying again."
+        })
+        onTradeSuccess?.()
+      } else {
+        setMessage({
+          type: 'error',
+          text: msg || 'Failed to execute trade'
+        })
+      }
     } finally {
       setLoading(false)
     }

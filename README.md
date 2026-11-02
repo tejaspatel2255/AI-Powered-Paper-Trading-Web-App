@@ -169,3 +169,39 @@ npm run dev
 - **Root Directory**: `frontend`
 - **Build Command**: `npm run build`
 - **Output Directory**: `dist`
+
+
+---
+
+## 📋 Production Deployment Checklist
+
+### 1. Render Environment Variables (Backend)
+Configure these in **Render Dashboard -> Service -> Environment**:
+- `SUPABASE_URL`: Your Supabase project URL (`https://<project-ref>.supabase.co`).
+- `SUPABASE_SERVICE_ROLE_KEY`: Your Supabase **service_role** secret key (critical: must be `service_role`, NOT the `anon` key, to permit atomic trading stored procedures).
+- `SUPABASE_ANON_KEY`: Your Supabase anonymous public key.
+- `SUPABASE_JWT_SECRET`: Found in **Supabase Dashboard -> Project Settings -> API -> JWT Settings -> JWT Secret** for direct signature verification.
+- `GROQ_API_KEY`: Groq Cloud API key for LLaMA 3.3 model inference.
+- `ALLOWED_ORIGINS`: The exact Vercel frontend origin without trailing slashes, comma-separated if multiple (e.g. `https://stocksensei.vercel.app,http://localhost:5173`).
+- `ALLOWED_ORIGIN_REGEX`: *(Optional)* Regex pattern to allow preview deployments (e.g. `https:\/\/.*\.vercel\.app`).
+- `ENABLE_ALERT_WORKER`: Set to `true` on exactly ONE backend instance.
+
+### 2. Vercel Environment Variables (Frontend)
+Configure these in **Vercel Project Settings -> Environment Variables**:
+- `VITE_API_URL`: The production Render backend URL without trailing slash (e.g. `https://ai-powered-paper-trading-web-app.onrender.com`).
+- `VITE_SUPABASE_URL`: Your Supabase project URL.
+- `VITE_SUPABASE_ANON_KEY`: Your Supabase anonymous public key.
+- `VITE_WS_URL`: *(Optional)* The WebSocket URL for delayed prices (e.g. `wss://ai-powered-paper-trading-web-app.onrender.com/ws/prices`).
+
+> ⚠️ **Important**: In Vite applications, `VITE_*` environment variables are baked into static JavaScript bundles at **build time**. If you update any environment variable in Vercel, you must trigger a **Redeploy** (Deployments -> Redeploy) for changes to take effect in the browser.
+
+---
+
+## 🔍 Troubleshooting Guide
+
+| Issue / Error Symptom | Root Cause | Solution & Verification |
+|---|---|---|
+| **"Failed to fetch" on BUY / SELL** | CORS failure or unhandled 500 error where browser blocks response; sleeping Render instance; or origin mismatch. | 1. Open browser DevTools -> **Network** tab -> inspect the `/api/trade` request status and response.<br>2. Visit `/api/health` directly in your browser to check `supabase_reachable` and `allowed_origins`.<br>3. Verify Render environment variables: ensure `ALLOWED_ORIGINS` has no trailing slashes and matches your Vercel domain exactly.<br>4. Check Render deployment logs for `[TRADE_ERROR]` entries. |
+| **"Unavailable" in AI Predictor** | yfinance fetch rate-limiting, temporary network block from cloud IP, or insufficient historical data. | 1. Click the **Retry** button in the AI Predictor badge to re-trigger analysis bypassing cache.<br>2. Check Render backend logs for any `yfinance` download warnings.<br>3. The backend returns a graceful `HOLD (50%)` fallback to prevent UI crashes. |
+| **50-second Cold Start Delay** | Render free-tier instances spin down after 15 minutes of inactivity. | 1. The GitHub Actions keep-alive workflow (`.github/workflows/keep_alive.yml`) runs every 5 minutes to keep the instance warm.<br>2. The frontend also executes `warmUpBackend()` on initial load to wake the server early. |
+| **"Missing authentication token" (401)** | User session expired or JWT token was not passed in request Authorization header. | Log out and log back in to generate a fresh JWT token. |
