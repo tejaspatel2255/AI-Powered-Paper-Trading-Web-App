@@ -54,11 +54,12 @@ def calculate_indicators(df: pd.DataFrame) -> pd.DataFrame:
 def train_and_predict_signal(ticker: str) -> Dict[str, Any]:
     """
     Downloads 1 year of daily historical data for a ticker,
-    calculates features, trains a Random Forest Classifier on historical trades,
+    calculates features, performs time-ordered train/val split with embargo,
+    computes validation accuracy and baseline, fits final model on all labeled data,
     and predicts the BUY/HOLD/SELL signal for the latest day.
     """
     try:
-        # Fetch 1 year of data to have a solid 6 months of training samples after indicator warm-up
+        # Fetch 1 year of data to have a solid training sample after indicator warm-up
         stock = yf.Ticker(ticker)
         df = stock.history(period="1y")
         
@@ -124,10 +125,52 @@ def train_and_predict_signal(ticker: str) -> Dict[str, Any]:
                 "ticker": ticker
             }
             
+        total_labeled = len(train_data)
+        split_idx = int(total_labeled * 0.8)
+
+        val_acc_val = None
+        low_confidence_flag = False
+        model_note_str = "Trained on historical technical indicators."
+
+        # Out-of-sample validation check
+        # Train on first 80%, drop last 5 rows of train to avoid 5-day return label leakage, validate on last 20%
+        if split_idx > 10 and (total_labeled - split_idx) >= 5:
+            train_part = train_data.iloc[:split_idx]
+            # Embargo: drop last 5 rows of training part so 5-day-forward labels do not leak
+            if len(train_part) > 5:
+                train_part = train_part.iloc[:-5]
+
+            val_part = train_data.iloc[split_idx:]
+
+            X_tr = train_part[feature_cols]
+            y_tr = train_part['Target'].astype(int)
+            X_val = val_part[feature_cols]
+            y_val = val_part['Target'].astype(int)
+
+            if len(y_tr.unique()) > 1 and len(y_val) > 0:
+                val_model = RandomForestClassifier(
+                    n_estimators=100,
+                    max_depth=5,
+                    random_state=42,
+                    class_weight='balanced'
+                )
+                val_model.fit(X_tr, y_tr)
+                val_preds = val_model.predict(X_val)
+                val_acc = float((val_preds == y_val).mean() * 100)
+                val_acc_val = round(val_acc, 1)
+
+                # Majority class baseline
+                majority_class_pct = float(y_val.value_counts(normalize=True).max() * 100)
+                if val_acc < majority_class_pct:
+                    low_confidence_flag = True
+                    model_note_str = "Validation accuracy below majority baseline; treat with caution."
+                else:
+                    model_note_str = "Validation accuracy meets or exceeds baseline."
+
+        # Train final model on all labeled data
         X_train = train_data[feature_cols]
         y_train = train_data['Target'].astype(int)
         
-        # Train Random Forest Classifier
         model = RandomForestClassifier(
             n_estimators=100, 
             max_depth=5, 
@@ -146,15 +189,24 @@ def train_and_predict_signal(ticker: str) -> Dict[str, Any]:
         predicted_signal = signal_map[prediction]
         confidence = float(probabilities[prediction] * 100)
         
-        return {
+        res = {
             "success": True,
             "ticker": ticker,
             "signal": predicted_signal,
             "confidence": round(confidence, 2),
             "data_points_trained": len(train_data),
             "latest_close": round(float(predict_data['Close'].iloc[0]), 2),
-            "latest_date": str(predict_data.index[0].date())
+            "latest_date": str(predict_data.index[0].date()),
+            "model_note": model_note_str
         }
+
+        if val_acc_val is not None:
+            res["validation_accuracy"] = val_acc_val
+
+        if low_confidence_flag:
+            res["low_confidence"] = True
+
+        return res
         
     except Exception as e:
         return {

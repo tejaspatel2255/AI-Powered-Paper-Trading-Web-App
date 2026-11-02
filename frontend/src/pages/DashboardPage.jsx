@@ -1026,20 +1026,28 @@ export default function DashboardPage({ initialTicker }) {
                         <Loader2 size={12} className="animate-spin text-[#00d4a8]" /> Training...
                       </div>
                     ) : aiSignal ? (
-                      <div className={`flex items-center gap-2 cursor-default ${
-                        aiSignal.signal === 'BUY'
-                          ? 'px-4 py-1.5 text-sm font-bold rounded-full bg-[#00d4a8]/20 border border-[#00d4a8] text-[#00d4a8]'
-                          : aiSignal.signal === 'SELL'
-                          ? 'px-4 py-1.5 text-sm font-bold rounded-full bg-[#ff4757]/20 border border-[#ff4757] text-[#ff4757]'
-                          : 'px-4 py-1.5 text-sm font-bold rounded-full bg-amber-500/20 border border-amber-500 text-amber-400'
-                      }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${getSignalIndicatorColor(aiSignal.signal)}`} />
-                        <span>
-                          {aiSignal.signal}{" "}
-                          <span className="text-xs font-normal opacity-80 font-mono">
-                            ({aiSignal.confidence}%)
+                      <div className="flex flex-col items-start gap-1">
+                        <div className={`flex items-center gap-2 cursor-default ${
+                          aiSignal.signal === 'BUY'
+                            ? 'px-4 py-1.5 text-sm font-bold rounded-full bg-[#00d4a8]/20 border border-[#00d4a8] text-[#00d4a8]'
+                            : aiSignal.signal === 'SELL'
+                            ? 'px-4 py-1.5 text-sm font-bold rounded-full bg-[#ff4757]/20 border border-[#ff4757] text-[#ff4757]'
+                            : 'px-4 py-1.5 text-sm font-bold rounded-full bg-amber-500/20 border border-amber-500 text-amber-400'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${getSignalIndicatorColor(aiSignal.signal)}`} />
+                          <span>
+                            {aiSignal.signal}{" "}
+                            <span className="text-xs font-normal opacity-80 font-mono">
+                              ({aiSignal.confidence}%)
+                            </span>
                           </span>
-                        </span>
+                        </div>
+                        {aiSignal.validation_accuracy !== undefined && (
+                          <div className="text-[10px] text-[#94a3b8] font-mono leading-tight">
+                            Val Acc: {aiSignal.validation_accuracy}%
+                            <span className="block text-[9px] text-[#64748b]">Educational model, not financial advice.</span>
+                          </div>
+                        )}
                       </div>
                     ) : null}
                   </div>
