@@ -25,3 +25,8 @@ Execute each script sequentially in the **Supabase SQL Editor** (`Dashboard -> S
 - **Purpose**: Hardens data privacy and security.
 - Replaces permissive `using (true)` portfolio read policy with `using (auth.uid() = user_id)`. Cross-user aggregations (e.g. Leaderboard, Copy Trading) are handled safely via the backend service-role client.
 - Drops redundant user `INSERT` policy on `exited_trades` because all exited trade recording and reconciliation is handled by the backend admin service role.
+
+### 4. `migrations/004_trade_functions.sql`
+- **Purpose**: Atomic trade execution stored function.
+- Creates `execute_trade(p_user_id, p_ticker, p_trade_type, p_quantity, p_price)` with row-level locking (`SELECT ... FOR UPDATE`), transaction rollback on insufficient cash or quantity, and automated weighted-average holding updates.
+- Revokes execute from `public`, `anon`, and `authenticated` and grants execution exclusively to `service_role`.

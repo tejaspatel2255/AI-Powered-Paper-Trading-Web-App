@@ -76,8 +76,15 @@ class RateLimiter:
         # Prune timestamps older than window (60s)
         self.requests[key][endpoint] = [t for t in self.requests[key][endpoint] if now - t < window]
         
+        # Clean up empty endpoints/keys to prevent memory growth
+        if not self.requests[key][endpoint]:
+            del self.requests[key][endpoint]
+        if not self.requests[key]:
+            del self.requests[key]
+            return
+        
         # Check limit
-        if len(self.requests[key][endpoint]) >= limit:
+        if len(self.requests.get(key, {}).get(endpoint, [])) >= limit:
             oldest = self.requests[key][endpoint][0]
             retry_after = int(window - (now - oldest))
             if retry_after <= 0:
@@ -353,7 +360,7 @@ def get_user_db(authorization: str = Header(None)) -> Any:
 
 
 # Helper function to get current stock price securely with 60s fast caching
-def get_current_price(ticker: str) -> float:
+def get_current_price(ticker: str, allow_fallback: bool = True) -> float:
     cache_key = f"price_{ticker}"
     cached_price = get_cached(cache_key, duration_minutes=1)
     if cached_price is not None:
@@ -396,7 +403,7 @@ def get_current_price(ticker: str) -> float:
         except Exception:
             pass
         
-    if price_found is None:
+    if price_found is None and allow_fallback:
         fallback_price = FALLBACK_PRICES.get(ticker)
         if fallback_price is not None:
             price_found = fallback_price
@@ -753,13 +760,19 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
         print(f"[TRADE_VALIDATION_REJECTED] check=request_validation user_id={user_id} ticker={norm_ticker} reason=invalid_trade_type")
         raise HTTPException(status_code=400, detail="Invalid trade_type.", headers={"X-Debug-Rejected-By": "request_validation"})
         
-    # Rate limit check (using user-scoped key) - checks if user ALREADY exceeded limit
+    # Rate limit check (using user-scoped key) - checks if user ALREADY exceeded limit (20 req/min)
     client_ip = getattr(getattr(request, 'client', None), 'host', '127.0.0.1')
     rate_key = f"{user_id}:{client_ip}"
     endpoint = f"/api/trade/{trade_type.lower()}"
-    rate_limiter.check_limit(rate_key, endpoint, limit=3)
+    rate_limiter.check_limit(rate_key, endpoint, limit=20)
         
-    price = get_current_price(norm_ticker)
+    try:
+        price = get_current_price(norm_ticker, allow_fallback=False)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live market price unavailable. Please try again shortly."
+        )
     total_cost = price * qty
     
     portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
@@ -768,8 +781,8 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
         raise HTTPException(status_code=404, detail="Portfolio not found.", headers={"X-Debug-Rejected-By": "portfolio_check"})
         
     portfolio = portfolio_res.data[0]
-    portfolio_id = portfolio["id"]
     cash = float(portfolio["cash"])
+    portfolio_id = portfolio["id"]
     
     holding_res = db.table("holdings").select("*").eq("portfolio_id", portfolio_id).eq("ticker", norm_ticker).execute()
     holding = holding_res.data[0] if holding_res.data else None
@@ -838,52 +851,30 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     # Record rate limit hit ONLY after all trade validation checks have passed successfully
     rate_limiter.record_hit(rate_key, endpoint)
             
-    if trade_type == "BUY":
-        new_cash = cash - total_cost
-        
-        if holding:
-            curr_qty = float(holding["quantity"])
-            curr_avg = float(holding["avg_buy_price"])
-            new_qty = curr_qty + qty
-            new_avg = ((curr_qty * curr_avg) + total_cost) / new_qty
-            
-            supabase.table("holdings").update({
-                "quantity": new_qty,
-                "avg_buy_price": new_avg,
-                "updated_at": datetime.utcnow().isoformat()
-            }).eq("id", holding["id"]).execute()
-        else:
-            supabase.table("holdings").insert({
-                "portfolio_id": portfolio_id,
-                "ticker": norm_ticker,
-                "quantity": qty,
-                "avg_buy_price": price
-            }).execute()
-            
-    elif trade_type == "SELL":
-        new_cash = cash + total_cost
-        curr_qty = float(holding["quantity"])
-        new_qty = curr_qty - qty
-        
-        if new_qty == 0:
-            supabase.table("holdings").delete().eq("id", holding["id"]).execute()
-        else:
-            supabase.table("holdings").update({
-                "quantity": new_qty,
-                "updated_at": datetime.utcnow().isoformat()
-            }).eq("id", holding["id"]).execute()
-            
-    supabase.table("portfolios").update({"cash": new_cash}).eq("id", portfolio_id).execute()
-    
-    trade_res = supabase.table("trades").insert({
-        "portfolio_id": portfolio_id,
-        "ticker": norm_ticker,
-        "trade_type": trade_type,
-        "quantity": qty,
-        "price": price
-    }).execute()
-    
-    trade_data = trade_res.data[0] if trade_res.data else {}
+    # Atomic trade execution via PostgreSQL plpgsql RPC
+    try:
+        rpc_res = supabase.rpc("execute_trade", {
+            "p_user_id": user_id,
+            "p_ticker": norm_ticker,
+            "p_trade_type": trade_type,
+            "p_quantity": qty,
+            "p_price": price
+        }).execute()
+        rpc_data = rpc_res.data or {}
+        trade_id = rpc_data.get("trade_id")
+        new_cash = float(rpc_data.get("new_cash", cash - total_cost if trade_type == "BUY" else cash + total_cost))
+    except Exception as rpc_err:
+        err_msg = str(rpc_err)
+        if "INSUFFICIENT_CASH" in err_msg:
+            print(f"[TRADE_VALIDATION_REJECTED] check=cash_balance user_id={user_id} ticker={norm_ticker} detail=Insufficient virtual cash.")
+            raise HTTPException(status_code=400, detail="Insufficient virtual cash.", headers={"X-Debug-Rejected-By": "cash_balance_check"})
+        if "INSUFFICIENT_QUANTITY" in err_msg:
+            print(f"[TRADE_VALIDATION_REJECTED] check=stock_quantity user_id={user_id} ticker={norm_ticker} detail=Insufficient stock quantity.")
+            raise HTTPException(status_code=400, detail="Insufficient stock quantity.", headers={"X-Debug-Rejected-By": "stock_quantity_check"})
+        if "PORTFOLIO_NOT_FOUND" in err_msg:
+            raise HTTPException(status_code=404, detail="Portfolio not found.", headers={"X-Debug-Rejected-By": "portfolio_check"})
+        print(f"Atomic execute_trade RPC error: {rpc_err}")
+        raise HTTPException(status_code=500, detail="Failed to execute trade atomically.")
 
     # COPY TRADING EXECUTION
     # NOTE: We use the global admin `supabase` client (service_role) here because copy-trading 
@@ -915,34 +906,12 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
                     else:
                         continue
                     
-                    new_cash_follower = follower_cash - (copy_qty * price)
-                    supabase.table("portfolios").update({"cash": new_cash_follower}).eq("id", fpid).execute()
-                    
-                    existing = supabase.table("holdings").select("*").eq("portfolio_id", fpid).eq("ticker", norm_ticker).execute().data
-                    if existing:
-                        old_qty = float(existing[0]["quantity"])
-                        old_avg = float(existing[0]["avg_buy_price"])
-                        new_qty = old_qty + copy_qty
-                        new_avg = ((old_qty * old_avg) + (copy_qty * price)) / new_qty
-                        supabase.table("holdings").update({
-                            "quantity": new_qty, 
-                            "avg_buy_price": new_avg,
-                            "updated_at": datetime.utcnow().isoformat()
-                        }).eq("id", existing[0]["id"]).execute()
-                    else:
-                        supabase.table("holdings").insert({
-                            "portfolio_id": fpid,
-                            "ticker": norm_ticker,
-                            "quantity": copy_qty, 
-                            "avg_buy_price": price
-                        }).execute()
-                    
-                    supabase.table("trades").insert({
-                        "portfolio_id": fpid,
-                        "ticker": norm_ticker,
-                        "trade_type": "BUY",
-                        "quantity": copy_qty,
-                        "price": price
+                    supabase.rpc("execute_trade", {
+                        "p_user_id": fid,
+                        "p_ticker": norm_ticker,
+                        "p_trade_type": "BUY",
+                        "p_quantity": copy_qty,
+                        "p_price": price
                     }).execute()
                     
                     supabase.table("notifications").insert({
@@ -951,7 +920,7 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
                         "message": f"Auto-copied a BUY of {copy_qty} shares of {norm_ticker} at ₹{price}",
                         "type": "info",
                         "is_read": False
-                     }).execute()
+                    }).execute()
                 
                 elif trade_type == "SELL":
                     existing = supabase.table("holdings").select("*").eq("portfolio_id", fpid).eq("ticker", norm_ticker).execute().data
@@ -962,25 +931,12 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
                     if copy_qty <= 0:
                         continue
                     
-                    proceeds = copy_qty * price
-                    new_cash_follower = follower_cash + proceeds
-                    supabase.table("portfolios").update({"cash": new_cash_follower}).eq("id", fpid).execute()
-                    
-                    new_qty = hold_qty - copy_qty
-                    if new_qty == 0:
-                        supabase.table("holdings").delete().eq("id", existing[0]["id"]).execute()
-                    else:
-                        supabase.table("holdings").update({
-                            "quantity": new_qty,
-                            "updated_at": datetime.utcnow().isoformat()
-                        }).eq("id", existing[0]["id"]).execute()
-                    
-                    supabase.table("trades").insert({
-                        "portfolio_id": fpid,
-                        "ticker": norm_ticker,
-                        "trade_type": "SELL",
-                        "quantity": copy_qty,
-                        "price": price
+                    supabase.rpc("execute_trade", {
+                        "p_user_id": fid,
+                        "p_ticker": norm_ticker,
+                        "p_trade_type": "SELL",
+                        "p_quantity": copy_qty,
+                        "p_price": price
                     }).execute()
                     
                     supabase.table("notifications").insert({
@@ -999,7 +955,7 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     return {
         "success": True,
         "message": f"Executed {trade_type} of {qty} shares of {norm_ticker} at ₹{price:,.2f}",
-        "trade_id": trade_data.get("id"),
+        "trade_id": trade_id,
         "ticker": norm_ticker,
         "tradeType": trade_type,
         "quantity": qty,
@@ -1009,7 +965,6 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     }
 
 # NEW API EXIT TRADE ROUTE
-@app.post("/api/trade/exit")
 def exit_trade(req: ExitTradeRequest, request: Request, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     ticker = req.ticker
     try:
@@ -1036,12 +991,14 @@ def exit_trade(req: ExitTradeRequest, request: Request, user_id: str = Depends(g
         quantity = float(holding_data["quantity"])
         avg_buy_price = float(holding_data["avg_buy_price"])
         
-        # Step 2 — Fetch current live price
+        # Step 2 — Fetch current live price (strict, no fallback)
         try:
-          current_price = get_current_price(norm_ticker)
-        except Exception as e:
-          raise HTTPException(status_code=500,
-            detail=f"Could not fetch current price: {str(e)}")
+          current_price = get_current_price(norm_ticker, allow_fallback=False)
+        except Exception:
+          raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live market price unavailable. Please try again shortly."
+          )
             
         # Step 3 — Calculate P&L
         total_proceeds = quantity * current_price

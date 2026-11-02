@@ -25,6 +25,15 @@ def create_mock_supabase():
     mock_builder.order.return_value = mock_builder
     mock_builder.execute.return_value = MagicMock(data=[{"id": "mock-id"}])
     mock_sp.table.return_value = mock_builder
+
+    # Mock RPC for atomic execution
+    mock_rpc_builder = MagicMock()
+    mock_rpc_builder.execute.return_value = MagicMock(data={
+        "trade_id": "mock-trade-id-123",
+        "new_cash": 49000.0,
+        "new_quantity": 1.0
+    })
+    mock_sp.rpc.return_value = mock_rpc_builder
     return mock_sp
 
 class TestTradeValidationPipeline(unittest.TestCase):
@@ -205,7 +214,7 @@ class TestTradeValidationPipeline(unittest.TestCase):
 
     @patch("main.get_current_price")
     def test_rapid_clicks_valid_trade_triggers_rate_limiter(self, mock_get_price):
-        """5. Rapid repeated clicks on a valid trade -> Executes up to limit (3), then consistently returns 429 Rate Limit Exceeded"""
+        """5. Rapid repeated clicks on a valid trade -> Executes up to limit (20), then consistently returns 429 Rate Limit Exceeded"""
         mock_get_price.return_value = 100.0
 
         def table_router(table_name):
@@ -219,7 +228,7 @@ class TestTradeValidationPipeline(unittest.TestCase):
         self.mock_db.table.side_effect = table_router
 
         responses = []
-        for _ in range(5):
+        for _ in range(22):
             res = self.client.post("/api/trade", json={
                 "ticker": "RELIANCE.NS",
                 "trade_type": "BUY",
@@ -227,17 +236,16 @@ class TestTradeValidationPipeline(unittest.TestCase):
             }, headers={"Authorization": "Bearer mock-token"})
             responses.append(res)
 
-        # First 3 attempts must succeed (200)
-        self.assertEqual(responses[0].status_code, 200)
-        self.assertEqual(responses[1].status_code, 200)
-        self.assertEqual(responses[2].status_code, 200)
+        # First 20 attempts must succeed (200)
+        for i in range(20):
+            self.assertEqual(responses[i].status_code, 200, f"Attempt {i+1} should succeed with 200")
 
-        # 4th and 5th attempts must be rate limited (429)
-        self.assertEqual(responses[3].status_code, 429)
-        self.assertIn("Rate limit exceeded", responses[3].json().get("detail", ""))
-        self.assertEqual(responses[3].headers.get("X-Debug-Rejected-By"), "rate_limiter")
+        # 21st and 22nd attempts must be rate limited (429)
+        self.assertEqual(responses[20].status_code, 429)
+        self.assertIn("Rate limit exceeded", responses[20].json().get("detail", ""))
+        self.assertEqual(responses[20].headers.get("X-Debug-Rejected-By"), "rate_limiter")
 
-        self.assertEqual(responses[4].status_code, 429)
+        self.assertEqual(responses[21].status_code, 429)
 
     @patch("main.get_current_price")
     def test_no_active_challenge_valid_trades_succeed(self, mock_get_price):
@@ -262,6 +270,49 @@ class TestTradeValidationPipeline(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("Executed BUY", response.json().get("message", ""))
+
+    @patch("main.get_current_price")
+    def test_rpc_insufficient_cash_maps_to_400(self, mock_get_price):
+        """7. RPC INSUFFICIENT_CASH exception maps to 400 with 'Insufficient virtual cash.'"""
+        mock_get_price.return_value = 100.0
+
+        def table_router(table_name):
+            t_mock = MagicMock()
+            t_mock.select().eq().execute.return_value = MagicMock(data=[{"id": self.mock_port_id, "cash": 50000.0}])
+            t_mock.select().eq().eq().execute.return_value = MagicMock(data=[])
+            return t_mock
+
+        self.mock_db.table.side_effect = table_router
+
+        # Simulate RPC failure with INSUFFICIENT_CASH
+        mock_rpc_builder = MagicMock()
+        mock_rpc_builder.execute.side_effect = Exception("ERROR: INSUFFICIENT_CASH (SQLSTATE P0001)")
+        self.mock_supabase.rpc.return_value = mock_rpc_builder
+
+        response = self.client.post("/api/trade", json={
+            "ticker": "RELIANCE.NS",
+            "trade_type": "BUY",
+            "quantity": 1.0
+        }, headers={"Authorization": "Bearer mock-token"})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json().get("detail"), "Insufficient virtual cash.")
+        self.assertEqual(response.headers.get("X-Debug-Rejected-By"), "cash_balance_check")
+
+    @patch("main.get_current_price")
+    def test_live_price_unavailable_returns_503(self, mock_get_price):
+        """8. Live price unavailable (allow_fallback=False raises) -> Returns HTTP 503"""
+        from fastapi import HTTPException
+        mock_get_price.side_effect = HTTPException(status_code=400, detail="Unable to fetch market price")
+
+        response = self.client.post("/api/trade", json={
+            "ticker": "UNKNOWN.NS",
+            "trade_type": "BUY",
+            "quantity": 1.0
+        }, headers={"Authorization": "Bearer mock-token"})
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json().get("detail"), "Live market price unavailable. Please try again shortly.")
 
 if __name__ == "__main__":
     unittest.main()

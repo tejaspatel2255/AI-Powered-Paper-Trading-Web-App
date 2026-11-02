@@ -130,7 +130,8 @@ paper-trading-app/
 │   └── migrations/           # Idempotent database migrations
 │       ├── 001_base.sql      # Core tables, indexes, and base RLS
 │       ├── 002_challenges.sql# Challenges & participants schema
-│       └── 003_rls_hardening.sql # Strict portfolio privacy & RLS hardening
+│       ├── 003_rls_hardening.sql # Strict portfolio privacy & RLS hardening
+│       └── 004_trade_functions.sql # Atomic trade execution stored function
 ├── .gitignore                # Git repository exclusions
 └── README.md                 # Documentation
 ```
@@ -144,6 +145,7 @@ To set up the Supabase PostgreSQL database, execute the consolidated idempotent 
 1. **`supabase/migrations/001_base.sql`**: Core user profiles, portfolios, holdings, trade logs, exited trades, watchlist, price alerts, journal entries, copy trading, and notifications with base RLS policies.
 2. **`supabase/migrations/002_challenges.sql`**: Active challenges and participant tracking tables with indexes and access rules.
 3. **`supabase/migrations/003_rls_hardening.sql`**: Strict privacy policy on portfolios (`auth.uid() = user_id`) and removal of redundant client-side mutation privileges.
+4. **`supabase/migrations/004_trade_functions.sql`**: Atomic `execute_trade` stored function with row locking, rollback, and service-role protection.
 
 *(Refer to [`supabase/README.md`](supabase/README.md) and [`docs/DB_AUDIT.md`](docs/DB_AUDIT.md) for full audit details).*
 
