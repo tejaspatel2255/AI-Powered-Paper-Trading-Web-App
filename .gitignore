@@ -96,3 +96,5 @@ backend/test_ai_engine.py
 scratch/
 *.scratch
 *.pyc
+scripts/
+!scripts/make_icons.py

@@ -156,13 +156,13 @@ To set up the Supabase PostgreSQL database, execute the consolidated idempotent 
 To run the complete automated test suite (Auth verification, Trade validation, and Challenges):
 ```bash
 cd backend
-python -m pytest -q test_trade_validation.py test_auth.py test_challenges.py
+python -m pytest -q
 ```
 
-To run static lint / syntax verification:
+To run frontend ESLint checks:
 ```bash
-cd backend
-python -m pyflakes main.py
+cd frontend
+npm run lint
 ```
 
 ---
