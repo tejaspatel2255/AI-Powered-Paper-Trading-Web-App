@@ -35,6 +35,10 @@ backend/env/
 # ========================================================
 .env
 .env.*
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
 !.env.example
 frontend/.env
 frontend/.env.*
@@ -48,6 +52,7 @@ backend/.env.*
 *.pem
 *.pfx
 *.p12
+*.crt
 credentials.json
 service_account.json
 
@@ -91,7 +96,6 @@ Thumbs.db
 # ========================================================
 backend/scratch_jwt.py
 backend/test_supabase.py
-backend/test_endpoints.py
 backend/test_ai_engine.py
 scratch/
 *.scratch

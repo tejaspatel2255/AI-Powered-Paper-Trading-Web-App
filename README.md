@@ -69,22 +69,25 @@
 ## 🔑 Environment Variables Reference
 
 ### Backend (`backend/.env`)
-| Variable | Description | Example |
-|---|---|---|
-| `SUPABASE_URL` | Supabase project API URL | `https://xyzcompany.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase privileged service role secret key | `eyJh...` |
-| `GROQ_API_KEY` | Groq cloud API key for LLaMA 3.3 inference | `gsk_...` |
-| `ENABLE_ALERT_WORKER` | Toggle background price alert monitoring worker (enable on only ONE instance) | `true` |
+| Variable | Required | Description | Example |
+|---|---|---|---|
+| `SUPABASE_URL` | Yes | Supabase project API URL | `https://xyzcompany.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase privileged service role secret key | `eyJh...` |
+| `SUPABASE_JWT_SECRET` | Recommended | Supabase JWT Secret for direct verification (from Project Settings > API) | `your-jwt-secret...` |
+| `GROQ_API_KEY` | Yes | Groq cloud API key for LLaMA 3.3 inference | `gsk_...` |
+| `ALLOWED_ORIGINS` | No | CORS allowed origins (comma-separated) | `http://localhost:5173,https://your-frontend.vercel.app` |
+| `ENABLE_ALERT_WORKER` | No | Toggle background price alert monitoring worker (enable on only ONE instance) | `true` |
 
 ### Frontend (`frontend/.env`)
-| Variable | Description | Example |
-|---|---|---|
-| `VITE_SUPABASE_URL` | Supabase project public URL | `https://xyzcompany.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | Supabase public anonymous API key | `eyJh...` |
-| `VITE_API_URL` | StockSensei FastAPI backend URL | `http://localhost:8000` or production URL |
-| `VITE_SITE_URL` | Production website base URL | `https://stocksensei.app` |
-| `VITE_USE_MOCK` | Toggle offline client-side mock interceptor mode | `false` |
-| `VITE_POSTHOG_KEY` | (Optional) PostHog telemetry tracking key | `phc_...` |
+| Variable | Required | Description | Example |
+|---|---|---|---|
+| `VITE_SUPABASE_URL` | Yes | Supabase project public URL | `https://xyzcompany.supabase.co` |
+| `VITE_SUPABASE_ANON_KEY` | Yes | Supabase public anonymous API key | `eyJh...` |
+| `VITE_API_URL` | Yes | StockSensei FastAPI backend URL | `http://localhost:8000` or production Render URL |
+| `VITE_WS_URL` | No | WebSocket delayed price feed URL | `ws://localhost:8000/ws/prices` or `wss://...` |
+| `VITE_SITE_URL` | No | Production website base URL | `https://stocksensei.app` |
+| `VITE_USE_MOCK` | No | Toggle offline client-side mock interceptor mode | `false` |
+| `VITE_POSTHOG_KEY` | No | (Optional) PostHog telemetry tracking key | `phc_...` |
 
 ---
 
@@ -101,20 +104,26 @@ Execute each script sequentially in your **Supabase SQL Editor** (`Dashboard -> 
 
 ---
 
-## 🧪 Running Automated Tests & Linting
+## 🧪 Testing & Quality Assurance
 
-### Backend Tests (Pytest)
+### Automated Testing (Zero Network Mocked Pipeline)
 ```bash
+# Backend pytest suite (22 unit & integration tests)
 cd backend
 python -m pytest -q
-```
 
-### Frontend Lint & Build
-```bash
-cd frontend
+# Code quality check
+python -m pyflakes main.py auth.py database.py ai_engine.py
+
+# Frontend lint & build
+cd ../frontend
 npm run lint
 npm run build
 ```
+
+### Manual Testing & Verification
+For end-to-end testing against a live Supabase database and Groq instance (registration, atomic trades, double-spend concurrency check, price alerts, PWA installation), see:
+👉 [**Manual Testing & QA Verification Checklist**](docs/MANUAL_TEST_CHECKLIST.md)
 
 ---
 
