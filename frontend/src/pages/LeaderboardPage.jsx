@@ -111,6 +111,7 @@ export default function LeaderboardPage() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchLeaderboard()
   }, [])
 

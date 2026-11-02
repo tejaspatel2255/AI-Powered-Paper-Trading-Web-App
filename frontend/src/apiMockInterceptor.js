@@ -1,7 +1,6 @@
 import { supabase } from './supabaseClient'
 import { API_BASE_URL } from './config'
 
-console.log("StockSensei: Client-Side API Interceptor Active. Bypassing Python server.")
 
 // Popular stocks base prices configuration
 const BASE_PRICES = {
@@ -1382,7 +1381,6 @@ IT and Automobile shares witnessed massive accumulation. Private banking heavywe
 const ENABLE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 if (ENABLE_MOCK) {
-  console.log("StockSensei: Client-Side API Interceptor Active (VITE_USE_MOCK=true). Bypassing Python server.")
   
   if (!window.__ss_original_fetch) {
     window.__ss_original_fetch = window.fetch;

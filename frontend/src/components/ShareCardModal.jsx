@@ -35,6 +35,7 @@ export default function ShareCardModal({ isOpen, onClose }) {
 
   useEffect(() => {
     if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchCardData()
     }
   }, [isOpen])
@@ -74,12 +75,13 @@ export default function ShareCardModal({ isOpen, onClose }) {
     if (!cardData) return
     setSharing(true)
 
+    const siteUrl = import.meta.env.VITE_SITE_URL || window.location.origin
     const shareText = `📈 My StockSensei Portfolio Performance\n\n` +
       `👤 ${cardData.full_name}\n` +
       `💰 Portfolio Value: ₹${Number(cardData.total_value).toLocaleString('en-IN')}\n` +
       `${cardData.total_return_percent >= 0 ? '🟢' : '🔴'} Return: ${cardData.total_return_percent >= 0 ? '+' : ''}${Number(cardData.total_return_percent).toFixed(2)}%\n` +
       `💹 P&L: ${cardData.total_profit_loss >= 0 ? '+' : ''}₹${Math.abs(cardData.total_profit_loss).toLocaleString('en-IN')}\n\n` +
-      `Try paper trading at https://ai-powered-paper-trading-web-app.vercel.app 🚀`
+      `Try paper trading at ${siteUrl} 🚀`
 
     try {
       // Try Web Share API with image file (works on mobile Chrome/Safari)

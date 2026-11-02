@@ -16,6 +16,12 @@ export default function AlertsPage() {
   const [soundEnabled, setSoundEnabled] = useState(true)
   const triggeredRef = useRef(new Set())
 
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type })
+    setTimeout(() => setToast(null), 4000)
+  }
+
+
   // Gather unique active alert tickers for live WebSocket price tracking
   const alertTickers = Array.from(new Set(alerts.map(a => a.ticker)))
   const { livePrices, connected: wsConnected } = useWebSocketPrices(alertTickers)
@@ -105,6 +111,7 @@ export default function AlertsPage() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchAlerts();
     if ('Notification' in window && Notification.permission !== 'granted') {
       Notification.requestPermission();
@@ -138,10 +145,7 @@ export default function AlertsPage() {
     }
   };
 
-  const showToast = (message, type = 'success') => {
-    setToast({ message, type })
-    setTimeout(() => setToast(null), 4000)
-  }
+
 
 
   const handleSubmit = async (e) => {

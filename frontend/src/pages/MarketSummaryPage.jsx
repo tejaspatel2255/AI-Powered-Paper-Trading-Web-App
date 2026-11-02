@@ -65,6 +65,7 @@ export default function MarketSummaryPage() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchSummary(false)
   }, [])
 
@@ -80,7 +81,7 @@ export default function MarketSummaryPage() {
       const trimmed = line.trim()
       if (!trimmed) return
 
-      const isHeader = /^[A-Z0-9\s:!⚠️🖥️🏦🤖🔔]+$/.test(trimmed.replace(/[^A-Za-z0-9]/g, "")) && trimmed.length > 3
+      const isHeader = /^[A-Z0-9]+$/.test(trimmed.replace(/[^A-Za-z0-9]/g, "")) && trimmed.length > 3
       if (isHeader) {
         if (currentSectionTitle || currentParagraph.length > 0) {
           elements.push(

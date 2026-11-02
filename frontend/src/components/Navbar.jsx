@@ -53,7 +53,9 @@ export default function Navbar({ activeTab, setActiveTab }) {
         headers: { Authorization: 'Bearer ' + token }
       })
       if (res.ok) setNotifications(await res.json())
-    } catch {}
+    } catch (err) {
+      // empty
+    }
   }
 
   const markAllRead = async () => {
@@ -65,7 +67,9 @@ export default function Navbar({ activeTab, setActiveTab }) {
         method: 'PATCH', headers: { Authorization: 'Bearer ' + token }
       })
       setNotifications(prev => prev.map(n => ({ ...n, is_read: true })))
-    } catch {}
+    } catch (err) {
+      // empty
+    }
   }
 
   const deleteNotif = async (id) => {
@@ -77,11 +81,14 @@ export default function Navbar({ activeTab, setActiveTab }) {
         method: 'DELETE', headers: { Authorization: 'Bearer ' + token }
       })
       setNotifications(prev => prev.filter(n => n.id !== id))
-    } catch {}
+    } catch (err) {
+      // empty
+    }
   }
 
   useEffect(() => {
     if (user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchNotifications()
       const iv = setInterval(fetchNotifications, 60000)
       return () => clearInterval(iv)
@@ -105,6 +112,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
   }
 
   const timeAgo = (d) => {
+    // eslint-disable-next-line react-hooks/purity
     const m = Math.floor((Date.now() - new Date(d)) / 60000)
     if (m < 1)  return 'Just now'
     if (m < 60) return `${m}m ago`

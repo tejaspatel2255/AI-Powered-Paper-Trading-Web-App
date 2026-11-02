@@ -74,6 +74,7 @@ export default function CopyTradingPage() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchCopyTradingData()
   }, [])
 

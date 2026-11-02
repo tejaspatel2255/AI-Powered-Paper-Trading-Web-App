@@ -1,3 +1,4 @@
+# NOTE: Replace https://stocksensei.app with your production deployment domain at deploy time
 User-agent: *
 Allow: /
 Disallow: /dashboard
@@ -5,4 +6,4 @@ Disallow: /portfolio
 Disallow: /watchlist
 Disallow: /alerts
 Disallow: /journal
-Sitemap: https://ai-powered-paper-trading-web-app.vercel.app/sitemap.xml
+Sitemap: https://stocksensei.app/sitemap.xml

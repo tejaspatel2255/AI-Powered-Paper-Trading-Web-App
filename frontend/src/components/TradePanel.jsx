@@ -12,6 +12,7 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
 
   // Reset states when ticker changes
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setQuantity(1)
     setMessage(null)
     setTradeType(initialType)

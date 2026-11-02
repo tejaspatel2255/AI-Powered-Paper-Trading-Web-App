@@ -1,11 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import { Newspaper, ExternalLink } from 'lucide-react';
+import { Newspaper, ExternalLink, Globe } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { fetchWithTimeout } from '../utils/api';
 
+const SkeletonCard = () => (
+  <div className="bg-[#1a2234]/60 border border-[#1e2d45] rounded-xl p-5 animate-pulse flex flex-col justify-between h-64 w-full md:w-[360px] flex-shrink-0">
+    <div className="space-y-3">
+      <div className="flex justify-between items-center">
+        <div className="h-3 w-16 bg-[#1e2d45] rounded"></div>
+        <div className="h-3 w-12 bg-[#1e2d45] rounded"></div>
+      </div>
+      <div className="h-4 w-full bg-[#1e2d45] rounded"></div>
+      <div className="h-4 w-3/4 bg-[#1e2d45] rounded"></div>
+      <div className="h-3 w-full bg-[#1e2d45]/40 rounded mt-4"></div>
+      <div className="h-3 w-5/6 bg-[#1e2d45]/40 rounded"></div>
+    </div>
+    <div className="h-3 w-20 bg-[#1e2d45] rounded mt-2"></div>
+  </div>
+);
+
 export default function NewsSection({ ticker }) {
   const [articles, setArticles] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const fetchNews = async () => {
     if (!ticker) return;
@@ -24,6 +40,7 @@ export default function NewsSection({ ticker }) {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchNews();
   }, [ticker]);
 
@@ -57,22 +74,6 @@ export default function NewsSection({ ticker }) {
     }
   };
 
-  const SkeletonCard = () => (
-    <div className="bg-[#1a2234]/60 border border-[#1e2d45] rounded-xl p-5 animate-pulse flex flex-col justify-between h-64 w-full md:w-[360px] flex-shrink-0">
-      <div className="space-y-3">
-        <div className="flex justify-between items-center">
-          <div className="h-3 w-16 bg-[#1e2d45] rounded"></div>
-          <div className="h-3 w-12 bg-[#1e2d45] rounded"></div>
-        </div>
-        <div className="h-4 w-full bg-[#1e2d45] rounded"></div>
-        <div className="h-4 w-3/4 bg-[#1e2d45] rounded"></div>
-        <div className="h-3 w-full bg-[#1e2d45]/40 rounded mt-4"></div>
-        <div className="h-3 w-5/6 bg-[#1e2d45]/40 rounded"></div>
-      </div>
-      <div className="h-3 w-20 bg-[#1e2d45] rounded mt-2"></div>
-    </div>
-  );
-
   return (
     <div className="p-6 bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl hover:border-[#00d4a8]/30 transition-all duration-300">
       <h3 className="text-lg font-bold text-[#f1f5f9] mb-4 flex items-center gap-2 font-heading">
@@ -99,27 +100,38 @@ export default function NewsSection({ ticker }) {
               className="w-full md:w-[360px] p-5 rounded-2xl bg-[#1a2234]/40 border border-[#1e2d45] flex-shrink-0 hover:border-[#00d4a8]/30 transition-all duration-300 flex flex-col justify-between h-64 shadow-xl hover:-translate-y-1"
             >
               <div>
-                <div className="flex items-center justify-between gap-2 text-xs text-[#475569] mt-2 mb-2 font-bold font-mono">
-                  <span className="truncate max-w-[120px]" title={article.source_name}>{article.source_name}</span>
-                  <span className="shrink-0">{timeAgo(article.published_at)}</span>
+                <div className="flex items-center justify-between text-xs text-[#94a3b8] mb-2 font-medium">
+                  <span className="flex items-center gap-1.5 bg-[#00d4a8]/10 text-[#00d4a8] px-2 py-0.5 rounded-full font-mono font-semibold">
+                    <Globe size={11} />
+                    {article.source || 'Market News'}
+                  </span>
+                  <span>{timeAgo(article.published_at)}</span>
                 </div>
-                <h4 className="text-sm font-bold text-[#f1f5f9] line-clamp-2 mb-2">
+                <h4 className="font-heading font-semibold text-[#f1f5f9] text-sm line-clamp-2 leading-snug hover:text-[#00d4a8] transition-colors">
                   {article.title}
                 </h4>
-                <p className="text-xs text-[#94a3b8] mt-2 line-clamp-3 leading-relaxed">
-                  {article.description}
-                </p>
+                {article.summary && (
+                  <p className="text-xs text-[#94a3b8] line-clamp-3 mt-2 leading-relaxed">
+                    {article.summary}
+                  </p>
+                )}
               </div>
-              <div>
-                <a
-                  href={article.url}
-                  target="_blank"
+              
+              {article.url ? (
+                <a 
+                  href={article.url} 
+                  target="_blank" 
                   rel="noopener noreferrer"
-                  className="text-[#00d4a8] text-xs mt-3 font-bold hover:text-[#00c896] block cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs text-[#00d4a8] hover:text-[#00f5c4] font-medium pt-3 border-t border-[#1e2d45]/60 transition-colors w-fit group"
                 >
-                  Read More
+                  Read full article
+                  <ExternalLink size={12} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                 </a>
-              </div>
+              ) : (
+                <div className="pt-3 border-t border-[#1e2d45]/60 text-xs text-[#475569]">
+                  Verified report
+                </div>
+              )}
             </div>
           ))}
         </div>

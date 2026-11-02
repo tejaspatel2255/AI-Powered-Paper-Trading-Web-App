@@ -30,7 +30,9 @@ export function useWebSocketPrices(tickers = []) {
       if (wsRef.current) {
         try {
           wsRef.current.close()
-        } catch (_) {}
+        } catch (_) {
+          // ignore close error
+        }
       }
 
       try {
@@ -135,7 +137,9 @@ export function useWebSocketPrices(tickers = []) {
       if (wsRef.current) {
         try {
           wsRef.current.close()
-        } catch (_) {}
+        } catch (_) {
+          // ignore close error
+        }
         wsRef.current = null
       }
     }

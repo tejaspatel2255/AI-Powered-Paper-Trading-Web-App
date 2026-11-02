@@ -164,6 +164,7 @@ export default function PortfolioPage({ onSelectTicker }) {
   // Load when user session is ready
   useEffect(() => {
     if (user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchPortfolioData()
     }
   }, [user])

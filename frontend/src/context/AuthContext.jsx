@@ -41,6 +41,7 @@ export const AuthProvider = ({ children }) => {
       subscription = authListener.data?.subscription
     } catch (err) {
       console.error("Error setting up auth state listener:", err)
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(false)
     }
 
@@ -100,4 +101,5 @@ export const AuthProvider = ({ children }) => {
   )
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext)

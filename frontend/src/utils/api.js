@@ -14,7 +14,7 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = 15000, fet
     return response;
   } catch (error) {
     if (error.name === 'AbortError') {
-      throw new Error('Request timed out — retry');
+      throw new Error('Request timed out — retry', { cause: error });
     }
     throw error;
   } finally {

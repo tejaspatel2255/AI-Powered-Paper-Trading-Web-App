@@ -157,6 +157,32 @@ const CandlestickShape = (props) => {
   )
 }
 
+const ChartTooltip = ({ active, payload, isIntraday, indicators }) => {
+  if (active && payload && payload.length) {
+    const data = payload[0].payload
+    const date = new Date(data.date)
+    const formattedLabel = isIntraday 
+      ? date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }) + ' ' + date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
+      : date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' })
+
+    return (
+      <div className="p-3 border border-[#1e2d45] text-xs shadow-2xl bg-[#0a0f1e]/95 rounded-lg">
+        <p className="text-[#00d4a8] font-bold mb-2 font-mono">{formattedLabel}</p>
+        <div className="space-y-1 font-mono">
+          <p className="text-[#94a3b8]">Close: <span className="font-bold text-[#f1f5f9]">₹{data.close.toFixed(2)}</span></p>
+          <p className="text-[#94a3b8]">Open: <span className="text-[#f1f5f9]">₹{data.open.toFixed(2)}</span></p>
+          <p className="text-[#94a3b8]">High: <span className="text-[#00d4a8] font-bold">₹{data.high.toFixed(2)}</span></p>
+          <p className="text-[#94a3b8]">Low: <span className="text-[#ff4757] font-bold">₹{data.low.toFixed(2)}</span></p>
+          {indicators?.ema20 && data.ema20 && <p className="text-[#f59e0b]">EMA 20: <span>₹{data.ema20.toFixed(2)}</span></p>}
+          {indicators?.ema50 && data.ema50 && <p className="text-[#3b82f6]">EMA 50: <span>₹{data.ema50.toFixed(2)}</span></p>}
+          {indicators?.rsi && data.rsi && <p className="text-[#ec4899]">RSI (14): <span>{data.rsi.toFixed(1)}</span></p>}
+        </div>
+      </div>
+    )
+  }
+  return null
+}
+
 export default function StockChart({ chartData, isUp }) {
   const [chartType, setChartType] = useState('candlestick') // 'area' or 'candlestick'
   const [indicators, setIndicators] = useState({
@@ -196,31 +222,6 @@ export default function StockChart({ chartData, isUp }) {
   const pricePadding = (maxPrice - minPrice) * 0.08 || 10
   const yDomain = [Math.floor(minPrice - pricePadding), Math.ceil(maxPrice + pricePadding)]
 
-  const CustomTooltip = ({ active, payload }) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload
-      const date = new Date(data.date)
-      const formattedLabel = isIntraday 
-        ? date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }) + ' ' + date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
-        : date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' })
-
-      return (
-        <div className="p-3 border border-[#1e2d45] text-xs shadow-2xl bg-[#0a0f1e]/95 rounded-lg">
-          <p className="text-[#00d4a8] font-bold mb-2 font-mono">{formattedLabel}</p>
-          <div className="space-y-1 font-mono">
-            <p className="text-[#94a3b8]">Close: <span className="font-bold text-[#f1f5f9]">₹{data.close.toFixed(2)}</span></p>
-            <p className="text-[#94a3b8]">Open: <span className="text-[#f1f5f9]">₹{data.open.toFixed(2)}</span></p>
-            <p className="text-[#94a3b8]">High: <span className="text-[#00d4a8] font-bold">₹{data.high.toFixed(2)}</span></p>
-            <p className="text-[#94a3b8]">Low: <span className="text-[#ff4757] font-bold">₹{data.low.toFixed(2)}</span></p>
-            {indicators.ema20 && data.ema20 && <p className="text-[#f59e0b]">EMA 20: <span>₹{data.ema20.toFixed(2)}</span></p>}
-            {indicators.ema50 && data.ema50 && <p className="text-[#3b82f6]">EMA 50: <span>₹{data.ema50.toFixed(2)}</span></p>}
-            {indicators.rsi && data.rsi && <p className="text-[#ec4899]">RSI (14): <span>{data.rsi.toFixed(1)}</span></p>}
-          </div>
-        </div>
-      )
-    }
-    return null
-  }
 
   return (
     <div className="space-y-4 w-full min-w-0 bg-[#0a0f1e]/40 border border-[#1e2d45] rounded-2xl p-4 shadow-xl">
@@ -344,7 +345,7 @@ export default function StockChart({ chartData, isUp }) {
               }}
             />
             <YAxis stroke="#475569" fontSize={10} tickLine={false} axisLine={false} domain={yDomain} tickFormatter={formatYAxis} orientation="right" />
-            <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }} />
+            <Tooltip content={<ChartTooltip isIntraday={isIntraday} indicators={indicators} />} cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }} />
 
             {/* Price Layer: Candlestick or Area Line */}
             {chartType === 'candlestick' ? (

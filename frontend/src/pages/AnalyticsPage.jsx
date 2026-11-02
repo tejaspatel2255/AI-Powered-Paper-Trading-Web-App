@@ -12,6 +12,22 @@ import { API_BASE_URL } from '../config';
 
 const COLORS = ['#00d4a8', '#3b82f6', '#ffa502', '#8b5cf6', '#ff4757', '#06b6d4', '#ec4899', '#14b8a6'];
 
+const SectorLegend = ({ payload }) => {
+  return (
+    <div className="flex flex-wrap justify-center gap-4 mt-4">
+      {payload.map((entry, index) => (
+        <div key={`item-${index}`} className="flex items-center gap-1.5 text-[10px] text-[#94a3b8] font-bold font-mono">
+          <span 
+            className="w-2.5 h-2.5 rounded-full shrink-0" 
+            style={{ backgroundColor: entry.color }} 
+          />
+          <span>{entry.payload.sector} ({entry.payload.percentage}%)</span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 export default function AnalyticsPage() {
   const { user, getToken } = useAuth();
   const [data, setData] = useState(null);
@@ -48,6 +64,7 @@ export default function AnalyticsPage() {
 
   useEffect(() => {
     if (user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchAnalytics();
     } else {
       setLoading(false);
@@ -112,21 +129,7 @@ export default function AnalyticsPage() {
     }
   };
 
-  const CustomLegend = ({ payload }) => {
-    return (
-      <div className="flex flex-wrap justify-center gap-4 mt-4">
-        {payload.map((entry, index) => (
-          <div key={`item-${index}`} className="flex items-center gap-1.5 text-[10px] text-[#94a3b8] font-bold font-mono">
-            <span 
-              className="w-2.5 h-2.5 rounded-full shrink-0" 
-              style={{ backgroundColor: entry.color }} 
-            />
-            <span>{entry.payload.sector} ({entry.payload.percentage}%)</span>
-          </div>
-        ))}
-      </div>
-    );
-  };
+
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-8">
@@ -377,7 +380,7 @@ export default function AnalyticsPage() {
                         <Legend 
                           verticalAlign="bottom" 
                           height={36} 
-                          content={<CustomLegend />}
+                          content={<SectorLegend />}
                         />
                       </PieChart>
                     </ResponsiveContainer>

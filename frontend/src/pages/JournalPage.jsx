@@ -46,6 +46,7 @@ export default function JournalPage() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchEntries()
   }, [])
 

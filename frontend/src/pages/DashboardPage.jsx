@@ -216,7 +216,9 @@ export default function DashboardPage({ initialTicker }) {
     if (cached) {
       try {
         setWatchedTickers(JSON.parse(cached))
-      } catch (e) {}
+      } catch (e) {
+      // empty
+    }
     }
     try {
       const { data: { session } } = await supabase.auth.getSession()
@@ -310,7 +312,9 @@ export default function DashboardPage({ initialTicker }) {
       try {
         setPortfolio(JSON.parse(cached))
         setLoadingPortfolio(false)
-      } catch (e) {}
+      } catch (e) {
+      // empty
+    }
     }
     try {
       const token = await getToken()
@@ -337,7 +341,9 @@ export default function DashboardPage({ initialTicker }) {
     if (cached) {
       try {
         setTradeHistory(JSON.parse(cached))
-      } catch (e) {}
+      } catch (e) {
+      // empty
+    }
     }
     try {
       const token = await getToken()
@@ -358,7 +364,9 @@ export default function DashboardPage({ initialTicker }) {
     if (cached) {
       try {
         setExitedTrades(JSON.parse(cached))
-      } catch (e) {}
+      } catch (e) {
+      // empty
+    }
     }
     try {
       const token = await getToken()
@@ -405,7 +413,9 @@ export default function DashboardPage({ initialTicker }) {
         if (cachedExplain) setExplainData(JSON.parse(cachedExplain))
         
         setLoadingStock(false)
-      } catch (e) {}
+      } catch (e) {
+      // empty
+    }
     } else {
       setLoadingStock(true)
     }
@@ -474,7 +484,9 @@ export default function DashboardPage({ initialTicker }) {
       try {
         setAiSignal(JSON.parse(cached))
         setLoadingSignal(false)
-      } catch (e) {}
+      } catch (e) {
+      // empty
+    }
     } else {
       setLoadingSignal(true)
     }
@@ -530,7 +542,9 @@ export default function DashboardPage({ initialTicker }) {
       try {
         setExplainData(JSON.parse(cached))
         setLoadingExplain(false)
-      } catch (e) {}
+      } catch (e) {
+      // empty
+    }
     } else {
       setLoadingExplain(true)
     }
@@ -607,6 +621,7 @@ export default function DashboardPage({ initialTicker }) {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchWatchlist()
   }, [])
 
@@ -639,6 +654,7 @@ export default function DashboardPage({ initialTicker }) {
       if (initialTicker) targetTicker = initialTicker
     }
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSearchQuery(targetTicker.replace('.NS', '').replace('.BO', ''))
     fetchStockData(targetTicker)
     fetchPortfolio()

@@ -39,6 +39,7 @@ export default function AIChatAssistant() {
     const query = textToSend || input;
     if (!query.trim() || loading) return;
 
+    // eslint-disable-next-line react-hooks/purity
     const userMsg = { id: Date.now(), sender: 'user', text: query };
     setMessages((prev) => [...prev, userMsg]);
     if (!textToSend) setInput('');

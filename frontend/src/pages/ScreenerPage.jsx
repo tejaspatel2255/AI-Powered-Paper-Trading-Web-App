@@ -106,6 +106,7 @@ export default function ScreenerPage({ onSelectTicker }) {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchScreener(false)
   }, [])
 

@@ -39,5 +39,7 @@ export const clearCache = (key) => {
         .filter((k) => k.startsWith("ss_cache_"))
         .forEach((k) => localStorage.removeItem(k));
     }
-  } catch (e) {}
+  } catch (e) {
+    // empty
+  }
 };

@@ -101,6 +101,7 @@ export default function WatchlistPage({ onSelectTicker }) {
 
   useEffect(() => {
     if (user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchWatchlist();
       fetchPortfolio();
     } else {

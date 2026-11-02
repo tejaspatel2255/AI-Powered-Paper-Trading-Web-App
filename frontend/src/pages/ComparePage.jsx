@@ -375,6 +375,7 @@ export default function ComparePage() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     handleCompare("TCS, INFY, WIPRO")
   }, [])
 

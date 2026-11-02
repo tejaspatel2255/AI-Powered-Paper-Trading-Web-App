@@ -30,6 +30,7 @@ export default function DividendHistoryModal({ ticker, isOpen, onClose }) {
 
   useEffect(() => {
     if (isOpen && ticker) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchDividends();
     } else {
       setData(null);
