@@ -15,6 +15,9 @@ from groq import Groq
 import threading
 from threading import Thread
 import time
+import logging
+
+logger = logging.getLogger("uvicorn.info")
 
 from supabase import Client
 from database import supabase, get_user_supabase
@@ -67,7 +70,7 @@ async def lifespan(app: FastAPI):
         _alert_worker_stop_event = threading.Event()
         _alert_worker_thread = Thread(target=run_alert_checker, args=(_alert_worker_stop_event,), daemon=True)
         _alert_worker_thread.start()
-        print("Background alert checker worker started.")
+        logger.info("Background alert checker worker started.")
     
     yield
     
@@ -580,11 +583,14 @@ class ExitTradeRequest(BaseModel):
     ticker: str
 
 @app.get("/")
+@app.head("/")
 def read_root():
     return {"status": "healthy", "service": "StockSensei API"}
 
 @app.get("/health")
+@app.head("/health")
 @app.get("/api/health")
+@app.head("/api/health")
 def health_check():
     return {"status": "healthy", "service": "StockSensei API"}
 
@@ -3782,7 +3788,7 @@ def get_heatmap(user_id: str = Depends(get_user_id)):
 
 def check_price_alerts():
     try:
-        print(f"Running alert check at {datetime.now()}")
+        logger.info(f"Running alert check at {datetime.now()}")
         # NOTE: We use the global admin `supabase` client (service_role) here because this background task 
         # executes as a system-level thread service without any active user request context.
         result = supabase.table("price_alerts").select("*").eq("is_triggered", False).execute()
