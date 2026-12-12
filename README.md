@@ -154,7 +154,15 @@ npm run dev
 
 ---
 
-## 🚀 Production Deployment (Render / Vercel)
+## 🚀 Production Deployment (Railway / Render / Vercel)
+
+### Backend on Railway *(Recommended)*
+- **Root Directory**: `/backend`
+- **Start Command**:
+  ```bash
+  uvicorn main:app --host 0.0.0.0 --port $PORT
+  ```
+- **Networking**: Generate a public domain and set it as `VITE_API_URL` in Vercel.
 
 ### Backend on Render (Dockerfile-Free Python Web Service)
 - **Environment**: Python 3
@@ -205,3 +213,9 @@ Configure these in **Vercel Project Settings -> Environment Variables**:
 | **"Unavailable" in AI Predictor** | yfinance fetch rate-limiting, temporary network block from cloud IP, or insufficient historical data. | 1. Click the **Retry** button in the AI Predictor badge to re-trigger analysis bypassing cache.<br>2. Check Render backend logs for any `yfinance` download warnings.<br>3. The backend returns a graceful `HOLD (50%)` fallback to prevent UI crashes. |
 | **50-second Cold Start Delay** | Render free-tier instances spin down after 15 minutes of inactivity. | 1. The GitHub Actions keep-alive workflow (`.github/workflows/keep_alive.yml`) runs every 5 minutes to keep the instance warm.<br>2. The frontend also executes `warmUpBackend()` on initial load to wake the server early. |
 | **"Missing authentication token" (401)** | User session expired or JWT token was not passed in request Authorization header. | Log out and log back in to generate a fresh JWT token. |
+
+---
+
+## 📄 License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
