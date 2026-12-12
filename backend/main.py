@@ -3153,6 +3153,14 @@ def compare_stocks(tickers: str, user_id: str = Depends(get_user_id)):
                 prev_price = float(close_series.iloc[-2]) if len(close_series) > 1 else current_price
                 change_percent = ((current_price - prev_price) / prev_price) * 100 if prev_price else 0.0
 
+                idx_1m = -22 if len(close_series) >= 22 else 0
+                base_1m = float(close_series.iloc[idx_1m])
+                return_1m = ((current_price - base_1m) / base_1m) * 100 if base_1m else 0.0
+                base_3m = float(close_series.iloc[0])
+                return_3m = ((current_price - base_3m) / base_3m) * 100 if base_3m else 0.0
+                daily_returns = close_series.pct_change().dropna()
+                volatility = float(daily_returns.std() * (252 ** 0.5) * 100) if len(daily_returns) > 1 else 0.0
+
                 week52_high = info.get("fiftyTwoWeekHigh") or info.get("regularMarketDayHigh") or current_price
                 week52_low = info.get("fiftyTwoWeekLow") or info.get("regularMarketDayLow") or current_price
                 market_cap_raw = info.get("marketCap") or 0
@@ -3184,7 +3192,11 @@ def compare_stocks(tickers: str, user_id: str = Depends(get_user_id)):
                     "ticker": norm_t,
                     "company_name": company_name,
                     "price": round(current_price, 2),
+                    "current_price": round(current_price, 2),
                     "change_percent": round(change_percent, 2),
+                    "return_1m": round(return_1m, 2),
+                    "return_3m": round(return_3m, 2),
+                    "volatility": round(volatility, 2),
                     "week52_high": round(float(week52_high), 2),
                     "week52_low": round(float(week52_low), 2),
                     "pe_ratio": round(float(pe_ratio), 2) if pe_ratio else "N/A",

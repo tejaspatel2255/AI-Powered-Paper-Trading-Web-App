@@ -42,18 +42,19 @@ export default function ComparePage() {
       })
       if (res.ok) {
         const data = await res.json()
-        setStocks(data.stocks)
+        const stocksList = Array.isArray(data) ? data : (data.stocks || [])
+        setStocks(stocksList)
         
         // Transform chart data for Recharts overlay
-        if (data.stocks && data.stocks.length > 0) {
+        if (stocksList.length > 0) {
           const dateMap = {}
-          data.stocks.forEach(stock => {
+          stocksList.forEach(stock => {
             if (stock.chart_data) {
               stock.chart_data.forEach(pt => {
                 if (!dateMap[pt.date]) {
                   dateMap[pt.date] = { date: pt.date }
                 }
-                dateMap[pt.date][stock.ticker] = pt.return
+                dateMap[pt.date][stock.ticker] = pt.return ?? pt.price
               })
             }
           })
@@ -243,13 +244,13 @@ export default function ComparePage() {
                         <div>
                           <span className="text-[#94a3b8] block text-[10px] uppercase font-bold tracking-wider mb-0.5">1-Mo Return</span>
                           <span className={`font-mono font-bold ${stock.return_1m >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
-                            {stock.return_1m >= 0 ? `+${stock.return_1m.toFixed(2)}%` : `${stock.return_1m.toFixed(2)}%`}
+                            {typeof stock.return_1m === 'number' ? (stock.return_1m >= 0 ? `+${stock.return_1m.toFixed(2)}%` : `${stock.return_1m.toFixed(2)}%`) : 'N/A'}
                           </span>
                         </div>
                         <div>
                           <span className="text-[#94a3b8] block text-[10px] uppercase font-bold tracking-wider mb-0.5">3-Mo Return</span>
                           <span className={`font-mono font-bold ${stock.return_3m >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
-                            {stock.return_3m >= 0 ? `+${stock.return_3m.toFixed(2)}%` : `${stock.return_3m.toFixed(2)}%`}
+                            {typeof stock.return_3m === 'number' ? (stock.return_3m >= 0 ? `+${stock.return_3m.toFixed(2)}%` : `${stock.return_3m.toFixed(2)}%`) : 'N/A'}
                           </span>
                         </div>
                       </div>
@@ -266,7 +267,7 @@ export default function ComparePage() {
                         </div>
                         <div>
                           <span className="text-[#94a3b8] block text-[9px] uppercase font-bold tracking-wider mb-0.5">Volat. (SD)</span>
-                          <span className="font-mono text-[#f1f5f9] font-bold">{stock.volatility.toFixed(2)}%</span>
+                          <span className="font-mono text-[#f1f5f9] font-bold">{typeof stock.volatility === 'number' ? `${stock.volatility.toFixed(2)}%` : 'N/A'}</span>
                         </div>
                       </div>
                     </div>
@@ -365,7 +366,7 @@ export default function ComparePage() {
                       <td className="p-4 text-[#94a3b8] font-sans font-semibold">1-Month Return</td>
                       {stocks.map(s => (
                         <td key={s.ticker} className={`p-4 font-bold ${s.return_1m >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
-                          {s.return_1m >= 0 ? `+${s.return_1m.toFixed(2)}%` : `${s.return_1m.toFixed(2)}%`}
+                          {typeof s.return_1m === 'number' ? (s.return_1m >= 0 ? `+${s.return_1m.toFixed(2)}%` : `${s.return_1m.toFixed(2)}%`) : 'N/A'}
                         </td>
                       ))}
                     </tr>
@@ -373,7 +374,7 @@ export default function ComparePage() {
                       <td className="p-4 text-[#94a3b8] font-sans font-semibold">3-Month Return</td>
                       {stocks.map(s => (
                         <td key={s.ticker} className={`p-4 font-bold ${s.return_3m >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
-                          {s.return_3m >= 0 ? `+${s.return_3m.toFixed(2)}%` : `${s.return_3m.toFixed(2)}%`}
+                          {typeof s.return_3m === 'number' ? (s.return_3m >= 0 ? `+${s.return_3m.toFixed(2)}%` : `${s.return_3m.toFixed(2)}%`) : 'N/A'}
                         </td>
                       ))}
                     </tr>
@@ -392,7 +393,7 @@ export default function ComparePage() {
                     <tr className="hover:bg-[#1a2234]/30">
                       <td className="p-4 text-[#94a3b8] font-sans font-semibold">Volatility (Risk Level)</td>
                       {stocks.map(s => (
-                        <td key={s.ticker} className="p-4 text-[#f1f5f9] font-semibold">{s.volatility?.toFixed(2)}%</td>
+                        <td key={s.ticker} className="p-4 text-[#f1f5f9] font-semibold">{typeof s.volatility === 'number' ? `${s.volatility.toFixed(2)}%` : 'N/A'}</td>
                       ))}
                     </tr>
                     <tr className="hover:bg-[#1a2234]/30">
