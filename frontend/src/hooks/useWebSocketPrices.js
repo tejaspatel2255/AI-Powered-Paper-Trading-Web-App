@@ -19,8 +19,9 @@ export function useWebSocketPrices(tickers = []) {
   useEffect(() => {
     isMountedRef.current = true
 
-    // Construct WebSocket URL from HTTP/HTTPS API_BASE_URL
-    let wsUrl = API_BASE_URL.replace(/^http/, 'ws')
+    // Honour VITE_WS_URL when set, otherwise derive from HTTP/HTTPS API_BASE_URL
+    const envWsUrl = import.meta.env.VITE_WS_URL?.trim()
+    let wsUrl = envWsUrl || API_BASE_URL.replace(/^http/, 'ws')
     if (!wsUrl.endsWith('/ws/prices')) {
       wsUrl = `${wsUrl.replace(/\/$/, '')}/ws/prices`
     }
