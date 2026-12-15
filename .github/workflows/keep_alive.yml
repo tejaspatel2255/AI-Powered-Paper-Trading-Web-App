@@ -1,21 +1,29 @@
-name: Keep Render Backend Alive
+name: Backend Health Keep-Alive
+
+# NOTE: Keeping a free-tier container warm via cron is a temporary workaround.
+# For production reliability, upgrade to a paid always-on instance (Render Starter / Railway Hobby).
 
 on:
   schedule:
-    # Runs every 5 minutes — prevents Render free tier 15-min spin-down
     - cron: '*/5 * * * *'
-  workflow_dispatch: # Allow manual trigger
+  workflow_dispatch:
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
       - name: Ping StockSensei Backend Health
+        env:
+          TARGET_URL: ${{ secrets.KEEP_ALIVE_URL }}
         run: |
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://ai-powered-paper-trading-web-app.onrender.com/api/health)
+          if [ -z "$TARGET_URL" ]; then
+            echo "KEEP_ALIVE_URL secret is not configured. Skipping."
+            exit 0
+          fi
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 "$TARGET_URL")
           echo "Health check status: $STATUS"
           if [ "$STATUS" != "200" ]; then
-            echo "WARNING: Backend returned $STATUS"
-          else
-            echo "Backend is alive and healthy!"
+            echo "ERROR: Backend returned HTTP $STATUS"
+            exit 1
           fi
+          echo "Backend is alive!"
