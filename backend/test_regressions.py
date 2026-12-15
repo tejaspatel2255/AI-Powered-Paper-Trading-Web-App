@@ -104,6 +104,8 @@ def test_exit_trade_endpoint_exists():
 
 def test_price_stream_worker_populates_shared_prices():
     """Bug 2: _price_stream_worker fetches union of subscribed tickers in ONE batch call."""
+    import price_service
+    price_service.clear_cache()
     main._ws_subscribers.clear()
     main._ws_shared_prices.clear()
     fake_ws = MagicMock()
