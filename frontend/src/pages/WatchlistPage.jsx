@@ -243,14 +243,19 @@ export default function WatchlistPage({ onSelectTicker }) {
                         )}
                       </td>
                       <td className="py-4 px-6 text-center" onClick={(e) => e.stopPropagation()}>
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase border font-mono ${
-                          stock.signal === 'BUY' 
-                            ? 'bg-[#00d4a8]/10 text-[#00d4a8] border-[#00d4a8]/20' 
-                            : stock.signal === 'SELL'
-                              ? 'bg-[#ff4757]/10 text-[#ff4757] border-[#ff4757]/20' 
-                              : 'bg-[#ffa502]/10 text-[#ffa502] border-[#ffa502]/20'
-                        }`}>
-                          {stock.signal}
+                        <span
+                          title={stock.computed_at ? `Signal computed at ${new Date(stock.computed_at).toLocaleString('en-IN')}` : 'Worker signal pending'}
+                          className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase border font-mono ${
+                            stock.signal === 'BUY'
+                              ? 'bg-[#00d4a8]/10 text-[#00d4a8] border-[#00d4a8]/20'
+                              : stock.signal === 'SELL'
+                                ? 'bg-[#ff4757]/10 text-[#ff4757] border-[#ff4757]/20'
+                                : stock.signal === 'HOLD'
+                                  ? 'bg-[#ffa502]/10 text-[#ffa502] border-[#ffa502]/20'
+                                  : 'bg-[#1a2234] text-[#94a3b8] border-[#1e2d45]'
+                          }`}
+                        >
+                          {stock.signal || 'Pending'}
                         </span>
                       </td>
                       <td className="py-4 px-6 text-center" onClick={(e) => e.stopPropagation()}>

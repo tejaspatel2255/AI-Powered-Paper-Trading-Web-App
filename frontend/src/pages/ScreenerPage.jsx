@@ -17,6 +17,7 @@ export default function ScreenerPage({ onSelectTicker }) {
   const [maxPrice, setMaxPrice] = useState("")
   const [minChange, setMinChange] = useState("")
   const [maxChange, setMaxChange] = useState("")
+  const [computedAt, setComputedAt] = useState(null)
 
   const fetchScreener = async (applyFilters = false) => {
     setLoading(true)
@@ -42,11 +43,14 @@ export default function ScreenerPage({ onSelectTicker }) {
         const data = await res.json()
         if (Array.isArray(data)) {
           setStocks(data)
+          setComputedAt(null)
         } else if (data && data.available === false) {
           setStocks([])
+          setComputedAt(null)
           setError(data.reason || "Live market screener data is currently unavailable.")
         } else {
           setStocks(Array.isArray(data?.results) ? data.results : [])
+          setComputedAt(data?.computed_at || null)
         }
       } else {
         setStocks([])
@@ -233,10 +237,15 @@ export default function ScreenerPage({ onSelectTicker }) {
 
       {/* Results */}
       <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl shadow-xl overflow-hidden">
-        <div className="p-5 border-b border-[#1e2d45] flex justify-between items-center bg-[#111827]">
+        <div className="p-5 border-b border-[#1e2d45] flex flex-wrap justify-between items-center gap-2 bg-[#111827]">
           <span className="text-xs font-semibold text-[#94a3b8]">
             {loading ? "Scanning..." : `Showing ${filteredStocks.length} of ${stocks.length} stocks`}
           </span>
+          {computedAt && (
+            <span className="text-[11px] font-mono text-[#64748b]">
+              Signals updated: {new Date(computedAt).toLocaleString('en-IN')}
+            </span>
+          )}
         </div>
 
         {error && (
@@ -322,23 +331,37 @@ export default function ScreenerPage({ onSelectTicker }) {
                     </td>
 
                     {/* Change % */}
-                    <td className={`p-5 text-right font-mono font-bold ${row.change_percent >= 0 ? 'text-[#00c896]' : 'text-[#ff4757]'}`}>
-                      {row.change_percent >= 0 ? '▲ +' : '▼ '}{typeof row.change_percent === 'number' ? Math.abs(row.change_percent).toFixed(2) : '0.00'}%
+                    <td className={`p-5 text-right font-mono font-bold ${
+                      typeof row.change_percent !== 'number'
+                        ? 'text-[#94a3b8]'
+                        : row.change_percent >= 0
+                          ? 'text-[#00c896]'
+                          : 'text-[#ff4757]'
+                    }`}>
+                      {typeof row.change_percent === 'number'
+                        ? `${row.change_percent >= 0 ? '▲ +' : '▼ '}${Math.abs(row.change_percent).toFixed(2)}%`
+                        : '—'}
                     </td>
 
                     {/* Signal & Confidence */}
                     <td className="p-5">
                       <div className="flex flex-col items-center justify-center gap-1">
-                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold font-mono border ${
-                          row.signal === 'BUY' ? 'bg-[#00c896]/10 text-[#00c896] border-[#00c896]/20' :
-                          row.signal === 'SELL' ? 'bg-[#ff4757]/10 text-[#ff4757] border-[#ff4757]/20' :
-                          'bg-[#ffa502]/10 text-[#ffa502] border-[#ffa502]/20'
-                        }`}>
-                          {row.signal}
+                        <span
+                          title={row.computed_at ? `Computed at ${new Date(row.computed_at).toLocaleString('en-IN')}` : 'Signal pending background computation'}
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold font-mono border ${
+                            row.signal === 'BUY' ? 'bg-[#00c896]/10 text-[#00c896] border-[#00c896]/20' :
+                            row.signal === 'SELL' ? 'bg-[#ff4757]/10 text-[#ff4757] border-[#ff4757]/20' :
+                            row.signal === 'HOLD' ? 'bg-[#ffa502]/10 text-[#ffa502] border-[#ffa502]/20' :
+                            'bg-[#1a2234] text-[#94a3b8] border-[#1e2d45]'
+                          }`}
+                        >
+                          {row.signal || 'Pending'}
                         </span>
-                        <span className="text-[10px] text-[#475569] font-semibold">
-                          {row.confidence}% Conf.
-                        </span>
+                        {typeof row.confidence === 'number' && (
+                          <span className="text-[10px] text-[#475569] font-semibold">
+                            {row.confidence}% Conf.
+                          </span>
+                        )}
                       </div>
                     </td>
 

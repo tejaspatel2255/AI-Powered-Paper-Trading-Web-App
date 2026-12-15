@@ -12,10 +12,12 @@ export default function LeaderboardPage() {
 
 
   const { user: currentUser } = useAuth()
+  const PAGE_SIZE = 50
   const [data, setData] = useState([])
   const [following, setFollowing] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [page, setPage] = useState(0)
 
   const fetchFollowing = async () => {
     try {
@@ -35,9 +37,10 @@ export default function LeaderboardPage() {
     return []
   }
 
-  const fetchLeaderboard = async () => {
-
-    const cached = getCachedData('leaderboard_data', 2);
+  const fetchLeaderboard = async (pageIndex = page) => {
+    const offset = pageIndex * PAGE_SIZE
+    const cacheKey = `leaderboard_data_${pageIndex}`
+    const cached = getCachedData(cacheKey, 1);
     if (cached) {
       setData(cached);
       setLoading(false);
@@ -46,7 +49,7 @@ export default function LeaderboardPage() {
     }
     setError(null);
     try {
-      const leaderboardPromise = fetchWithTimeout(`${API_BASE_URL}/api/leaderboard`);
+      const leaderboardPromise = fetchWithTimeout(`${API_BASE_URL}/api/leaderboard?limit=${PAGE_SIZE}&offset=${offset}`);
       const followingPromise = fetchFollowing();
 
       const [leaderboardRes, followingIds] = await Promise.all([
@@ -58,7 +61,7 @@ export default function LeaderboardPage() {
       const result = await leaderboardRes.json();
       
       setData(result);
-      setCachedData('leaderboard_data', result);
+      setCachedData(cacheKey, result);
       setFollowing(followingIds);
     } catch (err) {
       if (!cached) setError(err.message);
@@ -86,7 +89,7 @@ export default function LeaderboardPage() {
         if (res.ok) {
           setFollowing(prev => prev.filter(id => id !== leaderId))
           // Refresh leaderboard data to update follower counts
-          const updatedLeaderboard = await fetchWithTimeout(`${API_BASE_URL}/api/leaderboard`)
+          const updatedLeaderboard = await fetchWithTimeout(`${API_BASE_URL}/api/leaderboard?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`)
           if (updatedLeaderboard.ok) {
             setData(await updatedLeaderboard.json())
           }
@@ -99,7 +102,7 @@ export default function LeaderboardPage() {
         if (res.ok) {
           setFollowing(prev => [...prev, leaderId])
           // Refresh leaderboard data to update follower counts
-          const updatedLeaderboard = await fetchWithTimeout(`${API_BASE_URL}/api/leaderboard`)
+          const updatedLeaderboard = await fetchWithTimeout(`${API_BASE_URL}/api/leaderboard?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`)
           if (updatedLeaderboard.ok) {
             setData(await updatedLeaderboard.json())
           }
@@ -115,8 +118,8 @@ export default function LeaderboardPage() {
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchLeaderboard()
-  }, [])
+    fetchLeaderboard(page)
+  }, [page])
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-IN', {
@@ -153,7 +156,7 @@ export default function LeaderboardPage() {
         </div>
 
         <button
-          onClick={fetchLeaderboard}
+          onClick={() => fetchLeaderboard(page)}
           disabled={loading}
           className="p-2 bg-[#1a2234] hover:bg-[#1e2d45] rounded-lg text-[#94a3b8] hover:text-[#f1f5f9] border border-[#1e2d45] transition-colors cursor-pointer flex items-center justify-center"
           title="Refresh rankings"
@@ -269,6 +272,25 @@ export default function LeaderboardPage() {
                 })}
               </tbody>
             </table>
+          </div>
+          <div className="flex items-center justify-between px-6 py-4 border-t border-[#1e2d45] text-xs text-[#94a3b8]">
+            <span>Page {page + 1} · Showing up to {PAGE_SIZE} traders</span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setPage(p => Math.max(0, p - 1))}
+                disabled={page === 0 || loading}
+                className="px-3 py-1.5 rounded-lg bg-[#1a2234] border border-[#1e2d45] text-[#f1f5f9] disabled:opacity-40 cursor-pointer"
+              >
+                ← Prev
+              </button>
+              <button
+                onClick={() => setPage(p => p + 1)}
+                disabled={data.length < PAGE_SIZE || loading}
+                className="px-3 py-1.5 rounded-lg bg-[#1a2234] border border-[#1e2d45] text-[#f1f5f9] disabled:opacity-40 cursor-pointer"
+              >
+                Next →
+              </button>
+            </div>
           </div>
         </div>
       )}
