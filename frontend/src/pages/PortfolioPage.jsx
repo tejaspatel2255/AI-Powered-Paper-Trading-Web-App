@@ -232,6 +232,15 @@ export default function PortfolioPage({ onSelectTicker }) {
         </div>
       ) : portfolio ? (
         <div className="space-y-8">
+          {(portfolio.partial || portfolio.has_stale) && (
+            <div className="p-3.5 rounded-xl bg-[#ffa502]/10 border border-[#ffa502]/30 text-[#ffa502] text-xs font-semibold flex items-center justify-between gap-2">
+              <span>
+                ⚠️ {portfolio.partial
+                  ? 'Some holding prices are currently unavailable; portfolio valuation is partial.'
+                  : 'Some holding prices are marked stale (delayed outside live market bars).'}
+              </span>
+            </div>
+          )}
           {/* Summary Cards */}
           <PortfolioSummary portfolio={portfolio} />
 

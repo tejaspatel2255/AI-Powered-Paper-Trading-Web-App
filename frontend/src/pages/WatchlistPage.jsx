@@ -188,9 +188,13 @@ export default function WatchlistPage({ onSelectTicker }) {
               <tbody className="divide-y divide-[#1e2d45]/50">
                 {watchlist.map((stock) => {
                   const liveUpdate = livePrices[stock.ticker];
-                  const currentPrice = liveUpdate ? liveUpdate.price : stock.current_price;
+                  const hasLive = liveUpdate && typeof liveUpdate.price === 'number';
+                  const currentPrice = hasLive ? liveUpdate.price : stock.current_price;
+                  const priceAvailable = hasLive || (stock.price_available !== false && typeof currentPrice === 'number');
+                  const isStale = Boolean(!hasLive && stock.is_stale);
                   const flash = flashingTickers[stock.ticker];
-                  const isPositive = stock.change_percent >= 0;
+                  const hasChange = typeof stock.change_percent === 'number';
+                  const isPositive = hasChange ? stock.change_percent >= 0 : true;
                   
                   return (
                     <tr 
@@ -214,14 +218,29 @@ export default function WatchlistPage({ onSelectTicker }) {
                           ? 'bg-rose-500/20 text-rose-400 rounded' 
                           : 'text-[#f1f5f9]'
                       }`}>
-                        ₹{typeof currentPrice === 'number' 
-                          ? currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) 
-                          : '0.00'}
+                        {priceAvailable ? (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <span>
+                              ₹{currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                            {isStale && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#ffa502]/15 text-[#ffa502] border border-[#ffa502]/30 uppercase">
+                                Stale
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[#ffa502] font-semibold">Price unavailable</span>
+                        )}
                       </td>
                       <td className="py-4 px-6 text-right">
-                        <span className={`inline-flex items-center gap-1 text-xs font-bold ${isPositive ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
-                          {isPositive ? '▲' : '▼'} {typeof stock.change_percent === 'number' ? Math.abs(stock.change_percent).toFixed(2) : '0.00'}%
-                        </span>
+                        {hasChange ? (
+                          <span className={`inline-flex items-center gap-1 text-xs font-bold ${isPositive ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
+                            {isPositive ? '▲' : '▼'} {Math.abs(stock.change_percent).toFixed(2)}%
+                          </span>
+                        ) : (
+                          <span className="text-xs text-[#94a3b8]">—</span>
+                        )}
                       </td>
                       <td className="py-4 px-6 text-center" onClick={(e) => e.stopPropagation()}>
                         <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase border font-mono ${

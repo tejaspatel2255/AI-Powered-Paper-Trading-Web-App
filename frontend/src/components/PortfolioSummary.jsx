@@ -4,7 +4,7 @@ import { Wallet, Briefcase, BarChart3, TrendingUp, TrendingDown } from 'lucide-r
 export default function PortfolioSummary({ portfolio }) {
   if (!portfolio) return null
 
-  const { cash, totalInvested, totalCurrentValue, portfolioValue, totalPnl, totalPnlPercent } = portfolio
+  const { cash, totalInvested, totalCurrentValue, portfolioValue, totalPnl, totalPnlPercent, partial, has_stale } = portfolio
   
   // Normalize negative zero or tiny floating point errors to positive zero
   const displayPnl = Math.abs(totalPnl) < 0.01 ? 0 : totalPnl
@@ -39,8 +39,18 @@ export default function PortfolioSummary({ portfolio }) {
         <div className="text-2xl font-extrabold text-[#f1f5f9] mt-1 font-mono">
           {formatCurrency(portfolioValue)}
         </div>
-        <div className="text-[10px] text-[#475569] mt-1 font-semibold">
-          Cash + Holdings value
+        <div className="text-[10px] text-[#475569] mt-1 font-semibold flex items-center gap-1.5 flex-wrap">
+          <span>Cash + Holdings value</span>
+          {partial && (
+            <span className="px-1.5 py-0.5 rounded bg-[#ffa502]/15 text-[#ffa502] border border-[#ffa502]/30">
+              Partial
+            </span>
+          )}
+          {has_stale && (
+            <span className="px-1.5 py-0.5 rounded bg-[#ffa502]/15 text-[#ffa502] border border-[#ffa502]/30">
+              Stale
+            </span>
+          )}
         </div>
       </div>
 

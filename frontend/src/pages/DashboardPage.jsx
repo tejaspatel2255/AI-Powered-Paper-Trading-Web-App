@@ -1298,6 +1298,13 @@ export default function DashboardPage({ initialTicker }) {
         </div>
       ) : portfolio ? (
         <div className="space-y-6">
+          {(portfolio.partial || portfolio.has_stale) && (
+            <div className="p-3.5 rounded-xl bg-[#ffa502]/10 border border-[#ffa502]/30 text-[#ffa502] text-xs font-semibold">
+              ⚠️ {portfolio.partial
+                ? 'Some holding prices are currently unavailable; portfolio valuation is partial.'
+                : 'Some holding prices are marked stale (delayed outside live market bars).'}
+            </div>
+          )}
           <PortfolioSummary portfolio={portfolio} />
  
           {/* Holdings & Trade Logs Sections */}
@@ -1457,7 +1464,7 @@ export default function DashboardPage({ initialTicker }) {
             </div>
 
             <div className="pt-4 border-t border-[#1e2d45] flex justify-between items-center text-xs text-[#94a3b8]">
-              <span>Need another company? Type any symbol like <code className="text-[#00d4a8] bg-[#1a2234] px-1.5 py-0.5 rounded font-mono">TATASTEEL</code> or <code className="text-[#00d4a8] bg-[#1a2234] px-1.5 py-0.5 rounded font-mono">TSLA</code> into search!</span>
+              <span>Need another company? Type any NSE/BSE symbol like <code className="text-[#00d4a8] bg-[#1a2234] px-1.5 py-0.5 rounded font-mono">TATASTEEL</code> or <code className="text-[#00d4a8] bg-[#1a2234] px-1.5 py-0.5 rounded font-mono">INFY</code> into search!</span>
               <button
                 onClick={() => setShowAllStocksModal(false)}
                 className="px-5 py-2 bg-[#00d4a8] text-[#0a0f1e] font-bold rounded-xl hover:bg-[#00c896] transition-colors cursor-pointer"

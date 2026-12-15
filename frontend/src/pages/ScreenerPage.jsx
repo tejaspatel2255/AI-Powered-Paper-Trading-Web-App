@@ -4,59 +4,6 @@ import { supabase } from '../supabaseClient'
 import { fetchWithTimeout } from '../utils/api'
 import { API_BASE_URL as API_URL } from '../config'
 
-const FALLBACK_STOCKS = [
-  { ticker: "RELIANCE.NS", company_name: "Reliance Industries Ltd.", sector: "Energy", current_price: 2450.50, change_percent: 1.25, signal: "BUY", confidence: 85.0 },
-  { ticker: "TCS.NS", company_name: "Tata Consultancy Services Ltd.", sector: "Technology", current_price: 3210.20, change_percent: -0.45, signal: "HOLD", confidence: 62.0 },
-  { ticker: "INFY.NS", company_name: "Infosys Ltd.", sector: "Technology", current_price: 1420.80, change_percent: 0.85, signal: "BUY", confidence: 78.0 },
-  { ticker: "HDFCBANK.NS", company_name: "HDFC Bank Ltd.", sector: "Financial Services", current_price: 1560.40, change_percent: 0.15, signal: "BUY", confidence: 80.0 },
-  { ticker: "ICICIBANK.NS", company_name: "ICICI Bank Ltd.", sector: "Financial Services", current_price: 940.15, change_percent: 1.10, signal: "BUY", confidence: 88.0 },
-  { ticker: "SBIN.NS", company_name: "State Bank of India", sector: "Financial Services", current_price: 575.40, change_percent: -1.05, signal: "SELL", confidence: 70.0 },
-  { ticker: "BHARTIARTL.NS", company_name: "Bharti Airtel Ltd.", sector: "Communication Services", current_price: 850.30, change_percent: 2.10, signal: "BUY", confidence: 92.0 },
-  { ticker: "TATAMOTORS.NS", company_name: "Tata Motors Ltd.", sector: "Consumer Cyclical", current_price: 612.45, change_percent: 1.80, signal: "BUY", confidence: 84.0 },
-  { ticker: "MARUTI.NS", company_name: "Maruti Suzuki India Ltd.", sector: "Consumer Cyclical", current_price: 9620.00, change_percent: -0.30, signal: "HOLD", confidence: 55.0 },
-  { ticker: "SUNPHARMA.NS", company_name: "Sun Pharmaceutical Industries", sector: "Healthcare", current_price: 1130.00, change_percent: 0.60, signal: "BUY", confidence: 76.0 },
-  { ticker: "ITC.NS", company_name: "ITC Ltd.", sector: "Consumer Defensive", current_price: 435.20, change_percent: 0.40, signal: "HOLD", confidence: 65.0 },
-  { ticker: "HINDUNILVR.NS", company_name: "Hindustan Unilever Ltd.", sector: "Consumer Defensive", current_price: 2520.10, change_percent: -0.80, signal: "HOLD", confidence: 58.0 },
-  { ticker: "WIPRO.NS", company_name: "Wipro Ltd.", sector: "Technology", current_price: 385.60, change_percent: -1.20, signal: "SELL", confidence: 68.0 },
-  { ticker: "HCLTECH.NS", company_name: "HCL Technologies Ltd.", sector: "Technology", current_price: 1160.00, change_percent: 0.50, signal: "BUY", confidence: 74.0 },
-  { ticker: "BAJFINANCE.NS", company_name: "Bajaj Finance Ltd.", sector: "Financial Services", current_price: 7150.00, change_percent: 1.40, signal: "BUY", confidence: 82.0 },
-  { ticker: "ADANIENT.NS", company_name: "Adani Enterprises Ltd.", sector: "Industrials", current_price: 2480.00, change_percent: 3.10, signal: "BUY", confidence: 86.0 },
-  { ticker: "ADANIPORTS.NS", company_name: "Adani Ports & SEZ Ltd.", sector: "Industrials", current_price: 795.00, change_percent: 0.90, signal: "HOLD", confidence: 60.0 },
-  { ticker: "ULTRACEMCO.NS", company_name: "UltraTech Cement Ltd.", sector: "Basic Materials", current_price: 8250.00, change_percent: -0.20, signal: "HOLD", confidence: 58.0 },
-  { ticker: "TITAN.NS", company_name: "Titan Company Ltd.", sector: "Consumer Cyclical", current_price: 2980.00, change_percent: 1.15, signal: "BUY", confidence: 79.0 },
-  { ticker: "ASIANPAINT.NS", company_name: "Asian Paints Ltd.", sector: "Consumer Cyclical", current_price: 3180.00, change_percent: -0.60, signal: "HOLD", confidence: 64.0 },
-  { ticker: "NESTLEIND.NS", company_name: "Nestle India Ltd.", sector: "Consumer Defensive", current_price: 21900.00, change_percent: 0.30, signal: "HOLD", confidence: 71.0 },
-  { ticker: "POWERGRID.NS", company_name: "Power Grid Corp of India", sector: "Utilities", current_price: 242.00, change_percent: 0.80, signal: "BUY", confidence: 77.0 },
-  { ticker: "NTPC.NS", company_name: "NTPC Ltd.", sector: "Utilities", current_price: 218.00, change_percent: 1.05, signal: "BUY", confidence: 83.0 },
-  { ticker: "ONGC.NS", company_name: "Oil & Natural Gas Corp", sector: "Energy", current_price: 182.50, change_percent: 1.60, signal: "BUY", confidence: 81.0 },
-  { ticker: "COALINDIA.NS", company_name: "Coal India Ltd.", sector: "Energy", current_price: 232.00, change_percent: 0.45, signal: "HOLD", confidence: 63.0 },
-  { ticker: "JSWSTEEL.NS", company_name: "JSW Steel Ltd.", sector: "Basic Materials", current_price: 805.00, change_percent: -0.90, signal: "SELL", confidence: 67.0 },
-  { ticker: "TATASTEEL.NS", company_name: "Tata Steel Ltd.", sector: "Basic Materials", current_price: 122.00, change_percent: 0.70, signal: "HOLD", confidence: 59.0 },
-  { ticker: "HINDALCO.NS", company_name: "Hindalco Industries Ltd.", sector: "Basic Materials", current_price: 478.00, change_percent: 1.30, signal: "BUY", confidence: 75.0 },
-  { ticker: "GRASIM.NS", company_name: "Grasim Industries Ltd.", sector: "Basic Materials", current_price: 1820.00, change_percent: 0.10, signal: "HOLD", confidence: 60.0 },
-  { ticker: "DRREDDY.NS", company_name: "Dr. Reddy's Laboratories", sector: "Healthcare", current_price: 5240.00, change_percent: 0.95, signal: "BUY", confidence: 80.0 },
-  { ticker: "CIPLA.NS", company_name: "Cipla Ltd.", sector: "Healthcare", current_price: 1015.00, change_percent: -0.40, signal: "HOLD", confidence: 66.0 },
-  { ticker: "DIVISLAB.NS", company_name: "Divi's Laboratories Ltd.", sector: "Healthcare", current_price: 3640.00, change_percent: 1.50, signal: "BUY", confidence: 78.0 },
-  { ticker: "APOLLOHOSP.NS", company_name: "Apollo Hospitals Enterprise", sector: "Healthcare", current_price: 5080.00, change_percent: 2.00, signal: "BUY", confidence: 87.0 },
-  { ticker: "BAJAJFINSV.NS", company_name: "Bajaj Finserv Ltd.", sector: "Financial Services", current_price: 1520.00, change_percent: 0.85, signal: "BUY", confidence: 76.0 },
-  { ticker: "AXISBANK.NS", company_name: "Axis Bank Ltd.", sector: "Financial Services", current_price: 980.50, change_percent: 0.90, signal: "BUY", confidence: 75.0 },
-  { ticker: "KOTAKBANK.NS", company_name: "Kotak Mahindra Bank Ltd.", sector: "Financial Services", current_price: 1840.00, change_percent: -0.50, signal: "HOLD", confidence: 61.0 },
-  { ticker: "INDUSINDBK.NS", company_name: "IndusInd Bank Ltd.", sector: "Financial Services", current_price: 1390.00, change_percent: 1.10, signal: "BUY", confidence: 77.0 },
-  { ticker: "HDFCLIFE.NS", company_name: "HDFC Life Insurance Co.", sector: "Financial Services", current_price: 605.00, change_percent: 0.30, signal: "HOLD", confidence: 64.0 },
-  { ticker: "SBILIFE.NS", company_name: "SBI Life Insurance Co.", sector: "Financial Services", current_price: 1290.00, change_percent: 0.60, signal: "BUY", confidence: 73.0 },
-  { ticker: "BRITANNIA.NS", company_name: "Britannia Industries Ltd.", sector: "Consumer Defensive", current_price: 4520.00, change_percent: -0.30, signal: "HOLD", confidence: 68.0 },
-  { ticker: "DABUR.NS", company_name: "Dabur India Ltd.", sector: "Consumer Defensive", current_price: 565.00, change_percent: 0.20, signal: "HOLD", confidence: 62.0 },
-  { ticker: "GODREJCP.NS", company_name: "Godrej Consumer Products", sector: "Consumer Defensive", current_price: 1010.00, change_percent: 0.75, signal: "BUY", confidence: 72.0 },
-  { ticker: "MARICO.NS", company_name: "Marico Ltd.", sector: "Consumer Defensive", current_price: 545.00, change_percent: 0.10, signal: "HOLD", confidence: 60.0 },
-  { ticker: "TECHM.NS", company_name: "Tech Mahindra Ltd.", sector: "Technology", current_price: 1210.00, change_percent: -0.80, signal: "HOLD", confidence: 59.0 },
-  { ticker: "LTIM.NS", company_name: "LTIMindtree Ltd.", sector: "Technology", current_price: 5100.00, change_percent: 1.20, signal: "BUY", confidence: 81.0 },
-  { ticker: "MPHASIS.NS", company_name: "Mphasis Ltd.", sector: "Technology", current_price: 2350.00, change_percent: 0.40, signal: "HOLD", confidence: 63.0 },
-  { ticker: "PERSISTENT.NS", company_name: "Persistent Systems Ltd.", sector: "Technology", current_price: 5800.00, change_percent: 2.40, signal: "BUY", confidence: 89.0 },
-  { ticker: "TATACONSUM.NS", company_name: "Tata Consumer Products", sector: "Consumer Defensive", current_price: 840.00, change_percent: 0.90, signal: "BUY", confidence: 75.0 },
-  { ticker: "EICHERMOT.NS", company_name: "Eicher Motors Ltd.", sector: "Consumer Cyclical", current_price: 3450.00, change_percent: 1.10, signal: "BUY", confidence: 77.0 },
-  { ticker: "HEROMOTOCO.NS", company_name: "Hero MotoCorp Ltd.", sector: "Consumer Cyclical", current_price: 3100.00, change_percent: -0.40, signal: "HOLD", confidence: 60.0 }
-]
-
 export default function ScreenerPage({ onSelectTicker }) {
   const navigate = useNavigate()
   const [stocks, setStocks] = useState([])
@@ -93,13 +40,22 @@ export default function ScreenerPage({ onSelectTicker }) {
       
       if (res.ok) {
         const data = await res.json()
-        setStocks(Array.isArray(data) && data.length > 0 ? data : FALLBACK_STOCKS)
+        if (Array.isArray(data)) {
+          setStocks(data)
+        } else if (data && data.available === false) {
+          setStocks([])
+          setError(data.reason || "Live market screener data is currently unavailable.")
+        } else {
+          setStocks(Array.isArray(data?.results) ? data.results : [])
+        }
       } else {
-        setStocks(FALLBACK_STOCKS)
+        setStocks([])
+        setError("Live market screener data is currently unavailable. Please try again.")
       }
     } catch (err) {
       console.error("Screener fetch error:", err)
-      setStocks(FALLBACK_STOCKS)
+      setStocks([])
+      setError("Live market screener data is currently unavailable. Please try again.")
     } finally {
       setLoading(false)
     }
@@ -284,8 +240,15 @@ export default function ScreenerPage({ onSelectTicker }) {
         </div>
 
         {error && (
-          <div className="p-8 text-center text-[#ff4757] font-semibold text-sm">
-            ⚠️ {error}
+          <div className="p-8 text-center text-[#ff4757] font-semibold text-sm flex flex-col items-center gap-3">
+            <span>⚠️ {error}</span>
+            <button
+              type="button"
+              onClick={() => fetchScreener(false)}
+              className="px-4 py-2 bg-[#1a2234] border border-[#1e2d45] text-[#f1f5f9] rounded-lg text-xs font-bold hover:border-[#00d4a8]/30 cursor-pointer"
+            >
+              Retry
+            </button>
           </div>
         )}
 
@@ -342,9 +305,20 @@ export default function ScreenerPage({ onSelectTicker }) {
 
                     {/* Price */}
                     <td className="p-5 text-right font-mono font-bold text-[#f1f5f9]">
-                      ₹{typeof row.current_price === 'number' 
-                        ? row.current_price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) 
-                        : '0.00'}
+                      {typeof row.current_price === 'number' ? (
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <span>
+                            ₹{row.current_price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                          {row.is_stale && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#ffa502]/15 text-[#ffa502] border border-[#ffa502]/30 uppercase">
+                              Stale
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-[#ffa502] font-semibold">Price unavailable</span>
+                      )}
                     </td>
 
                     {/* Change % */}

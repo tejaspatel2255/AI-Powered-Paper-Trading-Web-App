@@ -194,9 +194,11 @@ export default function LeaderboardPage() {
               </thead>
               <tbody className="divide-y divide-[#1e2d45]/50 text-xs">
                 {data.map((user) => {
-                  const isProfit = user.totalReturnPercent >= 0
+                  const hasReturn = typeof user.totalReturnPercent === 'number'
+                  const isProfit = hasReturn ? user.totalReturnPercent >= 0 : true
                   const isCurrent = currentUser?.id === user.id
                   const isCopying = following.includes(user.id)
+                  const isUnavailable = Boolean(user.valuation_unavailable) || typeof user.portfolioValue !== 'number'
                   
                   return (
                     <tr key={user.id} className="hover:bg-[#1a2234]/40 transition-colors">
@@ -207,6 +209,11 @@ export default function LeaderboardPage() {
                         <div className="flex items-center gap-2">
                           {user.rank <= 3 && <Award size={14} className="text-[#ffa502] shrink-0" />}
                           <span>{user.username} {isCurrent && <span className="text-[9px] bg-[#1a2234] text-[#94a3b8] border border-[#1e2d45] px-1.5 py-0.5 rounded">You</span>}</span>
+                          {user.is_stale && !isUnavailable && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#ffa502]/15 text-[#ffa502] border border-[#ffa502]/30 uppercase font-mono">
+                              Stale
+                            </span>
+                          )}
                         </div>
                         {user.followersCount > 0 && (
                           <div className="text-[10px] text-[#475569] flex items-center gap-1 mt-0.5 font-medium font-mono">
@@ -215,16 +222,24 @@ export default function LeaderboardPage() {
                         )}
                       </td>
                       <td className="py-4 text-right font-semibold text-[#f1f5f9] price font-mono">
-                        {formatCurrency(user.portfolioValue)}
+                        {isUnavailable ? (
+                          <span className="text-xs text-[#ffa502] font-semibold">Valuation unavailable</span>
+                        ) : (
+                          formatCurrency(user.portfolioValue)
+                        )}
                       </td>
                       <td className="py-4 text-right text-[#94a3b8] price font-mono">
                         {formatCurrency(user.cash)}
                       </td>
                       <td className="py-4 text-right text-[#94a3b8] price font-mono">
-                        {formatCurrency(user.holdingsValue)}
+                        {typeof user.holdingsValue === 'number' ? formatCurrency(user.holdingsValue) : '—'}
                       </td>
-                      <td className={`py-4 text-right font-bold font-mono ${isProfit ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
-                        {isProfit ? '▲ +' : '▼ '}{user.totalReturnPercent.toFixed(2)}%
+                      <td className={`py-4 text-right font-bold font-mono ${!hasReturn ? 'text-[#94a3b8]' : isProfit ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
+                        {hasReturn ? (
+                          <>{isProfit ? '▲ +' : '▼ '}{user.totalReturnPercent.toFixed(2)}%</>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="py-4 text-center">
                         {!isCurrent ? (

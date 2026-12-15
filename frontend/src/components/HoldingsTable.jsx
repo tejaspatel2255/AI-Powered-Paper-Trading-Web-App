@@ -57,13 +57,16 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
             <tbody className="divide-y divide-[#1e2d45]/50 text-xs">
               {holdings.map((holding) => {
                 const liveData = livePrices[holding.ticker]
-                const ltp = liveData ? liveData.price : holding.currentPrice
+                const hasLive = liveData && typeof liveData.price === 'number'
+                const ltp = hasLive ? liveData.price : holding.currentPrice
+                const priceAvailable = hasLive || (holding.priceAvailable !== false && typeof ltp === 'number')
+                const isStale = Boolean(!hasLive && holding.is_stale)
                 const flash = flashingTickers[holding.ticker]
                 
-                const currVal = holding.quantity * ltp
-                const pnl = currVal - holding.investedValue
-                const pnlPct = holding.investedValue > 0 ? (pnl / holding.investedValue) * 100 : 0
-                const isGain = pnl >= 0
+                const currVal = priceAvailable ? holding.quantity * ltp : null
+                const pnl = currVal !== null ? currVal - holding.investedValue : null
+                const pnlPct = pnl !== null && holding.investedValue > 0 ? (pnl / holding.investedValue) * 100 : null
+                const isGain = pnl !== null ? pnl >= 0 : true
 
                 return (
                   <tr key={holding.id} className="hover:bg-[#1a2234]/40 transition-colors duration-200">
@@ -98,17 +101,34 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
                         ? 'bg-rose-500/20 text-rose-400 rounded' 
                         : 'text-[#f1f5f9]'
                     }`}>
-                      {formatCurrency(ltp)}
+                      {priceAvailable ? (
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <span>{formatCurrency(ltp)}</span>
+                          {isStale && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#ffa502]/15 text-[#ffa502] border border-[#ffa502]/30 uppercase">
+                              Stale
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-[#ffa502] font-semibold">Price unavailable</span>
+                      )}
                     </td>
                     <td className="py-3 text-right pr-3 text-[#475569] price font-mono">
                       {formatCurrency(holding.investedValue)}
                     </td>
                     <td className="py-3 text-right pr-3 font-semibold text-[#f1f5f9] price font-mono">
-                      {formatCurrency(currVal)}
+                      {currVal !== null ? formatCurrency(currVal) : <span className="text-[#94a3b8]">—</span>}
                     </td>
-                    <td className={`py-3 text-right pr-3 font-bold font-mono ${isGain ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
-                      <div>{isGain ? '+' : ''}{formatCurrency(pnl)}</div>
-                      <div className="text-[10px] font-medium">{isGain ? '▲' : '▼'} {pnlPct.toFixed(2)}%</div>
+                    <td className={`py-3 text-right pr-3 font-bold font-mono ${pnl === null ? 'text-[#94a3b8]' : isGain ? 'text-[#00d4a8]' : 'text-[#ff4757]'}`}>
+                      {pnl !== null ? (
+                        <>
+                          <div>{isGain ? '+' : ''}{formatCurrency(pnl)}</div>
+                          <div className="text-[10px] font-medium">{isGain ? '▲' : '▼'} {pnlPct.toFixed(2)}%</div>
+                        </>
+                      ) : (
+                        <span>—</span>
+                      )}
                     </td>
                     <td className="py-3 text-center pr-3">
                       <div className="flex items-center justify-center gap-1.5">
