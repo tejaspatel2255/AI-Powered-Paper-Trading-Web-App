@@ -4343,6 +4343,72 @@ DO NOT add markdown, code fences or extra text outside valid JSON.
     except Exception as e:
         raise _server_error(e, "PORTFOLIO_AUDIT", request)
 
+
+# ========================================================
+# ACCOUNT DATA EXPORT & ACCOUNT DELETION
+# ========================================================
+
+@app.get("/api/account/export")
+def export_account_data(request: Request, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
+    try:
+        profile_res = db.table("profiles").select("*").eq("id", user_id).execute()
+        portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
+        portfolio = (portfolio_res.data or [None])[0]
+        p_id = portfolio["id"] if portfolio else None
+
+        holdings = []
+        trades = []
+        exited_trades = []
+        if p_id:
+            holdings = db.table("holdings").select("*").eq("portfolio_id", p_id).execute().data or []
+            trades = db.table("trades").select("*").eq("portfolio_id", p_id).order("timestamp", desc=True).execute().data or []
+            exited_trades = db.table("exited_trades").select("*").eq("portfolio_id", p_id).order("closed_at", desc=True).execute().data or []
+
+        watchlist = db.table("watchlist").select("*").eq("user_id", user_id).execute().data or []
+        alerts = db.table("price_alerts").select("*").eq("user_id", user_id).execute().data or []
+        journal = db.table("journal_entries").select("*").eq("user_id", user_id).execute().data or []
+        notifications = db.table("notifications").select("*").eq("user_id", user_id).execute().data or []
+
+        return {
+            "user_id": user_id,
+            "exported_at": datetime.now(market_data.IST).isoformat(),
+            "profile": (profile_res.data or [None])[0],
+            "portfolio": portfolio,
+            "holdings": holdings,
+            "trades": trades,
+            "exited_trades": exited_trades,
+            "watchlist": watchlist,
+            "price_alerts": alerts,
+            "journal_entries": journal,
+            "notifications": notifications,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise _server_error(e, "ACCOUNT_EXPORT", request)
+
+
+@app.delete("/api/account")
+def delete_account(request: Request, user_id: str = Depends(get_user_id)):
+    try:
+        # Delete profile row first (cascades portfolios, holdings, trades, etc.),
+        # then remove auth user via admin service_role API.
+        try:
+            supabase.table("profiles").delete().eq("id", user_id).execute()
+        except Exception as prof_err:
+            logger.warning(f"Profile cleanup warning during delete_account user={user_id}: {prof_err}")
+
+        supabase.auth.admin.delete_user(user_id)
+        return {
+            "success": True,
+            "message": "Your account and all associated paper-trading data have been deleted.",
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise _server_error(e, "ACCOUNT_DELETE", request)
+
+
 # Startup Event handled via FastAPI lifespan context manager
 
 if __name__ == "__main__":
