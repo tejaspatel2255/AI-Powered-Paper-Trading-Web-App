@@ -145,3 +145,24 @@ def freshness(df: pd.DataFrame, interval: str, market_open: bool, now: datetime.
         "as_of": as_of_str,
         "is_stale": bool(is_stale)
     }
+
+
+def get_ist_week_bounds(now: datetime.datetime | None = None) -> tuple[datetime.datetime, datetime.datetime]:
+    """
+    Compute current weekly competition window in Asia/Kolkata (IST):
+    Monday 00:00:00+05:30 through Sunday 23:59:59+05:30.
+    """
+    if now is None:
+        now_ist = datetime.datetime.now(IST)
+    elif now.tzinfo is None:
+        now_ist = now.replace(tzinfo=IST)
+    else:
+        now_ist = now.astimezone(IST)
+
+    start_ist = (now_ist - datetime.timedelta(days=now_ist.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    end_ist = (start_ist + datetime.timedelta(days=6)).replace(
+        hour=23, minute=59, second=59, microsecond=0
+    )
+    return start_ist, end_ist

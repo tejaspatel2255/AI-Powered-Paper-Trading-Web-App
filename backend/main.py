@@ -56,6 +56,103 @@ def is_challenge_active(ch_info: dict) -> bool:
         return True
 
 
+MIN_LEADERBOARD_TRADES = 3
+MIN_LEADERBOARD_AGE_HOURS = 24
+
+
+def _parse_iso_dt(raw: Any) -> Optional[datetime]:
+    if not raw:
+        return None
+    try:
+        if isinstance(raw, datetime):
+            dt = raw
+        else:
+            dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=market_data.IST)
+        return dt.astimezone(market_data.IST)
+    except Exception:
+        return None
+
+
+def _is_trader_eligible(trader: dict, flagged_ids: Optional[set] = None) -> bool:
+    u_id = str(trader.get("user_id") or trader.get("id") or "")
+    if flagged_ids and u_id in flagged_ids:
+        return False
+    if bool(trader.get("is_flagged", False)):
+        return False
+    has_trade_info = "trade_count" in trader
+    has_age_info = "created_at" in trader and trader.get("created_at") is not None
+    if not has_trade_info and not has_age_info:
+        return True
+    trade_count = int(trader.get("trade_count", 0) or 0)
+    if trade_count >= MIN_LEADERBOARD_TRADES:
+        return True
+    created_dt = _parse_iso_dt(trader.get("created_at"))
+    if created_dt is not None:
+        age_seconds = (datetime.now(market_data.IST) - created_dt).total_seconds()
+        if age_seconds >= MIN_LEADERBOARD_AGE_HOURS * 3600:
+            return True
+    return False
+
+
+def _get_active_flagged_user_ids() -> set:
+    try:
+        res = supabase.table("flagged_accounts").select("user_id").eq("is_active", True).execute()
+        rows = res.data if isinstance(res.data, list) else []
+        return {str(r["user_id"]) for r in rows if isinstance(r, dict) and r.get("user_id")}
+    except Exception:
+        return set()
+
+
+def _compute_post_join_pnl(
+    trades_list: List[dict],
+    since_dt: Optional[datetime],
+    resolved_prices: Dict[str, dict],
+) -> tuple[float, bool, bool]:
+    """Compute P&L strictly from trades executed at or after since_dt (excluding pre-existing positions)."""
+    net_cash_delta = 0.0
+    eligible_qty: Dict[str, float] = {}
+    ordered = sorted(trades_list, key=lambda tr: str(tr.get("timestamp") or ""))
+
+    for tr in ordered:
+        tr_dt = _parse_iso_dt(tr.get("timestamp"))
+        if since_dt is not None and tr_dt is not None and tr_dt < since_dt:
+            continue
+        t = tr.get("ticker")
+        ttype = str(tr.get("trade_type") or "").upper()
+        qty = float(tr.get("quantity", 0) or 0)
+        price = float(tr.get("price", 0) or 0)
+        if not t or qty <= 0:
+            continue
+        if ttype == "BUY":
+            eligible_qty[t] = eligible_qty.get(t, 0.0) + qty
+            net_cash_delta -= qty * price
+        elif ttype == "SELL":
+            open_qty = eligible_qty.get(t, 0.0)
+            sold_eligible = min(qty, open_qty)
+            if sold_eligible > 0:
+                eligible_qty[t] = open_qty - sold_eligible
+                net_cash_delta += sold_eligible * price
+
+    holdings_val = 0.0
+    valuation_unavailable = False
+    is_stale = False
+    for t, qty in eligible_qty.items():
+        if qty <= 0:
+            continue
+        q = resolved_prices.get(t)
+        if q is None or q.get("price") is None:
+            valuation_unavailable = True
+            is_stale = True
+            break
+        if q.get("is_stale"):
+            is_stale = True
+        holdings_val += qty * float(q["price"])
+
+    return (net_cash_delta + holdings_val), valuation_unavailable, is_stale
+
+
 # Alert worker & signal/snapshot worker stop events
 _alert_worker_stop_event = None
 _alert_worker_thread = None
@@ -1404,61 +1501,171 @@ def get_exited_trades(user_id: str = Depends(get_user_id), db: Client = Depends(
         print(f"Error fetching exited trades: {e}")
         return []
 
-# 6. LEADERBOARD: Fetch global user rankings (paginated snapshots or SQL RPC, 60s cached)
+# 6. LEADERBOARD: Fetch global user rankings (all_time or this_week IST, paginated, 60s cached)
 @app.get("/api/leaderboard")
-def get_leaderboard(response: Response, limit: int = 50, offset: int = 0):
+def get_leaderboard(response: Response, limit: int = 50, offset: int = 0, period: str = "all_time"):
     limit = max(1, min(int(limit), 100))
     offset = max(0, int(offset))
+    norm_period = "this_week" if str(period).lower().strip() in ("this_week", "weekly", "week") else "all_time"
     response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=120"
-    cache_key = f"global_leaderboard_data_{limit}_{offset}"
+    response.headers["X-Leaderboard-Period"] = norm_period
+    cache_key = f"global_leaderboard_data_{norm_period}_{limit}_{offset}"
 
     cached = get_cached(cache_key, duration_seconds=60)
     if cached is not None:
         return cached
 
     try:
-        # 1. Fast path: paginated precomputed leaderboard_snapshots
-        try:
-            snap_res = (
-                supabase.table("leaderboard_snapshots")
-                .select("*")
-                .order("rank", desc=False)
-                .range(offset, offset + limit - 1)
-                .execute()
-            )
-            snap_rows = snap_res.data if isinstance(snap_res.data, list) else []
-        except Exception as snap_err:
-            logger.warning(f"Leaderboard snapshots lookup warning: {snap_err}")
-            snap_rows = []
+        flagged_ids = _get_active_flagged_user_ids()
+        start_ist, end_ist = market_data.get_ist_week_bounds()
+        if norm_period == "this_week":
+            response.headers["X-Leaderboard-Week-IST"] = f"{start_ist.isoformat()}..{end_ist.isoformat()}"
 
-        if snap_rows:
-            result = []
-            for idx, row in enumerate(snap_rows):
-                result.append({
-                    "id": row["user_id"],
-                    "username": row.get("username") or "Anonymous Trader",
-                    "portfolioValue": round(float(row["portfolio_value"]), 2) if row.get("portfolio_value") is not None else None,
-                    "totalReturnPercent": round(float(row["total_return_percent"]), 2) if row.get("total_return_percent") is not None else None,
-                    "cash": round(float(row.get("cash", 0.0)), 2),
-                    "holdingsValue": round(float(row["holdings_value"]), 2) if row.get("holdings_value") is not None else None,
-                    "followersCount": int(row.get("followers_count", 0)),
-                    "allowsCopy": bool(row.get("allows_copy", False)),
-                    "is_stale": bool(row.get("is_stale", False)),
-                    "valuation_unavailable": bool(row.get("valuation_unavailable", False)),
-                    "rank": int(row.get("rank") or (offset + idx + 1)),
-                    "computed_at": row.get("computed_at"),
-                })
-            set_cached(cache_key, result, ttl_seconds=60)
-            return result
+        # 1. Fast path: paginated precomputed snapshot table
+        if norm_period == "all_time":
+            try:
+                snap_res = (
+                    supabase.table("leaderboard_snapshots")
+                    .select("*")
+                    .order("rank", desc=False)
+                    .range(offset, offset + limit - 1)
+                    .execute()
+                )
+                snap_rows = snap_res.data if isinstance(snap_res.data, list) else []
+            except Exception as snap_err:
+                logger.warning(f"Leaderboard snapshots lookup warning: {snap_err}")
+                snap_rows = []
 
-        # 2. Fallback: paginated SQL RPC (avoids unpaginated full-table selects)
+            if snap_rows:
+                result = []
+                for idx, row in enumerate(snap_rows):
+                    if not _is_trader_eligible(row, flagged_ids):
+                        continue
+                    result.append({
+                        "id": row["user_id"],
+                        "username": row.get("username") or "Anonymous Trader",
+                        "portfolioValue": round(float(row["portfolio_value"]), 2) if row.get("portfolio_value") is not None else None,
+                        "totalReturnPercent": round(float(row["total_return_percent"]), 2) if row.get("total_return_percent") is not None else None,
+                        "cash": round(float(row.get("cash", 0.0)), 2),
+                        "holdingsValue": round(float(row["holdings_value"]), 2) if row.get("holdings_value") is not None else None,
+                        "followersCount": int(row.get("followers_count", 0)),
+                        "allowsCopy": bool(row.get("allows_copy", False)),
+                        "is_stale": bool(row.get("is_stale", False)),
+                        "valuation_unavailable": bool(row.get("valuation_unavailable", False)),
+                        "rank": len(result) + 1 if offset == 0 else int(row.get("rank") or (offset + idx + 1)),
+                        "period": norm_period,
+                        "computed_at": row.get("computed_at"),
+                    })
+                set_cached(cache_key, result, ttl_seconds=60)
+                return result
+
+        # 2. Paginated SQL RPC path (excludes flagged & sub-threshold accounts; also filtered in Python)
         rpc_res = supabase.rpc(
             "get_leaderboard_traders",
             {"p_limit": limit, "p_offset": offset},
         ).execute()
-        traders = rpc_res.data if isinstance(rpc_res.data, list) else []
+        raw_traders = rpc_res.data if isinstance(rpc_res.data, list) else []
+        traders = [t for t in raw_traders if _is_trader_eligible(t, flagged_ids)]
         if not traders:
             return []
+
+        if norm_period == "this_week":
+            u_ids = [t["user_id"] for t in traders]
+            pid_by_uid: Dict[str, str] = {}
+            try:
+                p_res = supabase.table("portfolios").select("id, user_id").in_("user_id", u_ids).execute()
+                for pr in (p_res.data if isinstance(p_res.data, list) else []):
+                    if isinstance(pr, dict) and pr.get("user_id") and pr.get("id"):
+                        pid_by_uid[pr["user_id"]] = pr["id"]
+            except Exception as p_err:
+                logger.warning(f"Weekly leaderboard portfolios lookup warning: {p_err}")
+
+            trades_by_pid: Dict[str, List[dict]] = {}
+            weekly_tickers = set()
+            p_ids = list(pid_by_uid.values())
+            if p_ids:
+                try:
+                    t_res = (
+                        supabase.table("trades")
+                        .select("portfolio_id, ticker, trade_type, quantity, price, timestamp")
+                        .in_("portfolio_id", p_ids)
+                        .gte("timestamp", start_ist.astimezone(timezone.utc).isoformat())
+                        .lte("timestamp", end_ist.astimezone(timezone.utc).isoformat())
+                        .order("timestamp", desc=False)
+                        .execute()
+                    )
+                    for tr in (t_res.data if isinstance(t_res.data, list) else []):
+                        if isinstance(tr, dict) and tr.get("portfolio_id"):
+                            trades_by_pid.setdefault(tr["portfolio_id"], []).append(tr)
+                            if tr.get("ticker"):
+                                weekly_tickers.add(tr["ticker"])
+                except Exception as t_err:
+                    logger.warning(f"Weekly leaderboard trades lookup warning: {t_err}")
+
+            w_quotes = price_service.get_quotes(list(weekly_tickers)) if weekly_tickers else {}
+            w_resolved: Dict[str, dict] = {}
+            for ticker in weekly_tickers:
+                q = w_quotes.get(ticker)
+                if q is not None and q.get("price") is not None:
+                    w_resolved[ticker] = q
+                else:
+                    lq = price_service.get_last_known_quote(ticker)
+                    if lq is not None and lq.get("price") is not None:
+                        w_resolved[ticker] = lq
+
+            weekly_data = []
+            for trader in traders:
+                u_id = trader["user_id"]
+                p_id = pid_by_uid.get(u_id)
+                user_trades = trades_by_pid.get(p_id, []) if p_id else []
+                pnl, val_unavail, is_stale = _compute_post_join_pnl(user_trades, start_ist, w_resolved)
+                username = trader.get("username") or "Anonymous Trader"
+                followers_cnt = int(trader.get("followers_count", 0))
+                allows_copy = bool(trader.get("leader_allows_copy", False))
+                cash = float(trader.get("cash", 0.0))
+
+                if val_unavail:
+                    weekly_data.append({
+                        "id": u_id,
+                        "username": username,
+                        "portfolioValue": None,
+                        "totalReturnPercent": None,
+                        "cash": round(cash, 2),
+                        "holdingsValue": None,
+                        "followersCount": followers_cnt,
+                        "allowsCopy": allows_copy,
+                        "is_stale": True,
+                        "valuation_unavailable": True,
+                        "period": "this_week",
+                        "week_start_ist": start_ist.isoformat(),
+                        "week_end_ist": end_ist.isoformat(),
+                    })
+                else:
+                    ret_pct = (pnl / 1000000.00) * 100.0
+                    weekly_data.append({
+                        "id": u_id,
+                        "username": username,
+                        "portfolioValue": round(1000000.00 + pnl, 2),
+                        "totalReturnPercent": round(ret_pct, 2),
+                        "cash": round(cash, 2),
+                        "holdingsValue": round(pnl, 2),
+                        "followersCount": followers_cnt,
+                        "allowsCopy": allows_copy,
+                        "is_stale": is_stale,
+                        "valuation_unavailable": False,
+                        "period": "this_week",
+                        "week_start_ist": start_ist.isoformat(),
+                        "week_end_ist": end_ist.isoformat(),
+                    })
+
+            weekly_data.sort(
+                key=lambda x: (x["totalReturnPercent"] is not None, x["totalReturnPercent"] if x["totalReturnPercent"] is not None else float("-inf")),
+                reverse=True,
+            )
+            for idx, entry in enumerate(weekly_data):
+                entry["rank"] = offset + idx + 1
+            set_cached(cache_key, weekly_data, ttl_seconds=60)
+            return weekly_data
 
         unique_tickers = list({
             h["ticker"]
@@ -1514,6 +1721,7 @@ def get_leaderboard(response: Response, limit: int = 50, offset: int = 0):
                     "allowsCopy": allows_copy,
                     "is_stale": True,
                     "valuation_unavailable": True,
+                    "period": "all_time",
                 })
             else:
                 total_value = cash + holdings_value
@@ -1529,6 +1737,7 @@ def get_leaderboard(response: Response, limit: int = 50, offset: int = 0):
                     "allowsCopy": allows_copy,
                     "is_stale": is_stale,
                     "valuation_unavailable": False,
+                    "period": "all_time",
                 })
 
         leaderboard_data.sort(
@@ -3333,14 +3542,13 @@ def compare_stocks(tickers: str, user_id: str = Depends(get_user_id)):
 # FEATURE 5: CHALLENGES ENDPOINTS
 def seed_challenges():
     try:
-        # Determine current week's Monday 00:00:00 UTC and Sunday 23:59:59 UTC
-        now_utc = datetime.now(timezone.utc)
-        start_of_week = (now_utc - timedelta(days=now_utc.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
-        end_of_week = start_of_week + timedelta(days=6, hours=23, minutes=59, seconds=59)
-        
+        # Determine current week's Monday 00:00:00 IST to Sunday 23:59:59 IST (Asia/Kolkata)
+        now_ist = datetime.now(market_data.IST)
+        start_of_week, end_of_week = market_data.get_ist_week_bounds(now_ist)
+
         start_str = start_of_week.isoformat()
         end_str = end_of_week.isoformat()
-        now_str = now_utc.isoformat()
+        now_str = now_ist.isoformat()
 
         # Check if an ACTIVE, non-expired challenge exists for current week
         active_res = supabase.table("challenges")\
@@ -3355,7 +3563,9 @@ def seed_challenges():
         for c in active_challenges:
             try:
                 c_end = datetime.fromisoformat(str(c["end_date"]).replace("Z", "+00:00"))
-                if c_end > now_utc:
+                if c_end.tzinfo is None:
+                    c_end = c_end.replace(tzinfo=market_data.IST)
+                if c_end.astimezone(market_data.IST) > now_ist:
                     has_current_week_active = True
                     break
             except Exception:
@@ -3445,9 +3655,10 @@ def get_challenges(request: Request, user_id: str = Depends(get_user_id)):
             p_res = supabase.table("challenge_participants").select("id", count="exact").eq("challenge_id", c_id).execute()
             p_count = p_res.count if hasattr(p_res, 'count') and p_res.count is not None else len(p_res.data or [])
             
-            end_dt = datetime.fromisoformat(c["end_date"].replace("Z", "+00:00"))
-            today_dt = datetime.now(end_dt.tzinfo)
-            days_rem = (end_dt - today_dt).days
+            end_dt = _parse_iso_dt(c["end_date"])
+            start_dt = _parse_iso_dt(c["start_date"])
+            now_ist = datetime.now(market_data.IST)
+            days_rem = (end_dt - now_ist).days if end_dt else 0
             
             result.append({
                 "id": c_id,
@@ -3455,8 +3666,9 @@ def get_challenges(request: Request, user_id: str = Depends(get_user_id)):
                 "description": c["description"],
                 "challenge_type": c["challenge_type"],
                 "target_tickers": c["target_tickers"] or [],
-                "start_date": c["start_date"],
-                "end_date": c["end_date"],
+                "start_date": start_dt.isoformat() if start_dt else c["start_date"],
+                "end_date": end_dt.isoformat() if end_dt else c["end_date"],
+                "timezone": "Asia/Kolkata",
                 "participant_count": p_count,
                 "days_remaining": max(0, days_rem)
             })
@@ -3467,6 +3679,14 @@ def get_challenges(request: Request, user_id: str = Depends(get_user_id)):
 @app.post("/api/challenges/{challenge_id}/join")
 def join_challenge(challenge_id: str, request: Request, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
+        ch_res = supabase.table("challenges").select("id, is_active, end_date").eq("id", challenge_id).execute()
+        ch_rows = ch_res.data if isinstance(ch_res.data, list) else None
+        if ch_rows is not None:
+            if not ch_rows:
+                raise HTTPException(status_code=404, detail="Challenge not found.")
+            if not is_challenge_active(ch_rows[0]):
+                raise HTTPException(status_code=400, detail="Challenge is inactive or has expired.")
+
         exist = db.table("challenge_participants").select("*").eq("challenge_id", challenge_id).eq("user_id", user_id).execute()
         if exist.data:
             return { "message": "Already joined" }
@@ -3477,6 +3697,7 @@ def join_challenge(challenge_id: str, request: Request, user_id: str = Depends(g
             portfolio_res = supabase.table("portfolios").insert({"user_id": user_id, "cash": 1000000.00}).execute()
             
         p_val = 1000000.00
+        pre_existing_holdings = []
         if portfolio_res.data:
             portfolio = portfolio_res.data[0]
             cash = float(portfolio["cash"])
@@ -3492,20 +3713,36 @@ def join_challenge(challenge_id: str, request: Request, user_id: str = Depends(g
                 for h in holdings:
                     t = h["ticker"]
                     q = float(h["quantity"])
+                    if q > 0:
+                        pre_existing_holdings.append({
+                            "ticker": t,
+                            "quantity": q,
+                            "status": "not eligible",
+                            "reason": "Pre-existing holding acquired before joining challenge",
+                        })
                     quote = quotes_map.get(t) or price_service.get_last_known_quote(t)
                     if quote is None or quote.get("price") is None:
                         continue
                     holdings_value += q * float(quote["price"])
             p_val = cash + holdings_value
             
+        # Strictly ignore any client-supplied starting_value; persist server-calculated snapshot
         supabase.table("challenge_participants").insert({
             "challenge_id": challenge_id,
             "user_id": user_id,
-            "starting_value": p_val,
-            "current_value": p_val,
-            "return_percent": 0.0
+            "starting_value": round(p_val, 2),
+            "current_value": round(p_val, 2),
+            "return_percent": 0.0,
+            "joined_at": datetime.now(market_data.IST).isoformat(),
+            "pre_existing_holdings": pre_existing_holdings,
         }).execute()
-        return { "message": "Joined!" }
+        return {
+            "message": "Joined!",
+            "starting_value": round(p_val, 2),
+            "pre_existing_holdings": pre_existing_holdings,
+        }
+    except HTTPException:
+        raise
     except Exception as e:
         raise _server_error(e, "CHALLENGES_JOIN", request)
 
@@ -3514,10 +3751,12 @@ def get_challenge_leaderboard(challenge_id: str, request: Request, user_id: str 
     try:
         # NOTE: We use the global admin `supabase` client (service_role) here because calculating the leaderboard
         # ranking requires querying and calculating profiles, portfolios, and holdings across all participants.
+        flagged_ids = _get_active_flagged_user_ids()
         participants_res = supabase.table("challenge_participants")\
-            .select("starting_value, current_value, return_percent, user_id")\
+            .select("starting_value, current_value, return_percent, user_id, joined_at, pre_existing_holdings")\
             .eq("challenge_id", challenge_id).execute()
-        participants = participants_res.data or []
+        raw_participants = participants_res.data or []
+        participants = [p for p in raw_participants if str(p.get("user_id") or "") not in flagged_ids]
         if not participants:
             return []
             
@@ -3528,15 +3767,31 @@ def get_challenge_leaderboard(challenge_id: str, request: Request, user_id: str 
         portfolios_res = supabase.table("portfolios").select("id, user_id, cash").in_("user_id", user_ids).execute()
         portfolios_map = {p["user_id"]: p for p in (portfolios_res.data or [])}
 
-        # Batch fetch holdings and prices across all challenge participants
+        # Batch fetch holdings, post-join trades, and prices across all challenge participants
         all_p_ids = [p["id"] for p in portfolios_map.values()]
-        holdings_by_pid = {}
+        holdings_by_pid: Dict[str, List[dict]] = {}
+        trades_by_pid: Dict[str, List[dict]] = {}
         all_c_tickers = set()
         if all_p_ids:
             all_h_res = supabase.table("holdings").select("portfolio_id, ticker, quantity").in_("portfolio_id", all_p_ids).execute()
             for h in (all_h_res.data or []):
                 holdings_by_pid.setdefault(h["portfolio_id"], []).append(h)
                 all_c_tickers.add(h["ticker"])
+            try:
+                all_t_res = (
+                    supabase.table("trades")
+                    .select("portfolio_id, ticker, trade_type, quantity, price, timestamp")
+                    .in_("portfolio_id", all_p_ids)
+                    .order("timestamp", desc=False)
+                    .execute()
+                )
+                for tr in (all_t_res.data if isinstance(all_t_res.data, list) else []):
+                    if isinstance(tr, dict) and tr.get("portfolio_id"):
+                        trades_by_pid.setdefault(tr["portfolio_id"], []).append(tr)
+                        if tr.get("ticker"):
+                            all_c_tickers.add(tr["ticker"])
+            except Exception as t_err:
+                logger.warning(f"Challenge trades lookup warning: {t_err}")
 
         c_quotes = price_service.get_quotes(list(all_c_tickers)) if all_c_tickers else {}
         c_resolved = {}
@@ -3556,28 +3811,47 @@ def get_challenge_leaderboard(challenge_id: str, request: Request, user_id: str 
             u_portfolio = portfolios_map.get(u_id)
             curr_val = float(p["current_value"]) if p.get("current_value") is not None else None
             start_val = float(p["starting_value"])
+            joined_dt = _parse_iso_dt(p.get("joined_at"))
+            pre_existing_raw = p.get("pre_existing_holdings") or []
+            ineligible_holdings = []
+            for item in pre_existing_raw:
+                if isinstance(item, dict) and item.get("ticker"):
+                    ineligible_holdings.append({
+                        "ticker": item["ticker"],
+                        "quantity": float(item.get("quantity", 0)),
+                        "status": "not eligible",
+                        "reason": item.get("reason") or "Pre-existing holding acquired before challenge join",
+                    })
+
             valuation_unavailable = False
             is_stale = False
             
             if u_portfolio:
                 try:
-                    cash = float(u_portfolio["cash"])
                     p_id = u_portfolio["id"]
-                    holdings = holdings_by_pid.get(p_id, [])
-                    hold_val = 0.0
-                    for h in holdings:
-                        ticker = h["ticker"]
-                        qty = float(h["quantity"])
-                        q = c_resolved.get(ticker)
-                        if q is None or q.get("price") is None:
-                            valuation_unavailable = True
-                            is_stale = True
-                            break
-                        if q.get("is_stale"):
-                            is_stale = True
-                        hold_val += qty * float(q["price"])
-                    if not valuation_unavailable:
-                        curr_val = cash + hold_val
+                    p_trades = trades_by_pid.get(p_id, [])
+                    # Measure performance strictly from join time, excluding pre-existing holdings
+                    if joined_dt is not None or ineligible_holdings:
+                        pnl, valuation_unavailable, is_stale = _compute_post_join_pnl(p_trades, joined_dt, c_resolved)
+                        if not valuation_unavailable:
+                            curr_val = start_val + pnl
+                    else:
+                        cash = float(u_portfolio["cash"])
+                        holdings = holdings_by_pid.get(p_id, [])
+                        hold_val = 0.0
+                        for h in holdings:
+                            ticker = h["ticker"]
+                            qty = float(h["quantity"])
+                            q = c_resolved.get(ticker)
+                            if q is None or q.get("price") is None:
+                                valuation_unavailable = True
+                                is_stale = True
+                                break
+                            if q.get("is_stale"):
+                                is_stale = True
+                            hold_val += qty * float(q["price"])
+                        if not valuation_unavailable:
+                            curr_val = cash + hold_val
                 except Exception:
                     pass
                     
@@ -3585,20 +3859,26 @@ def get_challenge_leaderboard(challenge_id: str, request: Request, user_id: str 
                 leaderboard.append({
                     "user_id": u_id,
                     "full_name": full_name,
+                    "starting_value": round(start_val, 2),
                     "return_percent": None,
                     "current_value": None,
                     "is_stale": True,
                     "valuation_unavailable": True,
+                    "ineligible_holdings": ineligible_holdings,
+                    "has_ineligible_holdings": bool(ineligible_holdings),
                 })
             else:
                 ret_pct = ((curr_val - start_val) / start_val * 100) if start_val > 0 else 0.0
                 leaderboard.append({
                     "user_id": u_id,
                     "full_name": full_name,
+                    "starting_value": round(start_val, 2),
                     "return_percent": round(ret_pct, 2),
                     "current_value": round(curr_val, 2),
                     "is_stale": is_stale,
                     "valuation_unavailable": False,
+                    "ineligible_holdings": ineligible_holdings,
+                    "has_ineligible_holdings": bool(ineligible_holdings),
                 })
             
         leaderboard.sort(
@@ -3610,10 +3890,13 @@ def get_challenge_leaderboard(challenge_id: str, request: Request, user_id: str 
             result.append({
                 "rank": idx + 1,
                 "full_name": entry["full_name"],
+                "starting_value": entry["starting_value"],
                 "return_percent": entry["return_percent"],
                 "current_value": entry["current_value"],
                 "is_stale": entry["is_stale"],
                 "valuation_unavailable": entry["valuation_unavailable"],
+                "ineligible_holdings": entry["ineligible_holdings"],
+                "has_ineligible_holdings": entry["has_ineligible_holdings"],
                 "user_id": entry["user_id"]
             })
         return result

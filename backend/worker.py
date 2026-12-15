@@ -64,6 +64,35 @@ def refresh_stock_signals(
     return updated
 
 
+MIN_LEADERBOARD_TRADES = 3
+MIN_LEADERBOARD_AGE_HOURS = 24
+
+
+def _is_trader_eligible(trader: dict) -> bool:
+    """Return False for flagged accounts or accounts with < MIN_TRADES and < 24h age."""
+    if bool(trader.get("is_flagged", False)):
+        return False
+    has_trade_info = "trade_count" in trader
+    has_age_info = "created_at" in trader and trader.get("created_at") is not None
+    if not has_trade_info and not has_age_info:
+        return True
+    trade_count = int(trader.get("trade_count", 0) or 0)
+    if trade_count >= MIN_LEADERBOARD_TRADES:
+        return True
+    created_raw = trader.get("created_at")
+    if created_raw:
+        try:
+            created_dt = datetime.fromisoformat(str(created_raw).replace("Z", "+00:00"))
+            if created_dt.tzinfo is None:
+                created_dt = created_dt.replace(tzinfo=market_data.IST)
+            age_seconds = (datetime.now(market_data.IST) - created_dt.astimezone(market_data.IST)).total_seconds()
+            if age_seconds >= MIN_LEADERBOARD_AGE_HOURS * 3600:
+                return True
+        except Exception:
+            pass
+    return False
+
+
 def refresh_leaderboard_snapshot(
     supabase_client: Any = None,
     page_size: int = 100,
@@ -86,6 +115,7 @@ def refresh_leaderboard_snapshot(
             break
         offset += page_size
 
+    all_traders = [t for t in all_traders if _is_trader_eligible(t)]
     if not all_traders:
         return 0
 
@@ -379,7 +409,10 @@ def enqueue_copy_trade(
         return False
 
 
-def run_signal_and_snapshot_loop(stop_event: Optional[threading.Event] = None) -> None:
+def run_signal_and_snapshot_loop(
+    stop_event: Optional[threading.Event] = None,
+    seed_challenges_fn: Optional[Any] = None,
+) -> None:
     """Periodic loop for standalone worker or in-process signal/snapshot refresh."""
     iteration = 0
     while stop_event is None or not stop_event.is_set():
@@ -387,6 +420,8 @@ def run_signal_and_snapshot_loop(stop_event: Optional[threading.Event] = None) -
             refresh_leaderboard_snapshot()
             if iteration % 15 == 0:
                 refresh_stock_signals()
+            if seed_challenges_fn is not None and iteration % 60 == 0:
+                seed_challenges_fn()
         except Exception as exc:
             logger.warning(f"[WORKER] Signal/snapshot loop error: {exc}")
         iteration += 1
