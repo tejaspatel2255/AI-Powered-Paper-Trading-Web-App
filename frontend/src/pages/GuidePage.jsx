@@ -18,6 +18,7 @@ import {
   ArrowUpRight,
   ArrowDownRight
 } from 'lucide-react'
+import { PAGE_CONTAINER_CLASS } from '../components/ui/Primitives'
 
 export default function GuidePage() {
   const [activeTab, setActiveTab] = useState('getting-started')
@@ -128,7 +129,7 @@ export default function GuidePage() {
   )
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-4 md:py-8 text-[#f1f5f9] font-sans">
+    <div className={`${PAGE_CONTAINER_CLASS} pt-6 pb-16 text-[#f1f5f9] font-sans`}>
       
       {/* Header Banner */}
       <div className="relative rounded-2xl overflow-hidden mb-8 bg-gradient-to-r from-[#111827] via-[#111c30] to-[#0a1e36] border border-[#1e2d45] p-6 md:p-10 shadow-xl">

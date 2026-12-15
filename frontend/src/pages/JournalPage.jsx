@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient'
 import { BookOpen, Loader2, Sparkles } from 'lucide-react'
 import { API_BASE_URL } from '../config'
 import { fetchWithTimeout } from '../utils/api'
+import { PAGE_CONTAINER_CLASS } from '../components/ui/Primitives'
 
 const EMOTIONS = [
   { name: 'Confident', emoji: '💪', color: 'text-[#00d4a8] bg-[#00d4a8]/10 border-[#00d4a8]/20' },
@@ -164,7 +165,7 @@ export default function JournalPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 pb-12 space-y-6 relative">
+    <div className={`${PAGE_CONTAINER_CLASS} pt-6 pb-16 space-y-6 relative`}>
       {/* Toast Notification */}
       {toast && (
         <div className={`fixed bottom-6 right-6 px-5 py-3 rounded-xl shadow-2xl z-50 text-sm font-semibold animate-fade-in text-white ${

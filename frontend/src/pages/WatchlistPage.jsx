@@ -6,6 +6,7 @@ import TradePanel from '../components/TradePanel';
 import AIDisclaimer from '../components/AIDisclaimer';
 import { API_BASE_URL } from '../config';
 import { fetchWithTimeout } from '../utils/api';
+import { PAGE_CONTAINER_CLASS } from '../components/ui/Primitives';
 import { useWebSocketPrices } from '../hooks/useWebSocketPrices';
 
 export default function WatchlistPage({ onSelectTicker }) {
@@ -119,7 +120,7 @@ export default function WatchlistPage({ onSelectTicker }) {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
+    <div className={`${PAGE_CONTAINER_CLASS} pt-6 pb-16`}>
       {/* Header Row */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
         <div>

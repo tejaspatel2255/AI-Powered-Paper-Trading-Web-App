@@ -8,6 +8,7 @@ import { fetchWithTimeout } from '../utils/api'
 import BadgesGrid from '../components/BadgesGrid'
 import { getCachedData, setCachedData } from '../utils/cache'
 import { useFeedback } from '../context/FeedbackContext'
+import { PAGE_CONTAINER_CLASS } from '../components/ui/Primitives'
 
 export default function LeaderboardPage() {
 
@@ -145,7 +146,7 @@ export default function LeaderboardPage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 pb-12 space-y-6 text-white">
+    <div className={`${PAGE_CONTAINER_CLASS} pt-6 pb-16 space-y-6 text-white`}>
       
       {/* Title Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

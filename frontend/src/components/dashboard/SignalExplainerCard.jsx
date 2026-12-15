@@ -12,29 +12,24 @@ export default function SignalExplainerCard({
   if (!aiSignal) return null
 
   return (
-    <div className="mb-4 bg-[#111827] border border-[#1e2d45] rounded-xl p-4">
-      <div
+    <div className="bg-[#0d1424]/70 border border-[#1e2d45] rounded-xl overflow-hidden">
+      <button
+        type="button"
         onClick={onToggleExpand}
-        className="flex items-center justify-between p-3 cursor-pointer hover:bg-[#1a2234] rounded-xl transition-colors"
+        aria-expanded={isExpanded}
+        className="w-full flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-[#1a2234]/70 transition-colors text-left focus:outline-none focus:ring-2 focus:ring-[#00d4a8]/60"
       >
         <div className="text-sm font-medium text-[#94a3b8] flex items-center gap-2">
-          <HelpCircle size={14} className="text-[#00d4a8]" />
+          <HelpCircle size={14} className="text-[#00d4a8] shrink-0" />
           <span>Why this signal?</span>
         </div>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggleExpand()
-          }}
-          className="text-xs text-[#00d4a8] hover:text-[#00c896] flex items-center gap-1 transition-colors cursor-pointer font-bold"
-        >
+        <span className="text-xs text-[#00d4a8] hover:text-[#00c896] flex items-center gap-1 transition-colors font-bold shrink-0">
           {isExpanded ? '▲ Hide Details' : '▼ Explain Why'}
-        </button>
-      </div>
+        </span>
+      </button>
 
       {isExpanded && (
-        <div className="mt-3 border-t border-[#1e2d45] pt-3 animate-fade-in">
+        <div className="px-4 pb-4 border-t border-[#1e2d45] pt-3 animate-fade-in">
           {loadingExplain ? (
             <div className="space-y-2 animate-pulse py-1">
               <div className="h-3.5 bg-[#1a2234] rounded w-5/6" />

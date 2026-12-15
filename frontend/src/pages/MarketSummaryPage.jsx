@@ -3,11 +3,12 @@ import { supabase } from '../supabaseClient'
 import { API_BASE_URL as API_URL } from '../config'
 import { fetchWithTimeout } from '../utils/api'
 import { useNavigate } from 'react-router-dom'
-import { 
+import {
   TrendingUp, TrendingDown, Activity, Sparkles, RefreshCw, 
   BarChart3, Zap, ShieldAlert, ArrowUpRight, ArrowDownRight, 
   CheckCircle2, Compass, Layers, PieChart, Info, Globe2
 } from 'lucide-react'
+import { PAGE_CONTAINER_CLASS } from '../components/ui/Primitives'
 
 export default function MarketSummaryPage() {
   const [data, setData] = useState(null)
@@ -142,7 +143,7 @@ export default function MarketSummaryPage() {
   ]
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-16 space-y-8 text-white">
+    <div className={`${PAGE_CONTAINER_CLASS} pt-6 pb-16 space-y-8 text-white`}>
       {/* Header Banner */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0d1527] via-[#111c33] to-[#0c182b] border border-[#1e2d45] p-6 sm:p-8 shadow-2xl">
         <div className="absolute -right-12 -top-12 w-64 h-64 bg-[#00d4a8]/10 rounded-full blur-3xl pointer-events-none"></div>

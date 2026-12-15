@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient'
 import { fetchWithTimeout } from '../utils/api'
 import { API_BASE_URL as API_URL } from '../config'
 import AIDisclaimer from '../components/AIDisclaimer'
+import { PAGE_CONTAINER_CLASS } from '../components/ui/Primitives'
 
 export default function ScreenerPage({ onSelectTicker }) {
   const navigate = useNavigate()
@@ -119,7 +120,7 @@ export default function ScreenerPage({ onSelectTicker }) {
   })
 
   return (
-    <div className="max-w-6xl mx-auto px-4 pb-12 space-y-8 text-white">
+    <div className={`${PAGE_CONTAINER_CLASS} pt-6 pb-16 space-y-8 text-white`}>
       {/* Header */}
       <div className="flex items-center gap-3">
         <div className="p-2.5 bg-[#00d4a8]/10 rounded-xl text-[#00d4a8] border border-[#00d4a8]/20">

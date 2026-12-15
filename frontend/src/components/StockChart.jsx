@@ -224,7 +224,7 @@ export default function StockChart({ chartData, isUp }) {
 
 
   return (
-    <div className="space-y-4 w-full min-w-0 bg-[#0a0f1e]/40 border border-[#1e2d45] rounded-2xl p-4 shadow-xl">
+    <div className="space-y-4 w-full min-w-0 bg-[#0d1424]/70 border border-[#1e2d45] rounded-xl p-4">
       {/* Chart Toolbar Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#1e2d45]">
         
@@ -334,7 +334,7 @@ export default function StockChart({ chartData, isUp }) {
             <XAxis 
               dataKey="date" 
               stroke="#475569" 
-              fontSize={10}
+              fontSize={11}
               tickLine={false}
               axisLine={false}
               dy={10}
@@ -344,7 +344,7 @@ export default function StockChart({ chartData, isUp }) {
                 return date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric' })
               }}
             />
-            <YAxis stroke="#475569" fontSize={10} tickLine={false} axisLine={false} domain={yDomain} tickFormatter={formatYAxis} orientation="right" />
+            <YAxis stroke="#475569" fontSize={11} tickLine={false} axisLine={false} domain={yDomain} tickFormatter={formatYAxis} orientation="right" />
             <Tooltip content={<ChartTooltip isIntraday={isIntraday} indicators={indicators} />} cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }} />
 
             {/* Price Layer: Candlestick or Area Line */}
@@ -373,7 +373,7 @@ export default function StockChart({ chartData, isUp }) {
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={formattedData} margin={{ top: 5, right: 5, left: 10, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.02)" vertical={false} />
-              <YAxis domain={[0, 100]} ticks={[30, 70]} stroke="#475569" fontSize={9} orientation="right" />
+              <YAxis domain={[0, 100]} ticks={[30, 70]} stroke="#475569" fontSize={11} orientation="right" />
               <Line type="monotone" dataKey="rsi" stroke="#ec4899" strokeWidth={2} dot={false} />
             </ComposedChart>
           </ResponsiveContainer>
@@ -389,7 +389,7 @@ export default function StockChart({ chartData, isUp }) {
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={formattedData} margin={{ top: 5, right: 5, left: 10, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.02)" vertical={false} />
-              <YAxis stroke="#475569" fontSize={9} orientation="right" />
+              <YAxis stroke="#475569" fontSize={11} orientation="right" />
               <Bar dataKey="macdHist" fill="#00d4a8" opacity={0.7} />
               <Line type="monotone" dataKey="macd" stroke="#3b82f6" strokeWidth={2} dot={false} />
               <Line type="monotone" dataKey="macdSignal" stroke="#f59e0b" strokeWidth={2} dot={false} />

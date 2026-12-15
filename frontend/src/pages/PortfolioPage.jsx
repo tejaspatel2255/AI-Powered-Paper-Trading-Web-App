@@ -11,6 +11,7 @@ import ShareCardModal from '../components/ShareCardModal'
 import AIPortfolioAuditModal from '../components/AIPortfolioAuditModal'
 import { fetchWithTimeout } from '../utils/api'
 import { useFeedback } from '../context/FeedbackContext'
+import { PAGE_CONTAINER_CLASS } from '../components/ui/Primitives'
 
 export default function PortfolioPage({ onSelectTicker }) {
   const { getToken, user } = useAuth()
@@ -177,7 +178,7 @@ export default function PortfolioPage({ onSelectTicker }) {
   }, [user])
 
   return (
-    <div className="max-w-6xl mx-auto px-4 pb-12 space-y-8 text-white">
+    <div className={`${PAGE_CONTAINER_CLASS} pt-6 pb-16 space-y-8 text-white`}>
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">

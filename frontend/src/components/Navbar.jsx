@@ -5,6 +5,7 @@ import { LogOut, User, Bell, X, Menu, ChevronDown, Download, Trash2 } from 'luci
 import { API_BASE_URL } from '../config'
 import { fetchWithTimeout } from '../utils/api'
 import { useFeedback } from '../context/FeedbackContext'
+import { PAGE_CONTAINER_CLASS } from './ui/Primitives'
 
 // Primary nav (always visible on desktop)
 const PRIMARY_TABS = [
@@ -191,7 +192,7 @@ export default function Navbar({ activeTab, setActiveTab }) {
   const NavBtn = ({ id, label }) => (
     <button
       onClick={() => go(id)}
-      className={`px-3 py-1.5 text-sm font-medium transition-all rounded-none cursor-pointer flex-shrink-0 ${
+      className={`px-2 xl:px-3 py-1.5 text-sm font-medium transition-all rounded-none cursor-pointer flex-shrink-0 ${
         activeTab === id
           ? 'text-[#00d4a8] border-b-2 border-[#00d4a8]'
           : 'text-[#94a3b8] hover:text-[#f1f5f9]'
@@ -202,8 +203,8 @@ export default function Navbar({ activeTab, setActiveTab }) {
   )
 
   return (
-    <nav className="sticky top-0 z-50 bg-[#0a0f1e]/95 backdrop-blur-md border-b border-[#1e2d45] px-4 md:px-6 py-3 mb-6">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+    <nav className="sticky top-0 z-50 bg-[#0a0f1e]/95 backdrop-blur-md border-b border-[#1e2d45] py-3">
+      <div className={`${PAGE_CONTAINER_CLASS} flex items-center justify-between gap-2 xl:gap-4`}>
 
         {/* Logo */}
         <div
@@ -212,21 +213,21 @@ export default function Navbar({ activeTab, setActiveTab }) {
         >
           <img src="/stocksensei_logo.png" alt="StockSensei" className="h-9 w-9 object-contain" />
           <span className="font-bold text-xl text-[#00d4a8] tracking-tight hidden sm:block">StockSensei</span>
-          <span className="bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 text-[10px] px-2 py-0.5 rounded-md font-medium hidden md:inline-block">
+          <span className="bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 text-[11px] px-2 py-0.5 rounded-md font-medium hidden xl:inline-block">
             NSE/BSE
           </span>
         </div>
 
         {/* Desktop primary tabs */}
         {user && (
-          <div className="hidden lg:flex items-center gap-0.5">
+          <div className="hidden lg:flex items-center gap-0.5 min-w-0">
             {PRIMARY_TABS.map(t => <NavBtn key={t.id} {...t} />)}
 
             {/* More dropdown */}
             <div className="relative" ref={moreRef}>
               <button
                 onClick={() => setShowMore(!showMore)}
-                className={`px-3 py-1.5 text-sm font-medium transition-all rounded-none cursor-pointer flex items-center gap-1 flex-shrink-0 ${
+                className={`px-2 xl:px-3 py-1.5 text-sm font-medium transition-all rounded-none cursor-pointer flex items-center gap-1 flex-shrink-0 ${
                   isSecondaryActive
                     ? 'text-[#00d4a8] border-b-2 border-[#00d4a8]'
                     : 'text-[#94a3b8] hover:text-[#f1f5f9]'
@@ -310,12 +311,12 @@ export default function Navbar({ activeTab, setActiveTab }) {
               <button
                 type="button"
                 onClick={() => setShowAccount(!showAccount)}
-                className="hidden sm:flex items-center gap-1.5 bg-[#1a2234] hover:bg-[#1e2d45] border border-[#1e2d45] px-3 py-1.5 rounded-lg text-xs cursor-pointer transition-colors"
+                className="hidden sm:flex items-center gap-1.5 bg-[#1a2234] hover:bg-[#1e2d45] border border-[#1e2d45] px-2.5 xl:px-3 py-1.5 rounded-lg text-xs cursor-pointer transition-colors max-w-[140px]"
                 aria-expanded={showAccount}
               >
-                <User size={13} className="text-[#00d4a8]" />
-                <span className="text-[#f1f5f9] font-medium">{username}</span>
-                <ChevronDown size={12} className="text-[#94a3b8]" />
+                <User size={13} className="text-[#00d4a8] shrink-0" />
+                <span className="text-[#f1f5f9] font-medium truncate">{username}</span>
+                <ChevronDown size={12} className="text-[#94a3b8] shrink-0" />
               </button>
 
               {showAccount && (
@@ -341,10 +342,10 @@ export default function Navbar({ activeTab, setActiveTab }) {
             {/* Logout */}
             <button
               onClick={signOut}
-              className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium text-[#ff4757] hover:text-[#ff6b7a] cursor-pointer transition-colors"
+              className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium text-[#ff4757] hover:text-[#ff6b7a] cursor-pointer transition-colors shrink-0"
             >
               <LogOut size={14} />
-              <span className="hidden sm:inline">Logout</span>
+              <span className="hidden xl:inline">Logout</span>
             </button>
 
             {/* Mobile hamburger */}

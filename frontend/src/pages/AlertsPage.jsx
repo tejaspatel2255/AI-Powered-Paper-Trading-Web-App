@@ -4,6 +4,7 @@ import { Bell, Trash2, Loader2, Volume2, VolumeX, CheckCircle, ArrowUpRight, Arr
 import { API_BASE_URL } from '../config'
 import { fetchWithTimeout } from '../utils/api'
 import { useWebSocketPrices } from '../hooks/useWebSocketPrices'
+import { PAGE_CONTAINER_CLASS } from '../components/ui/Primitives'
 
 export default function AlertsPage() {
   const [ticker, setTicker] = useState('')
@@ -243,7 +244,7 @@ export default function AlertsPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 pb-12 space-y-6 relative">
+    <div className={`${PAGE_CONTAINER_CLASS} pt-6 pb-16 space-y-6 relative`}>
       {/* Toast Notification */}
       {toast && (
         <div className={`fixed bottom-6 right-6 px-5 py-3 rounded-xl shadow-2xl z-50 text-sm font-semibold animate-fade-in text-white ${
