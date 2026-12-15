@@ -46,12 +46,20 @@ def refresh_stock_signals(
             row = {
                 "ticker": ticker,
                 "signal": res.get("signal", "HOLD"),
-                "confidence": round(float(res.get("confidence", 50.0)), 2),
+                "confidence": round(float(res.get("model_probability", res.get("confidence", 50.0))), 2),
+                "model_probability": round(float(res.get("model_probability", res.get("confidence", 50.0))), 2),
                 "validation_accuracy": (
                     round(float(res["validation_accuracy"]), 2)
                     if res.get("validation_accuracy") is not None
                     else None
                 ),
+                "majority_baseline": (
+                    round(float(res["majority_baseline"]), 2)
+                    if res.get("majority_baseline") is not None
+                    else None
+                ),
+                "validation_samples": int(res.get("validation_samples", 0) or 0),
+                "low_confidence": bool(res.get("low_confidence", False)),
                 "model_note": str(res.get("model_note", ""))[:500],
                 "computed_at": datetime.now(market_data.IST).isoformat(),
             }
