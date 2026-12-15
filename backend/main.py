@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import asyncio
 from contextlib import asynccontextmanager
@@ -25,6 +26,7 @@ from database import supabase, get_user_supabase
 from auth import get_current_user
 from ai_engine import train_and_predict_signal
 import market_data
+import price_service
 
 
 def is_challenge_active(ch_info: dict) -> bool:
@@ -210,24 +212,15 @@ _ws_shared_prices: Dict[str, Dict[str, Any]] = {}
 _ws_price_worker_task: Optional[asyncio.Task] = None
 
 def fetch_batch_prices(tickers: List[str]) -> Dict[str, float]:
-    """Fetch latest traded prices for multiple tickers in a single yf.download batch call."""
+    """Fetch latest traded prices for multiple tickers in one batch via price_service."""
     if not tickers:
         return {}
-    is_open = market_data.get_market_status()["open"]
-    period, interval = ("1d", "1m") if is_open else ("5d", "1d")
-    price_data = yf.download(tickers, period=period, interval=interval, progress=False)
-    if (price_data is None or price_data.empty) and is_open:
-        price_data = yf.download(tickers, period="5d", interval="1d", progress=False)
-    if price_data is None or price_data.empty:
-        return {}
-
-    prices: Dict[str, float] = {}
-    for ticker in tickers:
-        try:
-            prices[ticker] = extract_live_price(price_data, ticker)
-        except Exception:
-            continue
-    return prices
+    quotes = price_service.get_quotes(tickers)
+    return {
+        t: float(q["price"])
+        for t, q in quotes.items()
+        if q is not None and q.get("price") is not None
+    }
 
 
 async def _price_stream_worker():
@@ -521,65 +514,64 @@ def get_user_db(authorization: str = Header(None)) -> Any:
     return get_user_supabase(token)
 
 
-# Helper function to get current stock price securely using real market data
-def get_current_price(ticker: str) -> float:
+# Helper function to get current stock price securely via price_service
+def get_current_price(ticker: str, reject_stale: bool = False) -> float:
     norm_ticker = normalize_ticker(ticker)
-    m_status = market_data.get_market_status()
-    ttl = 30 if m_status["open"] else 300
-    cache_key = f"price_{norm_ticker}"
-    cached_price = get_cached(cache_key, duration_seconds=ttl)
-    if cached_price is not None:
-        return cached_price
-
-    price_found = None
     try:
-        # Use market_data.fetch_history with auto_adjust=False
-        hist = market_data.fetch_history(norm_ticker, period="5d", interval="1d")
-        if not hist.empty:
-            val = hist['Close'].dropna()
-            if not val.empty and not pd.isna(val.iloc[-1]):
-                price_found = float(val.iloc[-1])
+        quote = price_service.get_quote(norm_ticker)
+    except price_service.TickerNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Unknown or delisted ticker '{norm_ticker}'."
+        ) from exc
+    except price_service.PriceUnavailableError as exc:
+        logger.warning(f"Error fetching live price for {norm_ticker}: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live market price unavailable. Please try again shortly."
+        ) from exc
 
-        # If market open, check 1m intraday for latest traded price
-        if m_status["open"]:
-            try:
-                m1 = market_data.fetch_history(norm_ticker, period="1d", interval="1m")
-                if not m1.empty and not m1['Close'].dropna().empty:
-                    price_found = float(m1['Close'].dropna().iloc[-1])
-            except Exception:
-                pass
-
-        # Fallback to fast_info or info if history was temporarily blocked
-        if price_found is None:
-            stock = yf.Ticker(norm_ticker)
-            if hasattr(stock, 'fast_info') and 'last_price' in stock.fast_info:
-                p = float(stock.fast_info['last_price'])
-                if not pd.isna(p):
-                    price_found = p
-            if price_found is None:
-                info = stock.info or {}
-                p = info.get("regularMarketPrice") or info.get("currentPrice") or info.get("navPrice")
-                if p and not pd.isna(p):
-                    price_found = float(p)
-    except Exception as e:
-        logger.warning(f"Error fetching live price for {norm_ticker}: {e}")
-
-    if price_found is not None:
-        set_cached(cache_key, price_found)
-        return price_found
-
-    raise HTTPException(
-        status_code=503,
-        detail="Live market price unavailable. Please try again shortly."
-    )
+    if reject_stale and quote.get("is_stale"):
+        raise price_service.StalePriceError(
+            "Live market price is stale. Trading is paused until fresh market data is available."
+        )
+    return float(quote["price"])
 
 
-# Helper to normalize Indian stock tickers
+_NON_INDIAN_TICKERS = {
+    "SPY", "AAPL", "MSFT", "GOOGL", "GOOG", "TSLA", "AMZN", "META",
+    "NVDA", "NFLX", "QQQ", "DIA", "AMD", "INTC", "BABA", "UBER",
+}
+_TICKER_BASE_RE = re.compile(r"^[A-Z0-9&\-]{1,20}$")
+
+
+# Helper to validate and normalize NSE (.NS) / BSE (.BO) stock tickers
 def normalize_ticker(ticker: str) -> str:
-    ticker = ticker.strip().upper()
-    if not ("." in ticker) and ticker not in ["SPY", "AAPL", "MSFT", "GOOGL", "TSLA"]:
-        return f"{ticker}.NS"
-    return ticker
+    raw = (ticker or "").strip().upper()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Ticker symbol is required.")
+
+    if "." in raw:
+        base, suffix = raw.rsplit(".", 1)
+        if suffix not in ("NS", "BO"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Only NSE (.NS) and BSE (.BO) Indian stocks are supported. '{raw}' is not allowed."
+            )
+    else:
+        if raw in _NON_INDIAN_TICKERS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Only NSE (.NS) and BSE (.BO) Indian stocks are supported. '{raw}' is not in the allowed NSE/BSE universe."
+            )
+        base, suffix = raw, "NS"
+
+    if not _TICKER_BASE_RE.match(base):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid NSE/BSE ticker format: '{raw}'. Must match ^[A-Z0-9&\\-]{{1,20}}$."
+        )
+    return f"{base}.{suffix}"
 
 def extract_live_price(price_data: pd.DataFrame, ticker: str, column: str = "Close") -> float:
     if price_data.empty or column not in price_data.columns:
@@ -882,26 +874,48 @@ def get_portfolio(user_id: str = Depends(get_user_id), db: Client = Depends(get_
     holdings_res = db.table("holdings").select("*").eq("portfolio_id", portfolio_id).execute()
     holdings = holdings_res.data or []
     
+    tickers = [h["ticker"] for h in holdings]
+    quotes = price_service.get_quotes(tickers) if tickers else {}
+
     updated_holdings = []
     total_invested_value = 0.0
     total_current_value = 0.0
+    partial = False
+    has_stale = False
     
     for holding in holdings:
         ticker = holding["ticker"]
         qty = float(holding["quantity"])
         avg_price = float(holding["avg_buy_price"])
-        
-        try:
-            curr_price = get_current_price(ticker)
-        except Exception:
-            curr_price = avg_price
-            
         invested = qty * avg_price
+        total_invested_value += invested
+
+        quote = quotes.get(ticker)
+        if quote is None or quote.get("price") is None:
+            partial = True
+            updated_holdings.append({
+                "id": holding["id"],
+                "ticker": ticker,
+                "quantity": qty,
+                "avgBuyPrice": avg_price,
+                "currentPrice": None,
+                "priceAvailable": False,
+                "is_stale": False,
+                "as_of": None,
+                "investedValue": round(invested, 2),
+                "currentValue": None,
+                "pnl": None,
+                "pnlPercent": None,
+            })
+            continue
+
+        curr_price = float(quote["price"])
+        is_stale = bool(quote.get("is_stale", False))
+        if is_stale:
+            has_stale = True
         current_value = qty * curr_price
         pnl = current_value - invested
         pnl_percent = (pnl / invested * 100) if invested > 0 else 0.0
-        
-        total_invested_value += invested
         total_current_value += current_value
         
         updated_holdings.append({
@@ -910,6 +924,9 @@ def get_portfolio(user_id: str = Depends(get_user_id), db: Client = Depends(get_
             "quantity": qty,
             "avgBuyPrice": avg_price,
             "currentPrice": round(curr_price, 2),
+            "priceAvailable": True,
+            "is_stale": is_stale,
+            "as_of": quote.get("as_of"),
             "investedValue": round(invested, 2),
             "currentValue": round(current_value, 2),
             "pnl": round(pnl, 2),
@@ -928,8 +945,50 @@ def get_portfolio(user_id: str = Depends(get_user_id), db: Client = Depends(get_
         "portfolioValue": round(portfolio_value, 2),
         "totalPnl": round(total_pnl, 2),
         "totalPnlPercent": round(total_pnl_percent, 2),
+        "partial": partial,
+        "has_stale": has_stale,
         "holdings": updated_holdings
     }
+
+
+def _ensure_market_open_for_trading():
+    allow_offhours = os.getenv("ALLOW_OFFHOURS_TRADING", "false").strip().lower() == "true"
+    if allow_offhours:
+        return
+    m_status = market_data.get_market_status()
+    if not m_status.get("open", False):
+        session = m_status.get("session", "closed")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Market is currently {session}. Trading is allowed only during NSE/BSE market hours (09:15–15:30 IST, Mon–Fri, excluding holidays).",
+            headers={"X-Debug-Rejected-By": "market_hours_check"},
+        )
+
+
+def _fetch_trade_price(norm_ticker: str) -> float:
+    try:
+        try:
+            return float(get_current_price(norm_ticker, reject_stale=True))
+        except TypeError:
+            return float(get_current_price(norm_ticker))
+    except price_service.StalePriceError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+    except HTTPException as http_exc:
+        if http_exc.status_code == status.HTTP_404_NOT_FOUND:
+            raise
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live market price unavailable. Please try again shortly.",
+        ) from http_exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live market price unavailable. Please try again shortly.",
+        ) from exc
+
 
 # 4. EXECUTE TRADE: Buy or Sell stocks at current price
 @app.post("/api/trade")
@@ -937,24 +996,29 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     norm_ticker = normalize_ticker(trade.ticker)
     trade_type = trade.trade_type.strip().upper()
     qty = trade.quantity
-    
+
+    if qty <= 0 or not float(qty).is_integer():
+        print(f"[TRADE_VALIDATION_REJECTED] check=request_validation user_id={user_id} ticker={norm_ticker} reason=non_integer_quantity")
+        raise HTTPException(
+            status_code=400,
+            detail="Quantity must be a positive whole integer (fractional shares are not supported).",
+            headers={"X-Debug-Rejected-By": "request_validation"},
+        )
+    qty = int(qty)
+
     if trade_type not in ["BUY", "SELL"]:
         print(f"[TRADE_VALIDATION_REJECTED] check=request_validation user_id={user_id} ticker={norm_ticker} reason=invalid_trade_type")
         raise HTTPException(status_code=400, detail="Invalid trade_type.", headers={"X-Debug-Rejected-By": "request_validation"})
-        
+
+    _ensure_market_open_for_trading()
+
     # Rate limit check (using user-scoped key) - checks if user ALREADY exceeded limit (20 req/min)
     client_ip = getattr(getattr(request, 'client', None), 'host', '127.0.0.1')
     rate_key = f"{user_id}:{client_ip}"
     endpoint = f"/api/trade/{trade_type.lower()}"
     rate_limiter.check_limit(rate_key, endpoint, limit=20)
-        
-    try:
-        price = get_current_price(norm_ticker)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Live market price unavailable. Please try again shortly."
-        )
+
+    price = _fetch_trade_price(norm_ticker)
     total_cost = price * qty
     
     portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
@@ -1160,6 +1224,7 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
 @app.post("/api/trade/exit")
 def exit_trade(req: ExitTradeRequest, request: Request, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     norm_ticker = normalize_ticker(req.ticker)
+    _ensure_market_open_for_trading()
 
     # Rate limit check (same user-scoped 20 req/min limit as /api/trade)
     client_ip = getattr(getattr(request, 'client', None), 'host', '127.0.0.1')
@@ -1182,14 +1247,8 @@ def exit_trade(req: ExitTradeRequest, request: Request, user_id: str = Depends(g
     if not holding.data or len(holding.data) == 0:
         raise HTTPException(status_code=404, detail="No holding found for this ticker")
 
-    # Step 2 — Fetch current live price (strict, no fallback, same rule as /api/trade)
-    try:
-        current_price = get_current_price(norm_ticker)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Live market price unavailable. Please try again shortly."
-        )
+    # Step 2 — Fetch current live price (strict, rejects stale prices)
+    current_price = _fetch_trade_price(norm_ticker)
 
     # Record rate limit hit only after validation and live price lookup succeed
     rate_limiter.record_hit(rate_key, endpoint)
@@ -1316,25 +1375,16 @@ def get_leaderboard(response: Response):
             
         unique_tickers = list(set([h["ticker"] for h in all_holdings]))
         
-        current_prices = {}
-        if unique_tickers:
-            try:
-                data = yf.download(unique_tickers, period="1d", interval="1m", progress=False)
-                if not data.empty:
-                    for ticker in unique_tickers:
-                        try:
-                            current_prices[ticker] = extract_live_price(data, ticker)
-                        except Exception:
-                            pass
-            except Exception as ex:
-                print(f"Batch price download failed: {ex}")
-                
-            for ticker in unique_tickers:
-                if ticker not in current_prices or pd.isna(current_prices[ticker]):
-                    try:
-                        current_prices[ticker] = get_current_price(ticker)
-                    except Exception:
-                        current_prices[ticker] = 0.0
+        quotes_map = price_service.get_quotes(unique_tickers) if unique_tickers else {}
+        resolved_prices: Dict[str, dict] = {}
+        for ticker in unique_tickers:
+            q = quotes_map.get(ticker)
+            if q is not None and q.get("price") is not None:
+                resolved_prices[ticker] = q
+            else:
+                last_q = price_service.get_last_known_quote(ticker)
+                if last_q is not None and last_q.get("price") is not None:
+                    resolved_prices[ticker] = last_q
 
         followers_counts = {}
         try:
@@ -1353,29 +1403,55 @@ def get_leaderboard(response: Response):
             
             holdings_value = 0.0
             holdings_list = portfolio_holdings.get(p_id, [])
+            valuation_unavailable = False
+            is_stale = False
+
             for h in holdings_list:
                 ticker = h["ticker"]
                 qty = float(h["quantity"])
-                price = current_prices.get(ticker, 0.0)
-                holdings_value += qty * price
-                
-            total_value = cash + holdings_value
-            return_pct = ((total_value - 1000000.00) / 1000000.00) * 100
-            
+                q = resolved_prices.get(ticker)
+                if q is None or q.get("price") is None:
+                    valuation_unavailable = True
+                    is_stale = True
+                    break
+                if q.get("is_stale"):
+                    is_stale = True
+                holdings_value += qty * float(q["price"])
+
             username = profiles.get(u_id) or "Anonymous Trader"
             followers_cnt = followers_counts.get(u_id, 0)
+
+            if valuation_unavailable:
+                leaderboard_data.append({
+                    "id": u_id,
+                    "username": username,
+                    "portfolioValue": None,
+                    "totalReturnPercent": None,
+                    "cash": round(cash, 2),
+                    "holdingsValue": None,
+                    "followersCount": followers_cnt,
+                    "is_stale": True,
+                    "valuation_unavailable": True,
+                })
+            else:
+                total_value = cash + holdings_value
+                return_pct = ((total_value - 1000000.00) / 1000000.00) * 100
+                leaderboard_data.append({
+                    "id": u_id,
+                    "username": username,
+                    "portfolioValue": round(total_value, 2),
+                    "totalReturnPercent": round(return_pct, 2),
+                    "cash": round(cash, 2),
+                    "holdingsValue": round(holdings_value, 2),
+                    "followersCount": followers_cnt,
+                    "is_stale": is_stale,
+                    "valuation_unavailable": False,
+                })
             
-            leaderboard_data.append({
-                "id": u_id,
-                "username": username,
-                "portfolioValue": round(total_value, 2),
-                "totalReturnPercent": round(return_pct, 2),
-                "cash": round(cash, 2),
-                "holdingsValue": round(holdings_value, 2),
-                "followersCount": followers_cnt
-            })
-            
-        leaderboard_data.sort(key=lambda x: x["totalReturnPercent"], reverse=True)
+        leaderboard_data.sort(
+            key=lambda x: (x["totalReturnPercent"] is not None, x["totalReturnPercent"] if x["totalReturnPercent"] is not None else float("-inf")),
+            reverse=True,
+        )
         for idx, entry in enumerate(leaderboard_data):
             entry["rank"] = idx + 1
             
@@ -1560,35 +1636,41 @@ def get_watchlist(user_id: str = Depends(get_user_id), db: Client = Depends(get_
             return []
 
         tickers = [item["ticker"] for item in items]
-        current_prices = {}
+        quotes_map = price_service.get_quotes(tickers) if tickers else {}
         change_percents = {}
-        
+
         import socket
-        original_timeout = socket.getdefaulttimeout()
-        try:
-            socket.setdefaulttimeout(5.0)
-            price_data = yf.download(tickers, period="1d", interval="1m", progress=False)
-            if not price_data.empty:
-                for ticker in tickers:
-                    try:
-                        current_prices[ticker] = extract_live_price(price_data, ticker, "Close")
+        if quotes_map and any(q is not None for q in quotes_map.values()):
+            # Optional best-effort change% via 5d batch if needed; never invent 0.0 for missing price
+            original_timeout = socket.getdefaulttimeout()
+            try:
+                socket.setdefaulttimeout(5.0)
+                price_data = yf.download(tickers, period="5d", interval="1d", progress=False)
+                if price_data is not None and not price_data.empty:
+                    for ticker in tickers:
                         try:
-                            prev_close = extract_first_price(price_data, ticker, "Open")
+                            cp = quotes_map.get(ticker, {}).get("price") if quotes_map.get(ticker) else None
+                            if cp is not None:
+                                close_col = price_data["Close"]
+                                series = close_col.dropna() if isinstance(close_col, pd.Series) else close_col[ticker].dropna()
+                                if len(series) >= 2:
+                                    prev_close = float(series.iloc[-2])
+                                    if prev_close != 0:
+                                        change_percents[ticker] = ((cp - prev_close) / prev_close) * 100
                         except Exception:
-                            prev_close = extract_first_price(price_data, ticker, "Close")
-                        change_percents[ticker] = ((current_prices[ticker] - prev_close) / prev_close * 100) if prev_close != 0 else 0
-                    except Exception:
-                        pass
-        except Exception as ex:
-            print(f"Watchlist live price fetch failed: {ex}")
-        finally:
-            socket.setdefaulttimeout(original_timeout)
+                            pass
+            except Exception as ex:
+                print(f"Watchlist change% fetch warning: {ex}")
+            finally:
+                socket.setdefaulttimeout(original_timeout)
             
         enriched = []
         for item in items:
             ticker = item["ticker"]
-            current_price = current_prices.get(ticker, 0.0)
-            change_pct = change_percents.get(ticker, 0.0)
+            quote = quotes_map.get(ticker)
+            price_available = quote is not None and quote.get("price") is not None
+            current_price = round(float(quote["price"]), 2) if price_available else None
+            change_pct = round(change_percents[ticker], 2) if (price_available and ticker in change_percents) else None
             
             signal = "HOLD"
             original_timeout_sig = socket.getdefaulttimeout()
@@ -1604,8 +1686,11 @@ def get_watchlist(user_id: str = Depends(get_user_id), db: Client = Depends(get_
             enriched.append({
                 "ticker": ticker,
                 "company_name": item.get("company_name", ticker),
-                "current_price": round(current_price, 2),
-                "change_percent": round(change_pct, 2),
+                "current_price": current_price,
+                "price_available": price_available,
+                "is_stale": bool(quote.get("is_stale", False)) if price_available else False,
+                "as_of": quote.get("as_of") if price_available else None,
+                "change_percent": change_pct,
                 "signal": signal,
                 "added_at": item.get("added_at", "")
             })
@@ -1654,31 +1739,21 @@ def get_portfolio_analytics(user_id: str = Depends(get_user_id), db: Client = De
         holdings_list = []
         
         holdings_tickers = [h["ticker"] for h in holdings]
-        current_prices = {}
-        
-        if holdings_tickers:
-            try:
-                price_data = yf.download(holdings_tickers, period="5d", progress=False)
-                for ticker in holdings_tickers:
-                    try:
-                        current_prices[ticker] = extract_live_price(price_data, ticker)
-                    except Exception:
-                        current_prices[ticker] = get_current_price(ticker)
-            except Exception:
-                for ticker in holdings_tickers:
-                    try:
-                        current_prices[ticker] = get_current_price(ticker)
-                    except Exception:
-                        current_prices[ticker] = 0.0
+        quotes_map = price_service.get_quotes(holdings_tickers) if holdings_tickers else {}
+        current_prices = {
+            t: float(q["price"])
+            for t, q in quotes_map.items()
+            if q is not None and q.get("price") is not None
+        }
                         
         for h in holdings:
             ticker = h["ticker"]
             qty = float(h["quantity"])
             avg_buy = float(h["avg_buy_price"])
             
-            curr_price = current_prices.get(ticker, avg_buy)
-            if curr_price == 0.0:
-                curr_price = avg_buy
+            curr_price = current_prices.get(ticker)
+            if curr_price is None:
+                continue
                 
             sec_info = SECTOR_MAP.get(ticker)
             sector = sec_info[0] if sec_info else "Other"
@@ -2490,31 +2565,17 @@ def get_portfolio_sharecard(user_id: str = Depends(get_user_id), db: Client = De
         
         if holdings:
             tickers = [h["ticker"] for h in holdings]
-            current_prices = {}
-            try:
-                price_data = yf.download(tickers, period="1d", interval="1m", progress=False)
-                if not price_data.empty:
-                    for ticker in tickers:
-                        try:
-                            current_prices[ticker] = extract_live_price(price_data, ticker)
-                        except Exception:
-                            pass
-            except Exception:
-                pass
+            quotes_map = price_service.get_quotes(tickers)
                 
             holdings_gains = []
             for h in holdings:
                 ticker = h["ticker"]
                 qty = float(h["quantity"])
                 avg_buy = float(h["avg_buy_price"])
-                
-                curr_price = current_prices.get(ticker)
-                if curr_price is None:
-                    try:
-                        curr_price = get_current_price(ticker)
-                    except Exception:
-                        curr_price = avg_buy
-                        
+                q = quotes_map.get(ticker)
+                if q is None or q.get("price") is None:
+                    continue
+                curr_price = float(q["price"])
                 current_value = qty * curr_price
                 total_holdings_value += current_value
                 
@@ -2631,24 +2692,16 @@ def get_following(user_id: str = Depends(get_user_id)):
                 holdings_map[p_id].append(h)
                 
         unique_tickers = list(set([h["ticker"] for holdings in holdings_map.values() for h in holdings]))
-        current_prices = {}
-        if unique_tickers:
-            try:
-                price_data = yf.download(unique_tickers, period="1d", interval="1m", progress=False)
-                if not price_data.empty:
-                    for ticker in unique_tickers:
-                        try:
-                            current_prices[ticker] = extract_live_price(price_data, ticker)
-                        except Exception:
-                            pass
-            except Exception:
-                pass
-            for ticker in unique_tickers:
-                if ticker not in current_prices:
-                    try:
-                        current_prices[ticker] = get_current_price(ticker)
-                    except Exception:
-                        current_prices[ticker] = 0.0
+        quotes_map = price_service.get_quotes(unique_tickers) if unique_tickers else {}
+        resolved_prices: Dict[str, dict] = {}
+        for ticker in unique_tickers:
+            q = quotes_map.get(ticker)
+            if q is not None and q.get("price") is not None:
+                resolved_prices[ticker] = q
+            else:
+                last_q = price_service.get_last_known_quote(ticker)
+                if last_q is not None and last_q.get("price") is not None:
+                    resolved_prices[ticker] = last_q
                         
         following_list = []
         for r in records:
@@ -2658,6 +2711,8 @@ def get_following(user_id: str = Depends(get_user_id)):
             
             total_value = 1000000.00
             cash = 1000000.00
+            valuation_unavailable = False
+            is_stale = False
             if portfolio_info:
                 cash = float(portfolio_info["cash"])
                 p_id = portfolio_info["id"]
@@ -2665,17 +2720,25 @@ def get_following(user_id: str = Depends(get_user_id)):
                 for h in holdings_map.get(p_id, []):
                     ticker = h["ticker"]
                     qty = float(h["quantity"])
-                    price = current_prices.get(ticker, 0.0)
-                    holdings_val += qty * price
-                total_value = cash + holdings_val
+                    q = resolved_prices.get(ticker)
+                    if q is None or q.get("price") is None:
+                        valuation_unavailable = True
+                        is_stale = True
+                        break
+                    if q.get("is_stale"):
+                        is_stale = True
+                    holdings_val += qty * float(q["price"])
+                total_value = (cash + holdings_val) if not valuation_unavailable else None
                 
-            return_percent = ((total_value - 1000000.00) / 1000000.00) * 100
+            return_percent = (((total_value - 1000000.00) / 1000000.00) * 100) if total_value is not None else None
             
             following_list.append({
                 "leader_id": leader_id,
                 "full_name": full_name,
-                "return_percent": round(return_percent, 2),
-                "total_value": round(total_value, 2),
+                "return_percent": round(return_percent, 2) if return_percent is not None else None,
+                "total_value": round(total_value, 2) if total_value is not None else None,
+                "is_stale": is_stale,
+                "valuation_unavailable": valuation_unavailable,
                 "is_active": r.get("is_active", True),
                 "followed_since": r.get("created_at", "")
             })
@@ -2719,31 +2782,36 @@ def get_screener(
     else:
         screener_results = []
         try:
-            df = yf.download(all_tickers, period="5d", progress=False)
-            
+            quotes_map = price_service.get_quotes(all_tickers)
+            has_any_quote = any(q is not None and q.get("price") is not None for q in quotes_map.values())
+            df = yf.download(all_tickers, period="5d", progress=False) if has_any_quote else pd.DataFrame()
+
             for ticker in all_tickers:
                 try:
-                    try:
-                        current_price = extract_live_price(df, ticker)
-                        close_df = df['Close']
-                        if isinstance(close_df, pd.Series):
-                            series = close_df.dropna()
-                        else:
-                            series = close_df[ticker].dropna()
-                    except Exception:
+                    q = quotes_map.get(ticker)
+                    if q is None or q.get("price") is None:
                         continue
-                        
-                    prev_price = float(series.iloc[-2]) if len(series) > 1 else current_price
-                    change_percent = ((current_price - prev_price) / prev_price) * 100
-                    
+                    current_price = float(q["price"])
+                    change_percent = 0.0
+                    if df is not None and not df.empty and "Close" in df.columns:
+                        try:
+                            close_df = df["Close"]
+                            series = close_df.dropna() if isinstance(close_df, pd.Series) else close_df[ticker].dropna()
+                            if len(series) > 1:
+                                prev_price = float(series.iloc[-2])
+                                if prev_price:
+                                    change_percent = ((current_price - prev_price) / prev_price) * 100
+                        except Exception:
+                            pass
+
                     sec_info = SECTOR_MAP.get(ticker, ("Unknown", ticker))
                     sector_name = sec_info[0]
                     company_name = sec_info[1]
-                    
+
                     sig_res = generate_signal(ticker)
                     sig = sig_res.get("signal", "HOLD")
                     conf = sig_res.get("confidence", 50.0)
-                    
+
                     screener_results.append({
                         "ticker": ticker,
                         "company_name": company_name,
@@ -2751,37 +2819,26 @@ def get_screener(
                         "current_price": round(current_price, 2),
                         "change_percent": round(change_percent, 2),
                         "signal": sig,
-                        "confidence": round(conf, 1)
+                        "confidence": round(conf, 1),
+                        "is_stale": bool(q.get("is_stale", False)),
+                        "as_of": q.get("as_of"),
                     })
                 except Exception as inner_e:
                     print(f"Screener error for {ticker}: {inner_e}")
                     continue
-            
+
             if screener_results:
                 set_cached("screener_data", screener_results)
         except Exception as e:
             print(f"Global screener download error: {e}")
-            
-    # Fallback to predefined high quality stock list if yfinance or cache failed
+
     if not screener_results:
-        screener_results = [
-            {"ticker": "RELIANCE.NS", "company_name": "Reliance Industries Ltd.", "sector": "Energy", "current_price": 2450.50, "change_percent": 1.25, "signal": "BUY", "confidence": 85.0},
-            {"ticker": "TCS.NS", "company_name": "Tata Consultancy Services Ltd.", "sector": "Technology", "current_price": 3210.20, "change_percent": -0.45, "signal": "HOLD", "confidence": 62.0},
-            {"ticker": "INFY.NS", "company_name": "Infosys Ltd.", "sector": "Technology", "current_price": 1420.80, "change_percent": 0.85, "signal": "BUY", "confidence": 78.0},
-            {"ticker": "HDFCBANK.NS", "company_name": "HDFC Bank Ltd.", "sector": "Financial Services", "current_price": 1560.40, "change_percent": 0.15, "signal": "BUY", "confidence": 80.0},
-            {"ticker": "ICICIBANK.NS", "company_name": "ICICI Bank Ltd.", "sector": "Financial Services", "current_price": 940.15, "change_percent": 1.10, "signal": "BUY", "confidence": 88.0},
-            {"ticker": "SBIN.NS", "company_name": "State Bank of India", "sector": "Financial Services", "current_price": 575.40, "change_percent": -1.05, "signal": "SELL", "confidence": 70.0},
-            {"ticker": "BHARTIARTL.NS", "company_name": "Bharti Airtel Ltd.", "sector": "Communication Services", "current_price": 850.30, "change_percent": 2.10, "signal": "BUY", "confidence": 92.0},
-            {"ticker": "TATAMOTORS.NS", "company_name": "Tata Motors Ltd.", "sector": "Consumer Cyclical", "current_price": 612.45, "change_percent": 1.80, "signal": "BUY", "confidence": 84.0},
-            {"ticker": "MARUTI.NS", "company_name": "Maruti Suzuki India Ltd.", "sector": "Consumer Cyclical", "current_price": 9620.00, "change_percent": -0.30, "signal": "HOLD", "confidence": 55.0},
-            {"ticker": "SUNPHARMA.NS", "company_name": "Sun Pharmaceutical Industries", "sector": "Healthcare", "current_price": 1130.00, "change_percent": 0.60, "signal": "BUY", "confidence": 76.0},
-            {"ticker": "ITC.NS", "company_name": "ITC Ltd.", "sector": "Consumer Defensive", "current_price": 435.20, "change_percent": 0.40, "signal": "HOLD", "confidence": 65.0},
-            {"ticker": "HINDUNILVR.NS", "company_name": "Hindustan Unilever Ltd.", "sector": "Consumer Defensive", "current_price": 2520.10, "change_percent": -0.80, "signal": "HOLD", "confidence": 58.0},
-            {"ticker": "LT.NS", "company_name": "Larsen & Toubro Ltd.", "sector": "Industrials", "current_price": 2650.00, "change_percent": 1.45, "signal": "BUY", "confidence": 81.0},
-            {"ticker": "AXISBANK.NS", "company_name": "Axis Bank Ltd.", "sector": "Financial Services", "current_price": 980.50, "change_percent": 0.90, "signal": "BUY", "confidence": 75.0},
-            {"ticker": "WIPRO.NS", "company_name": "Wipro Ltd.", "sector": "Technology", "current_price": 385.60, "change_percent": -1.20, "signal": "SELL", "confidence": 68.0}
-        ]
-            
+        return {
+            "available": False,
+            "reason": "Live market data unavailable. Please try again shortly.",
+            "results": [],
+        }
+
     filtered = screener_results
     if sector and sector.lower() != "all":
         filtered = [x for x in filtered if x["sector"].lower() == sector.lower()]
@@ -2795,8 +2852,11 @@ def get_screener(
         filtered = [x for x in filtered if x["change_percent"] >= min_change]
     if max_change is not None:
         filtered = [x for x in filtered if x["change_percent"] <= max_change]
-        
-    return filtered
+
+    return {
+        "available": True,
+        "results": filtered,
+    }
 
 # FEATURE 2: GET EARNINGS
 @app.get("/api/earnings")
@@ -3292,28 +3352,14 @@ def join_challenge(challenge_id: str, user_id: str = Depends(get_user_id), db: C
             holdings_value = 0.0
             if holdings:
                 tickers = [h["ticker"] for h in holdings]
-                current_prices = {}
-                try:
-                    price_data = yf.download(tickers, period="1d", interval="1m", progress=False)
-                    if not price_data.empty:
-                        for ticker in tickers:
-                            try:
-                                current_prices[ticker] = extract_live_price(price_data, ticker)
-                            except Exception:
-                                pass
-                except Exception:
-                    pass
+                quotes_map = price_service.get_quotes(tickers)
                 for h in holdings:
                     t = h["ticker"]
                     q = float(h["quantity"])
-                    avg = float(h["avg_buy_price"])
-                    p = current_prices.get(t)
-                    if p is None:
-                        try:
-                            p = get_current_price(t)
-                        except Exception:
-                            p = avg
-                    holdings_value += q * p
+                    quote = quotes_map.get(t) or price_service.get_last_known_quote(t)
+                    if quote is None or quote.get("price") is None:
+                        continue
+                    holdings_value += q * float(quote["price"])
             p_val = cash + holdings_value
             
         supabase.table("challenge_participants").insert({
@@ -3345,48 +3391,89 @@ def get_challenge_leaderboard(challenge_id: str):
         
         portfolios_res = supabase.table("portfolios").select("id, user_id, cash").in_("user_id", user_ids).execute()
         portfolios_map = {p["user_id"]: p for p in (portfolios_res.data or [])}
+
+        # Batch fetch holdings and prices across all challenge participants
+        all_p_ids = [p["id"] for p in portfolios_map.values()]
+        holdings_by_pid = {}
+        all_c_tickers = set()
+        if all_p_ids:
+            all_h_res = supabase.table("holdings").select("portfolio_id, ticker, quantity").in_("portfolio_id", all_p_ids).execute()
+            for h in (all_h_res.data or []):
+                holdings_by_pid.setdefault(h["portfolio_id"], []).append(h)
+                all_c_tickers.add(h["ticker"])
+
+        c_quotes = price_service.get_quotes(list(all_c_tickers)) if all_c_tickers else {}
+        c_resolved = {}
+        for t in all_c_tickers:
+            q = c_quotes.get(t)
+            if q is not None and q.get("price") is not None:
+                c_resolved[t] = q
+            else:
+                lq = price_service.get_last_known_quote(t)
+                if lq is not None and lq.get("price") is not None:
+                    c_resolved[t] = lq
         
         leaderboard = []
         for p in participants:
             u_id = p["user_id"]
             full_name = profiles_map.get(u_id, "Anonymous Trader")
             u_portfolio = portfolios_map.get(u_id)
-            curr_val = float(p["current_value"])
+            curr_val = float(p["current_value"]) if p.get("current_value") is not None else None
             start_val = float(p["starting_value"])
+            valuation_unavailable = False
+            is_stale = False
             
             if u_portfolio:
                 try:
                     cash = float(u_portfolio["cash"])
                     p_id = u_portfolio["id"]
-                    holdings_res = supabase.table("holdings").select("ticker, quantity, avg_buy_price").eq("portfolio_id", p_id).execute()
-                    holdings = holdings_res.data or []
+                    holdings = holdings_by_pid.get(p_id, [])
                     hold_val = 0.0
                     for h in holdings:
                         ticker = h["ticker"]
                         qty = float(h["quantity"])
-                        try:
-                            price = get_current_price(ticker)
-                        except Exception:
-                            price = float(h["avg_buy_price"])
-                        hold_val += qty * price
-                    curr_val = cash + hold_val
-                    ret_pct = ((curr_val - start_val) / start_val * 100) if start_val > 0 else 0.0
-                    supabase.table("challenge_participants").update({
-                        "current_value": curr_val,
-                        "return_percent": ret_pct
-                    }).eq("challenge_id", challenge_id).eq("user_id", u_id).execute()
+                        q = c_resolved.get(ticker)
+                        if q is None or q.get("price") is None:
+                            valuation_unavailable = True
+                            is_stale = True
+                            break
+                        if q.get("is_stale"):
+                            is_stale = True
+                        hold_val += qty * float(q["price"])
+                    if not valuation_unavailable:
+                        curr_val = cash + hold_val
+                        ret_pct = ((curr_val - start_val) / start_val * 100) if start_val > 0 else 0.0
+                        supabase.table("challenge_participants").update({
+                            "current_value": curr_val,
+                            "return_percent": ret_pct
+                        }).eq("challenge_id", challenge_id).eq("user_id", u_id).execute()
                 except Exception:
                     pass
                     
-            ret_pct = ((curr_val - start_val) / start_val * 100) if start_val > 0 else 0.0
-            leaderboard.append({
-                "user_id": u_id,
-                "full_name": full_name,
-                "return_percent": round(ret_pct, 2),
-                "current_value": round(curr_val, 2)
-            })
+            if valuation_unavailable or curr_val is None:
+                leaderboard.append({
+                    "user_id": u_id,
+                    "full_name": full_name,
+                    "return_percent": None,
+                    "current_value": None,
+                    "is_stale": True,
+                    "valuation_unavailable": True,
+                })
+            else:
+                ret_pct = ((curr_val - start_val) / start_val * 100) if start_val > 0 else 0.0
+                leaderboard.append({
+                    "user_id": u_id,
+                    "full_name": full_name,
+                    "return_percent": round(ret_pct, 2),
+                    "current_value": round(curr_val, 2),
+                    "is_stale": is_stale,
+                    "valuation_unavailable": False,
+                })
             
-        leaderboard.sort(key=lambda x: x["return_percent"], reverse=True)
+        leaderboard.sort(
+            key=lambda x: (x["return_percent"] is not None, x["return_percent"] if x["return_percent"] is not None else float("-inf")),
+            reverse=True,
+        )
         result = []
         for idx, entry in enumerate(leaderboard[:10]):
             result.append({
@@ -3394,6 +3481,8 @@ def get_challenge_leaderboard(challenge_id: str):
                 "full_name": entry["full_name"],
                 "return_percent": entry["return_percent"],
                 "current_value": entry["current_value"],
+                "is_stale": entry["is_stale"],
+                "valuation_unavailable": entry["valuation_unavailable"],
                 "user_id": entry["user_id"]
             })
         return result
@@ -3464,66 +3553,13 @@ def get_heatmap(user_id: str = Depends(get_user_id)):
         return result
     except Exception as e:
         print(f"Heatmap calculation error: {e}")
-        fallback_heatmap = {
-            "market_change": 0.42,
+        return {
+            "available": False,
+            "reason": "Live heatmap data unavailable. Please try again shortly.",
+            "market_change": None,
             "generated_at": datetime.now().strftime("%I:%M %p IST"),
-            "sectors": [
-                {
-                    "name": "Financial Services",
-                    "avg_change": 0.85,
-                    "stocks": [
-                        { "ticker": "SBIN.NS", "short_name": "SBIN", "change_percent": 1.18, "current_price": 845.20 },
-                        { "ticker": "HDFCBANK.NS", "short_name": "HDFCBANK", "change_percent": -0.94, "current_price": 1610.80 },
-                        { "ticker": "ICICIBANK.NS", "short_name": "ICICIBANK", "change_percent": 1.10, "current_price": 940.15 },
-                        { "ticker": "BAJFINANCE.NS", "short_name": "BAJFINANCE", "change_percent": 0.85, "current_price": 6890.50 },
-                        { "ticker": "AXISBANK.NS", "short_name": "AXISBANK", "change_percent": 0.90, "current_price": 980.50 },
-                        { "ticker": "KOTAKBANK.NS", "short_name": "KOTAKBANK", "change_percent": 0.45, "current_price": 1750.20 }
-                    ]
-                },
-                {
-                    "name": "Technology",
-                    "avg_change": -0.65,
-                    "stocks": [
-                        { "ticker": "INFY.NS", "short_name": "INFY", "change_percent": 0.56, "current_price": 1780.40 },
-                        { "ticker": "TCS.NS", "change_percent": -1.91, "short_name": "TCS", "current_price": 4120.10 },
-                        { "ticker": "HCLTECH.NS", "short_name": "HCLTECH", "change_percent": -1.45, "current_price": 1540.30 },
-                        { "ticker": "WIPRO.NS", "short_name": "WIPRO", "change_percent": -1.20, "current_price": 385.60 },
-                        { "ticker": "TECHM.NS", "short_name": "TECHM", "change_percent": 0.15, "current_price": 1320.00 }
-                    ]
-                },
-                {
-                    "name": "Energy & Utilities",
-                    "avg_change": 0.72,
-                    "stocks": [
-                        { "ticker": "RELIANCE.NS", "short_name": "RELIANCE", "change_percent": 1.25, "current_price": 2450.50 },
-                        { "ticker": "NTPC.NS", "short_name": "NTPC", "change_percent": 0.65, "current_price": 360.20 },
-                        { "ticker": "POWERGRID.NS", "short_name": "POWERGRID", "change_percent": 0.40, "current_price": 285.00 },
-                        { "ticker": "ONGC.NS", "short_name": "ONGC", "change_percent": 0.58, "current_price": 260.40 }
-                    ]
-                },
-                {
-                    "name": "Consumer Cyclical",
-                    "avg_change": 1.15,
-                    "stocks": [
-                        { "ticker": "TATAMOTORS.NS", "short_name": "TATAMOTORS", "change_percent": 1.80, "current_price": 612.45 },
-                        { "ticker": "MARUTI.NS", "short_name": "MARUTI", "change_percent": -0.30, "current_price": 9620.00 },
-                        { "ticker": "TITAN.NS", "short_name": "TITAN", "change_percent": 1.40, "current_price": 3450.00 },
-                        { "ticker": "EICHERMOT.NS", "short_name": "EICHERMOT", "change_percent": 1.70, "current_price": 4680.00 }
-                    ]
-                },
-                {
-                    "name": "Healthcare",
-                    "avg_change": 0.35,
-                    "stocks": [
-                        { "ticker": "SUNPHARMA.NS", "short_name": "SUNPHARMA", "change_percent": 0.60, "current_price": 1130.00 },
-                        { "ticker": "CIPLA.NS", "short_name": "CIPLA", "change_percent": 0.25, "current_price": 1480.00 },
-                        { "ticker": "DRREDDY.NS", "short_name": "DRREDDY", "change_percent": 0.20, "current_price": 6200.00 }
-                    ]
-                }
-            ]
+            "sectors": [],
         }
-        set_cached("heatmap_data", fallback_heatmap)
-        return fallback_heatmap
 
 # ========================================================
 # BACKGROUND ALERT CHECKER SERVICE
@@ -3539,30 +3575,16 @@ def check_price_alerts():
         if not alerts:
             return
         tickers = list(set([a["ticker"] for a in alerts]))
-        
-        price_data = None
-        try:
-            price_data = yf.download(tickers, period="1d", interval="1m", progress=False)
-        except Exception as dl_err:
-            print(f"Alert price download warning: {dl_err}")
+        quotes_map = price_service.get_quotes(tickers)
 
         triggered_count = 0
         for alert in alerts:
             try:
                 ticker = alert["ticker"]
-                current_price = None
-                if price_data is not None and not price_data.empty:
-                    try:
-                        current_price = extract_live_price(price_data, ticker)
-                    except Exception:
-                        current_price = None
-                
-                # Market closed or empty 1m data fallback
-                if current_price is None:
-                    try:
-                        current_price = get_current_price(ticker)
-                    except Exception:
-                        continue
+                q = quotes_map.get(ticker)
+                if q is None or q.get("price") is None:
+                    continue
+                current_price = float(q["price"])
 
                 target = float(alert["target_price"])
                 condition = alert["condition"]
@@ -3695,20 +3717,15 @@ def audit_portfolio_health(user_id: str = Depends(get_user_id), db: Client = Dep
                 ]
             }
             
-        # Calculate current values & sectors
+        # Calculate current values & sectors using price_service (no 100.0 or avg_buy_price fallbacks)
         holdings_tickers = [h["ticker"] for h in holdings]
-        avg_prices = {x["ticker"]: float(x["avg_buy_price"]) for x in holdings}
-        current_prices = {}
-        try:
-            price_df = yf.download(holdings_tickers, period="5d", progress=False)
-            for t in holdings_tickers:
-                try:
-                    current_prices[t] = extract_live_price(price_df, t)
-                except Exception:
-                    current_prices[t] = avg_prices.get(t, 100.0)
-        except Exception:
-            for h in holdings:
-                current_prices[h["ticker"]] = float(h.get("avg_buy_price", 100.0))
+        quotes_map = price_service.get_quotes(holdings_tickers)
+        current_prices = {
+            t: float(q["price"])
+            for t, q in quotes_map.items()
+            if q is not None and q.get("price") is not None
+        }
+        unavailable_tickers = [t for t in holdings_tickers if t not in current_prices]
                 
         total_equity = 0.0
         sector_weights = {}
@@ -3718,12 +3735,14 @@ def audit_portfolio_health(user_id: str = Depends(get_user_id), db: Client = Dep
             t = h["ticker"]
             qty = float(h["quantity"])
             avg_buy = float(h["avg_buy_price"])
-            price = current_prices.get(t, avg_buy)
-            val = qty * price
-            total_equity += val
-            
             sec_info = SECTOR_MAP.get(t, ("Other", t))
             sector = sec_info[0]
+            price = current_prices.get(t)
+            if price is None:
+                stock_details.append(f"{t}: {qty} shares @ live price unavailable (Sector: {sector})")
+                continue
+            val = qty * price
+            total_equity += val
             sector_weights[sector] = sector_weights.get(sector, 0.0) + val
             
             gain_pct = ((price - avg_buy) / avg_buy * 100) if avg_buy > 0 else 0.0
@@ -3815,7 +3834,9 @@ DO NOT add markdown, code fences or extra text outside valid JSON.
             "summary": ai_result.get("summary", ""),
             "sector_breakdown": sector_breakdown,
             "risk_exposure_warning": ai_result.get("risk_exposure_warning", ""),
-            "actionable_recommendations": ai_result.get("actionable_recommendations", [])
+            "actionable_recommendations": ai_result.get("actionable_recommendations", []),
+            "partial": len(unavailable_tickers) > 0,
+            "unavailable_tickers": unavailable_tickers,
         }
     except HTTPException:
         raise
