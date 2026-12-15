@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../supabaseClient'
-import { LogOut, User, Bell, X, Menu, ChevronDown } from 'lucide-react'
+import { LogOut, User, Bell, X, Menu, ChevronDown, Download, Trash2 } from 'lucide-react'
 import { API_BASE_URL } from '../config'
 import { fetchWithTimeout } from '../utils/api'
+import { useFeedback } from '../context/FeedbackContext'
 
 // Primary nav (always visible on desktop)
 const PRIMARY_TABS = [
@@ -30,16 +31,19 @@ const SECONDARY_TABS = [
 const ALL_TABS = [...PRIMARY_TABS, ...SECONDARY_TABS]
 
 export default function Navbar({ activeTab, setActiveTab }) {
-  const { user, signOut } = useAuth()
+  const { user, signOut, getToken } = useAuth()
+  const { showToast, confirmAction } = useFeedback()
   const username = user?.user_metadata?.username || user?.email?.split('@')[0] || 'Trader'
 
   const [notifications, setNotifications] = useState([])
   const [showNotif,    setShowNotif]    = useState(false)
   const [showMore,     setShowMore]     = useState(false)
+  const [showAccount,  setShowAccount]  = useState(false)
   const [showMobile,   setShowMobile]   = useState(false)
 
-  const moreRef  = useRef(null)
-  const notifRef = useRef(null)
+  const moreRef    = useRef(null)
+  const notifRef   = useRef(null)
+  const accountRef = useRef(null)
 
   const unread = notifications.filter(n => !n.is_read).length
 
@@ -100,10 +104,70 @@ export default function Navbar({ activeTab, setActiveTab }) {
     const handler = (e) => {
       if (moreRef.current && !moreRef.current.contains(e.target)) setShowMore(false)
       if (notifRef.current && !notifRef.current.contains(e.target)) setShowNotif(false)
+      if (accountRef.current && !accountRef.current.contains(e.target)) setShowAccount(false)
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
   }, [])
+
+  const handleExportAccountData = async () => {
+    setShowAccount(false)
+    try {
+      const token = await getToken()
+      if (!token) {
+        showToast('Please sign in again to export your data.', 'error')
+        return
+      }
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/account/export`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!res.ok) throw new Error('Failed to export account data')
+      const payload = await res.json()
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `stocksensei-export-${new Date().toISOString().slice(0, 10)}.json`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      showToast('Account data exported.', 'success')
+    } catch (err) {
+      showToast(err.message || 'Export failed.', 'error')
+    }
+  }
+
+  const handleDeleteAccount = async () => {
+    setShowAccount(false)
+    const confirmed = await confirmAction({
+      title: 'Delete Account Permanently',
+      message: 'This will permanently delete your profile, virtual portfolio, trade history, alerts, and journal entries. This action cannot be undone.',
+      confirmText: 'Delete My Account',
+      danger: true,
+    })
+    if (!confirmed) return
+
+    try {
+      const token = await getToken()
+      if (!token) {
+        showToast('Please sign in again.', 'error')
+        return
+      }
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/account`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}))
+        throw new Error(errData.detail || 'Account deletion failed')
+      }
+      showToast('Your account has been deleted.', 'info')
+      await signOut()
+    } catch (err) {
+      showToast(err.message || 'Could not delete account.', 'error')
+    }
+  }
 
   const go = (tab) => {
     setActiveTab(tab)
@@ -241,10 +305,37 @@ export default function Navbar({ activeTab, setActiveTab }) {
               )}
             </div>
 
-            {/* Username chip */}
-            <div className="hidden sm:flex items-center gap-1.5 bg-[#1a2234] border border-[#1e2d45] px-3 py-1.5 rounded-lg text-xs">
-              <User size={13} className="text-[#00d4a8]" />
-              <span className="text-[#f1f5f9] font-medium">{username}</span>
+            {/* Account Menu */}
+            <div className="relative" ref={accountRef}>
+              <button
+                type="button"
+                onClick={() => setShowAccount(!showAccount)}
+                className="hidden sm:flex items-center gap-1.5 bg-[#1a2234] hover:bg-[#1e2d45] border border-[#1e2d45] px-3 py-1.5 rounded-lg text-xs cursor-pointer transition-colors"
+                aria-expanded={showAccount}
+              >
+                <User size={13} className="text-[#00d4a8]" />
+                <span className="text-[#f1f5f9] font-medium">{username}</span>
+                <ChevronDown size={12} className="text-[#94a3b8]" />
+              </button>
+
+              {showAccount && (
+                <div className="absolute right-0 top-11 w-52 bg-[#111827] border border-[#1e2d45] rounded-xl shadow-2xl py-1 z-50">
+                  <button
+                    type="button"
+                    onClick={handleExportAccountData}
+                    className="w-full text-left px-4 py-2.5 text-xs font-semibold text-[#cbd5e1] hover:bg-[#1a2234] hover:text-[#00d4a8] flex items-center gap-2 cursor-pointer"
+                  >
+                    <Download size={13} /> Export My Data (JSON)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeleteAccount}
+                    className="w-full text-left px-4 py-2.5 text-xs font-semibold text-[#ff4757] hover:bg-[#ff4757]/10 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Trash2 size={13} /> Delete Account
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Logout */}

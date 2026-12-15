@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import DividendHistoryModal from './DividendHistoryModal'
+import DataFreshnessBadge from './DataFreshnessBadge'
 import { useWebSocketPrices } from '../hooks/useWebSocketPrices'
 
 export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, exitingTicker }) {
@@ -102,12 +103,10 @@ export default function HoldingsTable({ holdings, onSelectTicker, onExitTrade, e
                         : 'text-[#f1f5f9]'
                     }`}>
                       {priceAvailable ? (
-                        <div className="inline-flex items-center justify-end gap-1.5">
+                        <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
                           <span>{formatCurrency(ltp)}</span>
                           {isStale && (
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#ffa502]/15 text-[#ffa502] border border-[#ffa502]/30 uppercase">
-                              Stale
-                            </span>
+                            <DataFreshnessBadge isStale={true} asOf={holding.as_of} compact />
                           )}
                         </div>
                       ) : (

@@ -3,9 +3,11 @@ import { Download, FileText, Loader2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { API_BASE_URL } from '../config';
 import { fetchWithTimeout } from '../utils/api';
+import { useFeedback } from '../context/FeedbackContext';
 
 export default function ExportPNLButton({ className = "" }) {
   const [exporting, setExporting] = useState(false);
+  const { showToast } = useFeedback();
 
   const handleExportPDF = async () => {
     setExporting(true);
@@ -33,7 +35,7 @@ export default function ExportPNLButton({ className = "" }) {
       // Construct a clean, printable HTML document in an isolated iframe
       const printWindow = window.open('', '_blank');
       if (!printWindow) {
-        alert('Please allow popups to download your P&L statement PDF.');
+        showToast('Please allow popups to download your P&L statement PDF.', 'error');
         setExporting(false);
         return;
       }
@@ -152,7 +154,7 @@ export default function ExportPNLButton({ className = "" }) {
       printWindow.document.close();
     } catch (err) {
       console.error("Export P&L Error:", err);
-      alert("Failed to export P&L report. Please try again.");
+      showToast("Failed to export P&L report. Please try again.", 'error');
     } finally {
       setExporting(false);
     }

@@ -7,11 +7,13 @@ import { fetchWithTimeout } from '../utils/api'
 
 import BadgesGrid from '../components/BadgesGrid'
 import { getCachedData, setCachedData } from '../utils/cache'
+import { useFeedback } from '../context/FeedbackContext'
 
 export default function LeaderboardPage() {
 
 
   const { user: currentUser } = useAuth()
+  const { showToast, confirmAction } = useFeedback()
   const PAGE_SIZE = 50
   const [data, setData] = useState([])
   const [following, setFollowing] = useState([])
@@ -80,7 +82,12 @@ export default function LeaderboardPage() {
       if (!token) return
 
       if (isCopying) {
-        const confirmStop = window.confirm(`Stop copying trades from ${leaderName}?`)
+        const confirmStop = await confirmAction({
+          title: 'Stop Copy Trading',
+          message: `Stop copying trades from ${leaderName}?`,
+          confirmText: 'Unfollow',
+          danger: true,
+        })
         if (!confirmStop) return
 
         const res = await fetchWithTimeout(`${API_BASE_URL}/api/copy-trading/unfollow/${leaderId}`, {
@@ -109,7 +116,7 @@ export default function LeaderboardPage() {
           }
         } else {
           const errData = await res.json().catch(() => ({}))
-          alert(errData.detail || 'Unable to follow this trader.')
+          showToast(errData.detail || 'Unable to follow this trader.', 'error')
         }
       }
     } catch (err) {

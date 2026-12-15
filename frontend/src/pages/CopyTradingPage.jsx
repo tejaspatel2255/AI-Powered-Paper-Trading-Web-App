@@ -4,8 +4,10 @@ import { Loader2, Users, RefreshCw, Award, ArrowUpRight, ArrowDownRight, Clipboa
 import { useNavigate } from 'react-router-dom'
 import { API_BASE_URL } from '../config'
 import { fetchWithTimeout } from '../utils/api'
+import { useFeedback } from '../context/FeedbackContext'
 
 export default function CopyTradingPage() {
+  const { showToast, confirmAction } = useFeedback()
   const [following, setFollowing] = useState([])
   const [copiedTrades, setCopiedTrades] = useState([])
   const [allowsCopy, setAllowsCopy] = useState(false)
@@ -88,7 +90,12 @@ export default function CopyTradingPage() {
   }
 
   const handleUnfollow = async (leaderId, name) => {
-    const confirmStop = window.confirm(`Are you sure you want to stop copying trades from ${name}?`)
+    const confirmStop = await confirmAction({
+      title: 'Stop Copy Trading',
+      message: `Are you sure you want to stop copying trades from ${name}?`,
+      confirmText: 'Unfollow',
+      danger: true,
+    })
     if (!confirmStop) return
 
     try {
@@ -103,10 +110,11 @@ export default function CopyTradingPage() {
 
       if (res.ok) {
         setFollowing(prev => prev.filter(item => item.leader_id !== leaderId))
+        showToast(`Stopped copying ${name}`, 'info')
         // Refresh counts or status
         fetchCopyTradingData()
       } else {
-        alert("Failed to unfollow")
+        showToast("Failed to unfollow", 'error')
       }
     } catch (e) {
       console.error(e)

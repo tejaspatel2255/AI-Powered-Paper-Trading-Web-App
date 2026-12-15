@@ -10,9 +10,11 @@ import ExportPNLButton from '../components/ExportPNLButton'
 import ShareCardModal from '../components/ShareCardModal'
 import AIPortfolioAuditModal from '../components/AIPortfolioAuditModal'
 import { fetchWithTimeout } from '../utils/api'
+import { useFeedback } from '../context/FeedbackContext'
 
 export default function PortfolioPage({ onSelectTicker }) {
   const { getToken, user } = useAuth()
+  const { showToast, confirmAction } = useFeedback()
 
   const [portfolio, setPortfolio] = useState(null)
   const [tradeHistory, setTradeHistory] = useState([])
@@ -129,7 +131,12 @@ export default function PortfolioPage({ onSelectTicker }) {
   }
 
   const handleExitTrade = async (ticker) => {
-    const confirmClose = window.confirm(`Are you sure you want to close your entire position in ${ticker}?`)
+    const confirmClose = await confirmAction({
+      title: `Close ${ticker} Position`,
+      message: `Are you sure you want to close your entire position in ${ticker}?`,
+      confirmText: 'Close Position',
+      danger: true,
+    })
     if (!confirmClose) return
 
     setExitingTicker(ticker)
@@ -155,7 +162,7 @@ export default function PortfolioPage({ onSelectTicker }) {
       setShowExitModal(true)
       await fetchPortfolioData()
     } catch (err) {
-      alert(`Error exiting trade: ${err.message}`)
+      showToast(`Error exiting trade: ${err.message}`, 'error')
     } finally {
       setExitingTicker(null)
     }
