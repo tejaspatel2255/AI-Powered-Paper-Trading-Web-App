@@ -157,6 +157,14 @@ def test_profiles_selected_columns_exist_in_schema():
         col_name = line.split()[0].strip('"')
         schema_cols.add(col_name)
 
+    # Also include columns added via ALTER TABLE public.profiles ADD COLUMN ...
+    for alter_match in re.finditer(
+        r"ALTER TABLE(?:\s+ONLY)?\s+public\.profiles\s+ADD COLUMN(?:\s+IF NOT EXISTS)?\s+([A-Za-z_][A-Za-z0-9_]*)",
+        schema_sql,
+        re.I,
+    ):
+        schema_cols.add(alter_match.group(1))
+
     main_src = (repo_root / "backend" / "main.py").read_text(encoding="utf-8")
     selects = re.findall(r'table\(["\']profiles["\']\)\.select\(["\']([^"\']+)["\']\)', main_src)
     assert selects, "Expected at least one profiles.select() in main.py"

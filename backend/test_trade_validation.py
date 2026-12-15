@@ -327,14 +327,24 @@ class TestTradeValidationPipeline(unittest.TestCase):
             "timestamp": datetime.utcnow().isoformat()
         }
 
-        with self.client.websocket_connect("/ws/prices") as websocket:
-            websocket.send_json({"action": "subscribe", "tickers": ["TCS.NS"]})
-            data = websocket.receive_json()
+        import time
+        import jwt as pyjwt
+        ws_secret = "ws-test-secret-key-at-least-32-chars!"
+        ws_token = pyjwt.encode(
+            {"sub": self.mock_user_id, "aud": "authenticated", "exp": int(time.time()) + 3600},
+            ws_secret,
+            algorithm="HS256",
+        )
 
-            self.assertEqual(data.get("type"), "TICKER_UPDATE")
-            self.assertTrue(data.get("delayed"))
-            self.assertIn("TCS.NS", data.get("data", {}))
-            self.assertEqual(data["data"]["TCS.NS"]["price"], 2500.50)
+        with patch.dict(os.environ, {"SUPABASE_JWT_SECRET": ws_secret}):
+            with self.client.websocket_connect(f"/ws/prices?token={ws_token}") as websocket:
+                websocket.send_json({"action": "subscribe", "tickers": ["TCS.NS"]})
+                data = websocket.receive_json()
+
+                self.assertEqual(data.get("type"), "TICKER_UPDATE")
+                self.assertTrue(data.get("delayed"))
+                self.assertIn("TCS.NS", data.get("data", {}))
+                self.assertEqual(data["data"]["TCS.NS"]["price"], 2500.50)
 
 if __name__ == "__main__":
     unittest.main()
