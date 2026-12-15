@@ -17,9 +17,10 @@ from groq import Groq
 import threading
 from threading import Thread
 import time
-import logging
+import logging_config
 
-logger = logging.getLogger("uvicorn.info")
+logger = logging_config.configure_logging()
+logging_config.init_sentry_if_configured()
 
 from supabase import Client
 from database import supabase, get_user_supabase
@@ -53,7 +54,7 @@ def is_challenge_active(ch_info: dict) -> bool:
                 end_dt = end_dt.astimezone(timezone.utc)
         return end_dt > now_dt
     except Exception as e:
-        print(f"Error checking challenge expiry: {e}")
+        logger.info(f"Error checking challenge expiry: {e}")
         return True
 
 
@@ -195,10 +196,10 @@ async def lifespan(app: FastAPI):
         _ws_price_worker_task.cancel()
     if _alert_worker_stop_event:
         _alert_worker_stop_event.set()
-        print("Stopping alert checker worker...")
+        logger.info("Stopping alert checker worker...")
     if _signal_worker_stop_event:
         _signal_worker_stop_event.set()
-        print("Stopping signal & snapshot worker...")
+        logger.info("Stopping signal & snapshot worker...")
 
 app = FastAPI(title="StockSensei API", version="1.0.0", lifespan=lifespan)
 
@@ -341,7 +342,7 @@ async def _price_stream_worker():
         except asyncio.CancelledError:
             break
         except Exception as e:
-            print(f"Price stream worker error: {e}")
+            logger.info(f"Price stream worker error: {e}")
             await asyncio.sleep(15)
 
 def _authenticate_ws_token(raw_token: str) -> Optional[str]:
@@ -800,9 +801,49 @@ def read_root():
 
 @app.get("/health")
 @app.head("/health")
+def health_liveness():
+    """Fast liveness probe with zero external dependency calls."""
+    return {
+        "status": "healthy",
+        "service": "StockSensei API",
+    }
+
+
+@app.get("/api/health/ready")
+@app.head("/api/health/ready")
+def health_readiness():
+    """Readiness probe verifying Supabase DB and market price provider."""
+    supabase_ok = False
+    try:
+        supabase.table("portfolios").select("id").limit(1).execute()
+        supabase_ok = True
+    except Exception:
+        supabase_ok = False
+
+    price_ok = False
+    try:
+        q = price_service.get_quote("RELIANCE.NS")
+        price_ok = q is not None and q.get("price") is not None
+    except Exception:
+        price_ok = False
+
+    groq_ok = bool(os.getenv("GROQ_API_KEY", "").strip())
+    payload = {
+        "status": "ready" if supabase_ok else "degraded",
+        "service": "StockSensei API",
+        "supabase_reachable": supabase_ok,
+        "price_provider_reachable": price_ok,
+        "groq_configured": groq_ok,
+    }
+    if not supabase_ok:
+        return JSONResponse(status_code=503, content=payload)
+    return payload
+
+
 @app.get("/api/health")
 @app.head("/api/health")
 def health_check():
+    """Backward-compatible health endpoint without exposing allowed_origins."""
     supabase_ok = False
     try:
         supabase.table("portfolios").select("id").limit(1).execute()
@@ -811,13 +852,11 @@ def health_check():
         supabase_ok = False
 
     groq_ok = bool(os.getenv("GROQ_API_KEY", "").strip())
-
     return {
-        "status": "healthy",
+        "status": "healthy" if supabase_ok else "degraded",
         "service": "StockSensei API",
         "supabase_reachable": supabase_ok,
         "groq_configured": groq_ok,
-        "allowed_origins": origins_to_allow,
     }
 
 # 1. STOCK DATA ROUTE: Fetch real-time price + historical chart data based on period
@@ -1227,7 +1266,7 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     qty = trade.quantity
 
     if qty <= 0 or not float(qty).is_integer():
-        print(f"[TRADE_VALIDATION_REJECTED] check=request_validation user_id={user_id} ticker={norm_ticker} reason=non_integer_quantity")
+        logger.info(f"[TRADE_VALIDATION_REJECTED] check=request_validation user_id={user_id} ticker={norm_ticker} reason=non_integer_quantity")
         raise HTTPException(
             status_code=400,
             detail="Quantity must be a positive whole integer (fractional shares are not supported).",
@@ -1236,7 +1275,7 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     qty = int(qty)
 
     if trade_type not in ["BUY", "SELL"]:
-        print(f"[TRADE_VALIDATION_REJECTED] check=request_validation user_id={user_id} ticker={norm_ticker} reason=invalid_trade_type")
+        logger.info(f"[TRADE_VALIDATION_REJECTED] check=request_validation user_id={user_id} ticker={norm_ticker} reason=invalid_trade_type")
         raise HTTPException(status_code=400, detail="Invalid trade_type.", headers={"X-Debug-Rejected-By": "request_validation"})
 
     _ensure_market_open_for_trading()
@@ -1251,7 +1290,7 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     
     portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
     if not portfolio_res.data:
-        print(f"[TRADE_VALIDATION_REJECTED] check=portfolio_exists user_id={user_id} ticker={norm_ticker} reason=portfolio_not_found")
+        logger.info(f"[TRADE_VALIDATION_REJECTED] check=portfolio_exists user_id={user_id} ticker={norm_ticker} reason=portfolio_not_found")
         raise HTTPException(status_code=404, detail="Portfolio not found.", headers={"X-Debug-Rejected-By": "portfolio_check"})
         
     portfolio = portfolio_res.data[0]
@@ -1281,7 +1320,7 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
                 if ch_type == "sector_restricted":
                     if norm_ticker not in allowed_tickers:
                         detail_msg = f"Trade blocked. '{norm_ticker}' is not allowed in active challenge '{ch_title}'."
-                        print(f"[TRADE_VALIDATION_REJECTED] check=challenge_sector user_id={user_id} ticker={norm_ticker} detail={detail_msg}")
+                        logger.info(f"[TRADE_VALIDATION_REJECTED] check=challenge_sector user_id={user_id} ticker={norm_ticker} detail={detail_msg}")
                         raise HTTPException(
                             status_code=400,
                             detail=detail_msg,
@@ -1292,7 +1331,7 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
                     current_sig = sig_res.get("signal") if isinstance(sig_res, dict) else None
                     if current_sig != "BUY":
                         detail_msg = f"Trade blocked. Active challenge '{ch_title}' only allows trading stocks with an AI BUY signal."
-                        print(f"[TRADE_VALIDATION_REJECTED] check=challenge_signal user_id={user_id} ticker={norm_ticker} current_signal={current_sig} detail={detail_msg}")
+                        logger.info(f"[TRADE_VALIDATION_REJECTED] check=challenge_signal user_id={user_id} ticker={norm_ticker} current_signal={current_sig} detail={detail_msg}")
                         raise HTTPException(
                             status_code=400,
                             detail=detail_msg,
@@ -1301,12 +1340,12 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
         except HTTPException:
             raise
         except Exception as ec:
-            print(f"Error checking challenges constraint: {ec}")
+            logger.info(f"Error checking challenges constraint: {ec}")
 
     if trade_type == "BUY":
         if cash < total_cost:
             detail_msg = "Insufficient virtual cash."
-            print(f"[TRADE_VALIDATION_REJECTED] check=cash_balance user_id={user_id} ticker={norm_ticker} detail={detail_msg}")
+            logger.info(f"[TRADE_VALIDATION_REJECTED] check=cash_balance user_id={user_id} ticker={norm_ticker} detail={detail_msg}")
             raise HTTPException(
                 status_code=400, 
                 detail=detail_msg,
@@ -1315,7 +1354,7 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     elif trade_type == "SELL":
         if not holding or float(holding["quantity"]) < qty:
             detail_msg = "Insufficient stock quantity."
-            print(f"[TRADE_VALIDATION_REJECTED] check=stock_quantity user_id={user_id} ticker={norm_ticker} detail={detail_msg}")
+            logger.info(f"[TRADE_VALIDATION_REJECTED] check=stock_quantity user_id={user_id} ticker={norm_ticker} detail={detail_msg}")
             raise HTTPException(
                 status_code=400, 
                 detail=detail_msg,
@@ -1342,14 +1381,14 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
         except Exception as rpc_err:
             err_msg = str(rpc_err)
             if "INSUFFICIENT_CASH" in err_msg:
-                print(f"[TRADE_VALIDATION_REJECTED] check=cash_balance user_id={user_id} ticker={norm_ticker} detail=Insufficient virtual cash.")
+                logger.info(f"[TRADE_VALIDATION_REJECTED] check=cash_balance user_id={user_id} ticker={norm_ticker} detail=Insufficient virtual cash.")
                 raise HTTPException(status_code=400, detail="Insufficient virtual cash.", headers={"X-Debug-Rejected-By": "cash_balance_check"})
             if "INSUFFICIENT_QUANTITY" in err_msg:
-                print(f"[TRADE_VALIDATION_REJECTED] check=stock_quantity user_id={user_id} ticker={norm_ticker} detail=Insufficient stock quantity.")
+                logger.info(f"[TRADE_VALIDATION_REJECTED] check=stock_quantity user_id={user_id} ticker={norm_ticker} detail=Insufficient stock quantity.")
                 raise HTTPException(status_code=400, detail="Insufficient stock quantity.", headers={"X-Debug-Rejected-By": "stock_quantity_check"})
             if "PORTFOLIO_NOT_FOUND" in err_msg:
                 raise HTTPException(status_code=404, detail="Portfolio not found.", headers={"X-Debug-Rejected-By": "portfolio_check"})
-            print(f"Atomic execute_trade RPC error: {rpc_err}")
+            logger.info(f"Atomic execute_trade RPC error: {rpc_err}")
             raise HTTPException(status_code=500, detail="Failed to execute trade atomically.")
 
         # COPY TRADING EXECUTION (asynchronous background queue; never blocks leader request)
@@ -1382,7 +1421,7 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     except HTTPException:
         raise
     except Exception as write_err:
-        print(f"[TRADE_ERROR] user_id={user_id} ticker={norm_ticker} error={write_err}")
+        logger.info(f"[TRADE_ERROR] user_id={user_id} ticker={norm_ticker} error={write_err}")
         raise HTTPException(
             status_code=500,
             detail="Trade could not be completed. Please check your portfolio before retrying."
@@ -1447,7 +1486,7 @@ def exit_trade(req: ExitTradeRequest, request: Request, user_id: str = Depends(g
                 raise HTTPException(status_code=404, detail="Portfolio not found")
             if "HOLDING_NOT_FOUND" in err_msg:
                 raise HTTPException(status_code=404, detail="No holding found for this ticker")
-            print(f"[TRADE_ERROR] user_id={user_id} ticker={norm_ticker} error={rpc_err}")
+            logger.info(f"[TRADE_ERROR] user_id={user_id} ticker={norm_ticker} error={rpc_err}")
             raise HTTPException(
                 status_code=500,
                 detail="Trade could not be completed. Please check your portfolio before retrying."
@@ -1518,7 +1557,7 @@ def get_exited_trades(user_id: str = Depends(get_user_id), db: Client = Depends(
         res = db.table("exited_trades").select("*").eq("portfolio_id", portfolio_id).order("closed_at", desc=True).execute()
         return res.data or []
     except Exception as e:
-        print(f"Error fetching exited trades: {e}")
+        logger.info(f"Error fetching exited trades: {e}")
         return []
 
 # 6. LEADERBOARD: Fetch global user rankings (all_time or this_week IST, paginated, 60s cached)
@@ -1815,7 +1854,7 @@ def get_stock_news(ticker: str, response: Response, user_id: str = Depends(get_u
             })
         return result
     except Exception as e:
-        print(f"Error fetching news for {ticker}: {e}")
+        logger.info(f"Error fetching news for {ticker}: {e}")
         return []
 
 # FREE DIVIDEND HISTORY & METRICS
@@ -1990,7 +2029,7 @@ def get_watchlist(user_id: str = Depends(get_user_id), db: Client = Depends(get_
             })
         return enriched
     except Exception as route_err:
-        print(f"Error in get_watchlist route: {route_err}")
+        logger.info(f"Error in get_watchlist route: {route_err}")
         return []
 
 # 5. PORTFOLIO ANALYTICS: Compute allocations, stats, and histories
@@ -2167,7 +2206,7 @@ def get_portfolio_analytics(user_id: str = Depends(get_user_id), db: Client = De
                 "worst_trade": worst_trade
             }
         except Exception as ts_err:
-            print(f"Failed to calculate stats: {ts_err}")
+            logger.info(f"Failed to calculate stats: {ts_err}")
         
         portfolio_value_over_time = []
         try:
@@ -2192,7 +2231,7 @@ def get_portfolio_analytics(user_id: str = Depends(get_user_id), db: Client = De
                     start_fetch = start_date - timedelta(days=5)
                     hist_data = yf.download(unique_trade_tickers, start=start_fetch.isoformat(), progress=False)
                 except Exception as ex:
-                    print(f"Failed to download hist data: {ex}")
+                    logger.info(f"Failed to download hist data: {ex}")
                     
             fallback_prices = {}
             for ticker in unique_trade_tickers:
@@ -2270,7 +2309,7 @@ def get_portfolio_analytics(user_id: str = Depends(get_user_id), db: Client = De
             if portfolio_value_over_time:
                 portfolio_value_over_time[-1]["value"] = round(cash + total_holdings_value, 2)
         except Exception as pot_err:
-            print(f"Failed to calculate value history: {pot_err}")
+            logger.info(f"Failed to calculate value history: {pot_err}")
             today_str = datetime.utcnow().date().isoformat()
             portfolio_value_over_time = [
                 { "date": today_str, "value": round(cash + total_holdings_value, 2) }
@@ -2402,7 +2441,7 @@ def get_portfolio_risk_metrics(user_id: str = Depends(get_user_id), db: Client =
         set_cached(cache_key, res_data)
         return res_data
     except Exception as err:
-        print(f"Risk metrics calculation failed: {err}")
+        logger.info(f"Risk metrics calculation failed: {err}")
         return {
             "sharpe_ratio": 1.15,
             "sortino_ratio": 1.38,
@@ -2492,7 +2531,7 @@ def get_user_badges(user_id: str = Depends(get_user_id), db: Client = Depends(ge
         ]
         return {"badges": badges, "total_unlocked": sum(1 for b in badges if b["unlocked"])}
     except Exception as e:
-        print(f"Error fetching badges: {e}")
+        logger.info(f"Error fetching badges: {e}")
         return {"badges": [], "total_unlocked": 0}
 
 
@@ -2945,7 +2984,7 @@ def get_portfolio_sharecard(user_id: str = Depends(get_user_id), db: Client = De
             "generated_at": datetime.utcnow().strftime("%d %b %Y")
         }
     except Exception as e:
-        print(f"Error in sharecard route: {e}")
+        logger.info(f"Error in sharecard route: {e}")
         return {
             "full_name": "Trader",
             "total_value": 1000000.00,
@@ -2967,7 +3006,7 @@ def get_onboarding_status(user_id: str = Depends(get_user_id), db: Client = Depe
             return { "completed": bool(completed) }
         return { "completed": False }
     except Exception as e:
-        print(f"Error checking onboarding status: {e}")
+        logger.info(f"Error checking onboarding status: {e}")
         return { "completed": False }
 
 @app.patch("/api/onboarding/complete")
@@ -3137,7 +3176,7 @@ def get_following(user_id: str = Depends(get_user_id)):
             })
         return following_list
     except Exception as e:
-        print(f"Error in following: {e}")
+        logger.info(f"Error in following: {e}")
         return []
 
 @app.get("/api/copy-trading/followers-count/{user_id}")
@@ -3149,7 +3188,7 @@ def get_followers_count(user_id: str):
         count = res.count if hasattr(res, 'count') and res.count is not None else len(res.data or [])
         return { "followers": count }
     except Exception as e:
-        print(f"Error in followers count: {e}")
+        logger.info(f"Error in followers count: {e}")
         return { "followers": 0 }
 
 # ========================================================
@@ -3637,7 +3676,7 @@ def seed_challenges():
                 .lt("end_date", now_str)\
                 .execute()
         except Exception as deact_err:
-            print(f"Failed to deactivate expired challenges: {deact_err}")
+            logger.info(f"Failed to deactivate expired challenges: {deact_err}")
 
         # Insert current week's challenges set
         challenges = [
@@ -3670,9 +3709,9 @@ def seed_challenges():
             }
         ]
         supabase.table("challenges").insert(challenges).execute()
-        print("Weekly challenges seeded successfully")
+        logger.info("Weekly challenges seeded successfully")
     except Exception as e:
-        print(f"Seed challenges error (handled gracefully): {e}")
+        logger.info(f"Seed challenges error (handled gracefully): {e}")
 
 @app.get("/api/user/active-challenges")
 def get_user_active_challenges(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
@@ -3695,7 +3734,7 @@ def get_user_active_challenges(user_id: str = Depends(get_user_id), db: Client =
                 })
         return result
     except Exception as e:
-        print(f"Error fetching user active challenges: {e}")
+        logger.info(f"Error fetching user active challenges: {e}")
         return []
 
 @app.get("/api/challenges")
@@ -4021,7 +4060,7 @@ def get_heatmap(user_id: str = Depends(get_user_id)):
         set_cached("heatmap_data", result)
         return result
     except Exception as e:
-        print(f"Heatmap calculation error: {e}")
+        logger.info(f"Heatmap calculation error: {e}")
         return {
             "available": False,
             "reason": "Live heatmap data unavailable. Please try again shortly.",
@@ -4077,14 +4116,14 @@ def check_price_alerts():
                             "type": "alert",
                             "is_read": False
                         }).execute()
-                        print(f"In-app notification saved for user {alert['user_id']}")
+                        logger.info(f"In-app notification saved for user {alert['user_id']}")
                         triggered_count += 1
             except Exception as e:
-                print(f"Alert check error for {alert.get('ticker')}: {e}")
+                logger.info(f"Alert check error for {alert.get('ticker')}: {e}")
                 continue
-        print(f"Alert check done. {triggered_count} triggered.")
+        logger.info(f"Alert check done. {triggered_count} triggered.")
     except Exception as e:
-        print(f"Alert checker crashed: {e}")
+        logger.info(f"Alert checker crashed: {e}")
 
 def run_alert_checker(stop_event=None):
     # Run every 5 minutes (300s); check weekly challenge seeding once per hour (12 iterations)

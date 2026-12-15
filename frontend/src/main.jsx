@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import { initAnalyticsIfConsented } from './utils/analytics'
+import { initSentryIfConfigured } from './utils/sentry'
 
 async function bootstrap() {
   const rootElement = document.getElementById('root')
@@ -50,7 +51,8 @@ async function bootstrap() {
     })
   }
 
-  // Analytics initialization only runs if consent was granted and VITE_POSTHOG_KEY is set
+  // Analytics & optional error monitoring (off by default unless env DSN/key + consent)
+  initSentryIfConfigured()
   initAnalyticsIfConsented()
 
   createRoot(rootElement).render(
