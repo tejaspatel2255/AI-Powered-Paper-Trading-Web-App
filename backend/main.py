@@ -5,7 +5,6 @@ import uuid
 import asyncio
 from contextlib import asynccontextmanager
 from fastapi.responses import JSONResponse
-import traceback
 from fastapi import FastAPI, Depends, HTTPException, Header, status, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
