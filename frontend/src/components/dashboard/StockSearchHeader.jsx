@@ -7,7 +7,7 @@ const POPULAR_TICKERS = [
   'TCS.NS',
   'INFY.NS',
   'HDFCBANK.NS',
-  'TATAMOTORS.NS',
+  'ITC.NS',
   'BHARTIARTL.NS',
   'ICICIBANK.NS',
   'SBIN.NS',
