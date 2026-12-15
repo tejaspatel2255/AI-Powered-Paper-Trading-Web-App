@@ -135,6 +135,8 @@ def test_price_stream_worker_populates_shared_prices():
     finally:
         main._ws_subscribers.clear()
         main._ws_shared_prices.clear()
+        price_service.clear_cache()
+        price_service._default_service._last_known.clear()
 
 
 def test_profiles_selected_columns_exist_in_schema():
@@ -235,12 +237,17 @@ def test_exited_trades_get_is_read_only():
 
 def test_screener_returns_unavailable_when_yfinance_fails():
     """Bug 5: get_screener returns hard-coded fake rows when yfinance fails."""
+    import price_service
+    price_service.clear_cache()
+    price_service._default_service._last_known.clear()
+    main._cache.clear()
     mock_db = _make_mock_db()
     _setup_auth_overrides(mock_db)
     rate_limiter.requests.clear()
     try:
         client = TestClient(app)
-        with patch("main.yf.download", side_effect=RuntimeError("yfinance down")), \
+        with patch("yfinance.download", side_effect=RuntimeError("yfinance down")), \
+             patch("main.yf.download", side_effect=RuntimeError("yfinance down")), \
              patch("main.yf.Ticker", side_effect=RuntimeError("yfinance down")):
             resp = client.get("/api/screener", headers={"Authorization": "Bearer fake-token"})
         assert resp.status_code == 200

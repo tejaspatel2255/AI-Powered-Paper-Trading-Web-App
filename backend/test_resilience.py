@@ -50,10 +50,10 @@ def test_unhandled_exception_returns_500_with_cors_header(client):
 
 def test_signal_route_degraded_fallback_returns_200(client):
     """
-    Verifies that when train_and_predict_signal fails or raises an error,
+    Verifies that when signal lookup fails or raises an error,
     GET /api/stock/{ticker}/signal returns HTTP 200 with success: false and degraded HOLD signal.
     """
-    with patch("main.train_and_predict_signal", side_effect=Exception("Simulated AI engine failure")):
+    with patch("main.get_stock_ai_signal", side_effect=Exception("Simulated AI engine failure")):
         response = client.get("/api/stock/INFY.NS/signal")
         assert response.status_code == 200
         data = response.json()

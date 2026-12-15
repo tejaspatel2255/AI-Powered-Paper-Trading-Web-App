@@ -20,12 +20,12 @@ def _clear_price_cache():
     price_service.clear_cache()
     price_service._default_service._last_known.clear()
     main._cache.clear()
-    main._cache_time.clear()
+    main._stale_cache.clear()
     yield
     price_service.clear_cache()
     price_service._default_service._last_known.clear()
     main._cache.clear()
-    main._cache_time.clear()
+    main._stale_cache.clear()
 
 
 def _make_mock_db(holdings=None):
@@ -230,24 +230,19 @@ def test_fractional_quantity_rejected():
 def test_leaderboard_valuation_unavailable_never_zero():
     """Requirement 3: Leaderboard marks valuation_unavailable=True when prices fail and no last_known exists."""
     mock_supa = MagicMock()
+    mock_supa.table.return_value.select.return_value.order.return_value.range.return_value.execute.return_value = MagicMock(data=[])
+    mock_supa.rpc.return_value.execute.return_value = MagicMock(
+        data=[{
+            "user_id": "u1",
+            "username": "trader1",
+            "leader_allows_copy": False,
+            "portfolio_id": "p1",
+            "cash": 500000.0,
+            "holdings": [{"ticker": "RELIANCE.NS", "quantity": 10}],
+            "followers_count": 0,
+        }]
+    )
 
-    def tbl(name):
-        t = MagicMock()
-        t.select.return_value = t
-        t.eq.return_value = t
-        if name == "profiles":
-            t.execute.return_value = MagicMock(data=[{"id": "u1", "username": "trader1"}])
-        elif name == "portfolios":
-            t.execute.return_value = MagicMock(data=[{"id": "p1", "user_id": "u1", "cash": 500000.0}])
-        elif name == "holdings":
-            t.execute.return_value = MagicMock(data=[{"portfolio_id": "p1", "ticker": "RELIANCE.NS", "quantity": 10}])
-        elif name == "copy_trading":
-            t.execute.return_value = MagicMock(data=[])
-        else:
-            t.execute.return_value = MagicMock(data=[])
-        return t
-
-    mock_supa.table.side_effect = tbl
     client = TestClient(app)
     with patch("main.supabase", mock_supa), \
          patch("main.yf.download", side_effect=RuntimeError("provider down")):

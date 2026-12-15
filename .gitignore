@@ -108,3 +108,5 @@ scratch/
 *.pyc
 scripts/
 !scripts/make_icons.py
+!scripts/load_test.js
+!scripts/load_test.py
