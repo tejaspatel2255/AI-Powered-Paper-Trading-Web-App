@@ -24,6 +24,7 @@ logger = logging.getLogger("uvicorn.info")
 from supabase import Client
 from database import supabase, get_user_supabase
 from auth import get_current_user
+from ai_engine import AI_DISCLAIMER
 import market_data
 import price_service
 import worker
@@ -275,7 +276,7 @@ def get_groq_client():
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key or not api_key.strip():
         return None
-    _cached_groq_client = Groq(api_key=api_key.strip())
+    _cached_groq_client = Groq(api_key=api_key.strip(), timeout=15.0)
     return _cached_groq_client
 
 # ========================================================
@@ -1006,7 +1007,7 @@ def get_stock_ai_signal(ticker: str, user_id: Optional[str] = None):
 
     res = (
         supabase.table("stock_signals")
-        .select("ticker, signal, confidence, validation_accuracy, model_note, computed_at")
+        .select("*")
         .eq("ticker", norm_ticker)
         .execute()
     )
@@ -1014,30 +1015,46 @@ def get_stock_ai_signal(ticker: str, user_id: Optional[str] = None):
     if not rows:
         return {
             "signal": None,
+            "model_probability": None,
             "confidence": None,
             "validation_accuracy": None,
+            "majority_baseline": None,
+            "validation_samples": 0,
+            "low_confidence": True,
             "model_note": "Signal not computed yet. Worker refresh pending.",
             "computed_at": None,
             "signal_available": False,
             "success": False,
             "error": "Signal pending background worker computation.",
             "ticker": norm_ticker,
+            "disclaimer": AI_DISCLAIMER,
         }
 
     row = rows[0]
+    raw_prob = row.get("model_probability") if row.get("model_probability") is not None else row.get("confidence", 50.0)
+    prob_val = float(raw_prob)
     result = {
         "signal": row.get("signal") or "HOLD",
-        "confidence": float(row.get("confidence", 50.0)),
+        "model_probability": prob_val,
+        "confidence": prob_val,
         "validation_accuracy": (
             float(row["validation_accuracy"])
             if row.get("validation_accuracy") is not None
             else None
         ),
+        "majority_baseline": (
+            float(row["majority_baseline"])
+            if row.get("majority_baseline") is not None
+            else None
+        ),
+        "validation_samples": int(row.get("validation_samples") or 0),
+        "low_confidence": bool(row.get("low_confidence", False)),
         "model_note": row.get("model_note") or "",
         "computed_at": row.get("computed_at"),
         "signal_available": True,
         "success": True,
         "ticker": norm_ticker,
+        "disclaimer": AI_DISCLAIMER,
     }
     set_cached(cache_key, result, ttl_seconds=900)
     return result
@@ -1056,12 +1073,15 @@ def stock_ai_signal_endpoint(ticker: str, user_id: str = Depends(get_user_id)):
         err_detail = getattr(e, "detail", str(e))
         degraded = {
             "signal": "HOLD",
+            "model_probability": 50.0,
             "confidence": 50.0,
+            "low_confidence": True,
             "computed_at": None,
             "signal_available": False,
             "success": False,
             "error": str(err_detail),
-            "ticker": norm_ticker
+            "ticker": norm_ticker,
+            "disclaimer": AI_DISCLAIMER,
         }
         set_cached(degraded_cache_key, degraded, ttl_seconds=120)
         return degraded
@@ -2496,10 +2516,12 @@ def get_signal_explanation(ticker: str, request: Request, user_id: str = Depends
         if df.empty or len(df) < 15:
             return {
                 "available": False,
+                "ai_summary_available": False,
                 "error": f"Live market data unavailable to explain signal for {norm_ticker}",
                 "summary": "Technical indicators unavailable due to missing market history.",
                 "indicators": [],
-                "as_of": datetime.now(market_data.IST).isoformat()
+                "as_of": datetime.now(market_data.IST).isoformat(),
+                "disclaimer": AI_DISCLAIMER,
             }
 
 
@@ -2522,10 +2544,36 @@ def get_signal_explanation(ticker: str, request: Request, user_id: str = Depends
         signal_line = macd.ewm(span=9).mean()
         macd_value = round(float(macd.iloc[-1]), 2)
         macd_signal_val = round(float(signal_line.iloc[-1]), 2)
-        macd_label = ("Bullish crossover" if macd_value > macd_signal_val 
-                      else "Bearish crossover")
-        macd_sentiment = ("bullish" if macd_value > macd_signal_val 
-                          else "bearish")
+
+        # Verify whether an actual MACD/signal crossover happened within the last 5 bars
+        diff_series = (macd - signal_line).dropna()
+        recent_diffs = diff_series.iloc[-6:]
+        crossed_up = False
+        crossed_down = False
+        if len(recent_diffs) >= 2:
+            for idx_bar in range(1, len(recent_diffs)):
+                prev_d = float(recent_diffs.iloc[idx_bar - 1])
+                curr_d = float(recent_diffs.iloc[idx_bar])
+                if prev_d <= 0.0 < curr_d:
+                    crossed_up = True
+                elif prev_d >= 0.0 > curr_d:
+                    crossed_down = True
+
+        if macd_value > macd_signal_val:
+            macd_sentiment = "bullish"
+            if crossed_up:
+                macd_label = "Bullish crossover (last 5 bars)"
+            else:
+                macd_label = "Bullish bias (above signal line)"
+        elif macd_value < macd_signal_val:
+            macd_sentiment = "bearish"
+            if crossed_down:
+                macd_label = "Bearish crossover (last 5 bars)"
+            else:
+                macd_label = "Bearish bias (below signal line)"
+        else:
+            macd_sentiment = "neutral"
+            macd_label = "Neutral (at signal line)"
 
         ma20 = round(float(df["Close"].rolling(20).mean().iloc[-1]), 2)
         ma50 = round(float(df["Close"].rolling(50).mean().iloc[-1]), 2)
@@ -2560,11 +2608,12 @@ def get_signal_explanation(ticker: str, request: Request, user_id: str = Depends
         momentum_sentiment = "bullish" if momentum > 0 else "bearish"
 
         result = generate_signal(norm_ticker)
-        signal = result.get("signal", "HOLD")
-        confidence = result.get("confidence", 50.0)
+        signal = result.get("signal") or "HOLD"
+        model_prob = result.get("model_probability")
+        confidence = model_prob if model_prob is not None else (result.get("confidence") if result.get("confidence") is not None else 50.0)
 
         groq_prompt = f"""You are a professional stock market analyst for Indian markets (NSE/BSE).
-A Random Forest AI model analyzed {norm_ticker} and gave a {signal} signal with {confidence}% confidence.
+A Random Forest AI model analyzed {norm_ticker} and gave a {signal} signal with {confidence}% model probability.
 
 Here are the technical indicators:
 - RSI (14): {rsi_value} — {rsi_label}
@@ -2573,13 +2622,11 @@ Here are the technical indicators:
 - Volume: {vol_ratio}x average — {vol_label}
 - 5-Day Momentum: {momentum}% — {momentum_label}
 
-Write a 2-3 sentence explanation in plain English (no jargon) that a beginner Indian investor can understand. Explain WHY the AI gave a {signal} signal based on these indicators. Be specific, mention the actual numbers. Keep it under 60 words. Do not use bullet points. Do not start with "The AI" — start directly with the insight."""
+Write a 2-3 sentence educational explanation in plain English (no jargon) explaining WHY these indicators align with {signal}. Do not claim a MACD crossover unless {macd_label} explicitly says crossover. Keep it under 60 words."""
 
-        fallback_summary = (f"The AI issued a {signal} signal with {confidence}% confidence "
-                           f"based on RSI at {rsi_value} ({rsi_label}), "
-                           f"MACD showing {macd_label.lower()}, and "
-                           f"price momentum of {momentum}% over 5 days.")
-        summary = fallback_summary
+        ai_summary_available = False
+        ai_error = None
+        summary = "AI narrative explanation unavailable right now; computed technical indicators are shown below."
         client = get_groq_client()
         if client:
             try:
@@ -2587,12 +2634,16 @@ Write a 2-3 sentence explanation in plain English (no jargon) that a beginner In
                     model="llama-3.3-70b-versatile",
                     messages=[{"role": "user", "content": groq_prompt}],
                     max_tokens=120,
-                    temperature=0.4
+                    temperature=0.4,
+                    timeout=15.0,
                 )
                 summary = groq_response.choices[0].message.content.strip()
+                ai_summary_available = True
             except Exception as groq_err:
-                print(f"Groq failed: {groq_err}")
-                summary = fallback_summary
+                logger.warning(f"Groq signal explain failed: {groq_err}")
+                ai_error = "AI explanation service timed out or failed."
+        else:
+            ai_error = "AI explanation service is not configured."
 
         if rsi_sentiment == "bullish":
             rsi_interpretation = "RSI below 30 suggests the stock is oversold and may reverse upward soon"
@@ -2602,9 +2653,17 @@ Write a 2-3 sentence explanation in plain English (no jargon) that a beginner In
             rsi_interpretation = "RSI is in the neutral range, showing no extreme overbought or oversold conditions"
 
         if macd_sentiment == "bullish":
-            macd_interpretation = "MACD line crossed above signal line, indicating upward momentum is building"
+            if crossed_up:
+                macd_interpretation = "MACD line crossed above signal line within the last 5 bars, indicating building upward momentum"
+            else:
+                macd_interpretation = "MACD remains above the signal line (no recent crossover in the last 5 bars)"
+        elif macd_sentiment == "bearish":
+            if crossed_down:
+                macd_interpretation = "MACD line crossed below signal line within the last 5 bars, indicating downward momentum"
+            else:
+                macd_interpretation = "MACD remains below the signal line (no recent crossover in the last 5 bars)"
         else:
-            macd_interpretation = "MACD line crossed below signal line, indicating downward momentum is building"
+            macd_interpretation = "MACD is flat at the signal line (no recent crossover in the last 5 bars)"
 
         if ma_sentiment == "bullish":
             ma_interpretation = "Stock is trading above both moving averages confirming an uptrend"
@@ -2625,10 +2684,14 @@ Write a 2-3 sentence explanation in plain English (no jargon) that a beginner In
 
         res_data = {
             "available": True,
+            "ai_summary_available": ai_summary_available,
+            "ai_error": ai_error,
             "as_of": datetime.now(market_data.IST).isoformat(),
             "signal": signal,
+            "model_probability": confidence,
             "confidence": confidence,
             "summary": summary,
+            "disclaimer": AI_DISCLAIMER,
             "indicators": [
                 {
                     "name": "RSI (14)",
@@ -3178,6 +3241,7 @@ def get_screener(
             "reason": "Live market data unavailable. Please try again shortly.",
             "results": [],
             "computed_at": None,
+            "disclaimer": AI_DISCLAIMER,
         }
 
     filtered = screener_results
@@ -3200,6 +3264,7 @@ def get_screener(
     return {
         "available": True,
         "computed_at": latest_computed_at,
+        "disclaimer": AI_DISCLAIMER,
         "results": filtered,
     }
 
@@ -3357,21 +3422,7 @@ def get_market_summary(request: Request, refresh: bool = False, user_id: str = D
         losers_str = ", ".join([f"{l['ticker']} ({l['change']:+.2f}%)" for l in top_losers])
 
         ai_summary = ""
-        fallback_summary = f"""MARKET OVERVIEW
-Markets are showing {sentiment.lower()} sentiment today. NIFTY 50 is at {nifty_value:.0f} ({nifty_change:+.2f}%), while the SENSEX tracks at {sensex_value:.0f} ({sensex_change:+.2f}%).
-
-KEY MOVERS
-Leading market constituents include {gainers_str}. Laggards include {losers_str}.
-
-SECTOR SPOTLIGHT
-Large-cap Technology, Energy, and Banking sectors are driving index momentum.
-
-WHAT TO WATCH
-Monitor institutional liquidity flows and key benchmark resistance levels around {nifty_value:.0f}.
-
-RISK METER: Medium
-Market volatility remains aligned with prevailing global cues."""
-
+        ai_summary_available = False
         client = get_groq_client()
         if client:
             try:
@@ -3399,17 +3450,20 @@ Rules: Under 280 words. Simple language for beginners."""
                     ],
                     model="llama-3.3-70b-versatile",
                     temperature=0.3,
-                    max_tokens=350
+                    max_tokens=350,
+                    timeout=15.0,
                 )
                 ai_summary = chat_completion.choices[0].message.content
+                ai_summary_available = True
             except Exception as e:
                 logger.warning(f"Groq market summary generation failed: {e}")
 
         if not ai_summary:
-            ai_summary = fallback_summary
+            ai_summary = "AI market commentary unavailable right now; live NIFTY/SENSEX numbers and top movers are shown above."
 
         result = {
             "available": True,
+            "ai_summary_available": ai_summary_available,
             "date": date_str,
             "nifty": {"value": round(nifty_value, 2), "change": round(nifty_change, 2)},
             "sensex": {"value": round(sensex_value, 2), "change": round(sensex_change, 2)},
@@ -3417,6 +3471,7 @@ Rules: Under 280 words. Simple language for beginners."""
             "top_gainers": top_gainers,
             "top_losers": top_losers,
             "ai_summary": ai_summary,
+            "disclaimer": AI_DISCLAIMER,
             "as_of": datetime.now(market_data.IST).isoformat(),
             "generated_at": datetime.now(market_data.IST).strftime("%I:%M %p IST"),
             "cached": False
@@ -4120,15 +4175,19 @@ Security & Formatting Instructions:
                 {"role": "user", "content": wrapped_user_message}
             ],
             max_tokens=250,
-            temperature=0.6
+            temperature=0.6,
+            timeout=15.0,
         )
         reply = completion.choices[0].message.content.strip()
-        return {"reply": reply}
+        return {"reply": reply, "disclaimer": AI_DISCLAIMER}
     except HTTPException:
         raise
     except Exception as e:
         logger.warning(f"AI Assistant Error: {e}")
-        return {"reply": "I'm experiencing a brief network pause. As a general rule: Always check RSI and MACD crossovers before entering any position!"}
+        raise HTTPException(
+            status_code=503,
+            detail="AI assistant is temporarily unavailable due to model timeout or service error. Please try again shortly."
+        )
 
 # ========================================================
 # AI PORTFOLIO ADVISOR & DIAGNOSTIC COACH ENDPOINT
@@ -4151,6 +4210,7 @@ def audit_portfolio_health(request: Request, user_id: str = Depends(get_user_id)
         
         if not holdings:
             return {
+                "ai_available": True,
                 "diversification_score": 0,
                 "health_rating": "100% Cash (Un-deployed Capital)",
                 "summary": "Your portfolio is 100% Cash with no active stock holdings. Capital is preserved but earning 0% return.",
@@ -4160,7 +4220,8 @@ def audit_portfolio_health(request: Request, user_id: str = Depends(get_user_id)
                     "Explore AI-recommended stocks on the Screener page to identify high-probability BUY opportunities.",
                     "Start building a balanced foundation by allocating into NIFTY 50 blue-chip market leaders (e.g. RELIANCE, TCS, HDFCBANK).",
                     "Keep 20-30% cash as buffer for market dip buying while deploying the remaining capital."
-                ]
+                ],
+                "disclaimer": AI_DISCLAIMER,
             }
             
         # Calculate current values & sectors using price_service (no 100.0 or avg_buy_price fallbacks)
@@ -4207,9 +4268,6 @@ def audit_portfolio_health(request: Request, user_id: str = Depends(get_user_id)
             
         sector_breakdown.sort(key=lambda x: x["percentage"], reverse=True)
         
-        top_sector = sector_breakdown[0]["sector"] if sector_breakdown else "N/A"
-        top_sector_pct = sector_breakdown[0]["percentage"] if sector_breakdown else 0.0
-        
         # Determine base mathematical diversification score (0 to 100)
         # HHI index inverse logic
         hhi = sum((item["percentage"] / 100.0) ** 2 for item in sector_breakdown)
@@ -4241,16 +4299,8 @@ Respond in STRICT JSON format with EXACTLY these keys:
 DO NOT add markdown, code fences or extra text outside valid JSON.
 """
         ai_result = {}
-        fallback_audit = {
-            "health_rating": "Moderate Concentration Risk",
-            "summary": f"Your portfolio is heavily allocated to {top_sector} ({top_sector_pct}%). Consider rebalancing to hedge market volatility.",
-            "risk_exposure_warning": f"Concentration warning: {top_sector} represents {top_sector_pct}% of total assets.",
-            "actionable_recommendations": [
-                "Diversify across non-correlated sectors like Banking (HDFCBANK, ICICIBANK) and Consumer Goods.",
-                "Maintain a trailing stop-loss of 5-7% on top gainers to lock in paper profits.",
-                "Keep 15-20% cash reserve for strategic dip buying."
-            ]
-        }
+        ai_available = False
+        ai_error = None
         client = get_groq_client()
         if client:
             try:
@@ -4261,28 +4311,32 @@ DO NOT add markdown, code fences or extra text outside valid JSON.
                         {"role": "user", "content": prompt}
                     ],
                     max_tokens=400,
-                    temperature=0.4
+                    temperature=0.4,
+                    timeout=15.0,
                 )
                 raw_json = completion.choices[0].message.content.strip()
                 if raw_json.startswith("```"):
                     raw_json = raw_json.split("```")[1].replace("json", "").strip()
-                import json
                 ai_result = json.loads(raw_json)
+                ai_available = True
             except Exception as groq_err:
-                print(f"Groq portfolio audit error: {groq_err}")
-                ai_result = fallback_audit
+                logger.warning(f"Groq portfolio audit error: {groq_err}")
+                ai_error = "AI diagnostic service is unavailable or timed out. Showing computed sector breakdown only."
         else:
-            ai_result = fallback_audit
-            
+            ai_error = "AI diagnostic service is not configured. Showing computed sector breakdown only."
+
         return {
+            "ai_available": ai_available,
+            "ai_error": ai_error,
             "diversification_score": diversification_score,
-            "health_rating": ai_result.get("health_rating", "Moderate Risk"),
-            "summary": ai_result.get("summary", ""),
+            "health_rating": ai_result.get("health_rating", "AI Unavailable") if ai_available else "AI Unavailable",
+            "summary": ai_result.get("summary", "") if ai_available else ai_error,
             "sector_breakdown": sector_breakdown,
-            "risk_exposure_warning": ai_result.get("risk_exposure_warning", ""),
-            "actionable_recommendations": ai_result.get("actionable_recommendations", []),
+            "risk_exposure_warning": ai_result.get("risk_exposure_warning", "") if ai_available else "",
+            "actionable_recommendations": ai_result.get("actionable_recommendations", []) if ai_available else [],
             "partial": len(unavailable_tickers) > 0,
             "unavailable_tickers": unavailable_tickers,
+            "disclaimer": AI_DISCLAIMER,
         }
     except HTTPException:
         raise
