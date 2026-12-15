@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Coins, Calendar, Loader2, TrendingUp } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { fetchWithTimeout } from '../utils/api';
+import { supabase } from '../supabaseClient';
 
 export default function DividendHistoryModal({ ticker, isOpen, onClose }) {
   const [data, setData] = useState(null);
@@ -13,7 +14,10 @@ export default function DividendHistoryModal({ ticker, isOpen, onClose }) {
     setLoading(true);
     setError(false);
     try {
-      const res = await fetchWithTimeout(`${API_BASE_URL}/api/dividends/${ticker}`);
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/dividends/${ticker}`, { headers });
       if (res.ok) {
         const result = await res.json();
         setData(result);

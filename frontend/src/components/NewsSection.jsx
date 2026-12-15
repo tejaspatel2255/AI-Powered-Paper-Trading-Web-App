@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Newspaper, ExternalLink, Globe } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import { fetchWithTimeout } from '../utils/api';
+import { supabase } from '../supabaseClient';
 
 const SkeletonCard = () => (
   <div className="bg-[#1a2234]/60 border border-[#1e2d45] rounded-xl p-5 animate-pulse flex flex-col justify-between h-64 w-full md:w-[360px] flex-shrink-0">
@@ -27,8 +28,11 @@ export default function NewsSection({ ticker }) {
     if (!ticker) return;
     setLoading(true);
     try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
       const cleanTicker = ticker.replace('.NS', '').replace('.BO', '');
-      const response = await fetchWithTimeout(`${API_BASE_URL}/api/news/${cleanTicker}`);
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/news/${cleanTicker}`, { headers });
       if (!response.ok) throw new Error();
       const data = await response.json();
       setArticles(data);

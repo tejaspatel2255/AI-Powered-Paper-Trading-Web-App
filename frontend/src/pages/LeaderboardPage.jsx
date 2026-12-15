@@ -103,6 +103,9 @@ export default function LeaderboardPage() {
           if (updatedLeaderboard.ok) {
             setData(await updatedLeaderboard.json())
           }
+        } else {
+          const errData = await res.json().catch(() => ({}))
+          alert(errData.detail || 'Unable to follow this trader.')
         }
       }
     } catch (err) {
@@ -245,13 +248,17 @@ export default function LeaderboardPage() {
                         {!isCurrent ? (
                           <button
                             onClick={() => handleCopyToggle(user.id, user.username)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                              isCopying
-                                ? 'bg-[#00d4a8] text-[#0a0f1e] hover:bg-[#00c896]'
-                                : 'bg-[#1a2234] border border-[#1e2d45] text-[#f1f5f9] hover:bg-[#1e2d45] hover:border-[#00d4a8]/30'
+                            disabled={!isCopying && user.allowsCopy === false}
+                            title={!isCopying && user.allowsCopy === false ? 'This trader has not opted into copy trading' : ''}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                              !isCopying && user.allowsCopy === false
+                                ? 'bg-[#1a2234]/50 border border-[#1e2d45] text-[#475569] cursor-not-allowed'
+                                : isCopying
+                                  ? 'bg-[#00d4a8] text-[#0a0f1e] hover:bg-[#00c896] cursor-pointer'
+                                  : 'bg-[#1a2234] border border-[#1e2d45] text-[#f1f5f9] hover:bg-[#1e2d45] hover:border-[#00d4a8]/30 cursor-pointer'
                             }`}
                           >
-                            {isCopying ? '✓ Copying' : '👥 Copy Trades'}
+                            {isCopying ? '✓ Copying' : user.allowsCopy === false ? 'Opt-in Required' : '👥 Copy Trades'}
                           </button>
                         ) : (
                           <span className="text-[10px] text-[#475569] italic font-medium">Self</span>

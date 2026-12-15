@@ -18,6 +18,21 @@ export default function RegisterPage({ onNavigateToLogin }) {
   const handleSubmit = async (e) => {
     e.preventDefault()
 
+    const cleanUsername = username.trim()
+    const reserved = new Set([
+      'admin', 'administrator', 'root', 'system', 'support',
+      'moderator', 'mod', 'stocksensei', 'api', 'null',
+      'undefined', 'anonymous', 'trader', 'help', 'security',
+    ])
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(cleanUsername)) {
+      setError('Username must be 3-20 characters using only letters, numbers, and underscores.')
+      return
+    }
+    if (reserved.has(cleanUsername.toLowerCase())) {
+      setError('That username is reserved. Please choose another.')
+      return
+    }
+
     if (password.length < 6) {
       setError('Password must be at least 6 characters long.')
       return
@@ -28,7 +43,7 @@ export default function RegisterPage({ onNavigateToLogin }) {
     setSuccess(false)
 
     try {
-      const data = await signUp(email, password, username)
+      const data = await signUp(email, password, cleanUsername)
       setSuccess(true)
 
       // Track user registration

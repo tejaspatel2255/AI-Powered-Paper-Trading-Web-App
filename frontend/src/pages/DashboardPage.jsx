@@ -405,7 +405,10 @@ export default function DashboardPage({ initialTicker }) {
     fetchExplainData(cleanTicker)
 
     try {
-      const response = await fetchWithTimeout(`${API_BASE_URL}/api/stock/${cleanTicker}?period=${resolvedPeriod}`)
+      const { data: { session } } = await supabase.auth.getSession()
+      const token = session?.access_token
+      const headers = token ? { Authorization: `Bearer ${token}` } : {}
+      const response = await fetchWithTimeout(`${API_BASE_URL}/api/stock/${cleanTicker}?period=${resolvedPeriod}`, { headers })
       const data = await response.json()
 
       if (!response.ok) {

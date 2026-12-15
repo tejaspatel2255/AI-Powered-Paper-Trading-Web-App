@@ -8,6 +8,8 @@ import { fetchWithTimeout } from '../utils/api'
 export default function CopyTradingPage() {
   const [following, setFollowing] = useState([])
   const [copiedTrades, setCopiedTrades] = useState([])
+  const [allowsCopy, setAllowsCopy] = useState(false)
+  const [savingSettings, setSavingSettings] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const navigate = useNavigate()
@@ -28,6 +30,19 @@ export default function CopyTradingPage() {
       const followData = followRes.ok ? await followRes.json() : []
       setFollowing(followData)
 
+      // Fetch current user's copy-trading opt-in setting
+      try {
+        const settingsRes = await fetchWithTimeout(`${API_BASE_URL}/api/copy-trading/settings`, {
+          headers: { Authorization: "Bearer " + token }
+        })
+        if (settingsRes.ok) {
+          const settingsData = await settingsRes.json()
+          setAllowsCopy(Boolean(settingsData?.leader_allows_copy))
+        }
+      } catch (_) {
+        // ignore settings fetch error
+      }
+
       // Fetch copy trade logs from notifications
       const notifRes = await fetchWithTimeout(`${API_BASE_URL}/api/notifications`, {
         headers: { Authorization: "Bearer " + token }
@@ -44,6 +59,31 @@ export default function CopyTradingPage() {
       setError(err.message)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleToggleAllowsCopy = async () => {
+    setSavingSettings(true)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const token = session?.access_token
+      if (!token) return
+      const nextVal = !allowsCopy
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/copy-trading/settings`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify({ leader_allows_copy: nextVal }),
+      })
+      if (res.ok) {
+        setAllowsCopy(nextVal)
+      }
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setSavingSettings(false)
     }
   }
 
@@ -113,14 +153,29 @@ export default function CopyTradingPage() {
           </div>
         </div>
 
-        <button
-          onClick={fetchCopyTradingData}
-          disabled={loading}
-          className="p-2 bg-[#1a2234] hover:bg-[#1e2d45] rounded-lg text-[#94a3b8] hover:text-[#f1f5f9] border border-[#1e2d45] transition-colors cursor-pointer flex items-center justify-center"
-          title="Refresh statistics"
-        >
-          <RefreshCw size={16} className={loading ? 'animate-spin text-[#00d4a8]' : ''} />
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleToggleAllowsCopy}
+            disabled={savingSettings}
+            className={`px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+              allowsCopy
+                ? 'bg-[#00d4a8]/15 border-[#00d4a8] text-[#00d4a8]'
+                : 'bg-[#1a2234] border-[#1e2d45] text-[#94a3b8] hover:text-[#f1f5f9]'
+            }`}
+          >
+            {allowsCopy ? '✓ Copy-Trading Opted In' : 'Allow Others to Copy Me'}
+          </button>
+
+          <button
+            onClick={fetchCopyTradingData}
+            disabled={loading}
+            className="p-2 bg-[#1a2234] hover:bg-[#1e2d45] rounded-lg text-[#94a3b8] hover:text-[#f1f5f9] border border-[#1e2d45] transition-colors cursor-pointer flex items-center justify-center"
+            title="Refresh statistics"
+          >
+            <RefreshCw size={16} className={loading ? 'animate-spin text-[#00d4a8]' : ''} />
+          </button>
+        </div>
       </div>
 
       {/* How it Works Banner */}

@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { API_BASE_URL } from '../config'
+import { supabase } from '../supabaseClient'
 
 export function useWebSocketPrices(tickers = []) {
   const [livePrices, setLivePrices] = useState({})
@@ -26,7 +27,7 @@ export function useWebSocketPrices(tickers = []) {
       wsUrl = `${wsUrl.replace(/\/$/, '')}/ws/prices`
     }
 
-    const connectWebSocket = () => {
+    const connectWebSocket = async () => {
       // Clean up previous socket if any
       if (wsRef.current) {
         try {
@@ -37,7 +38,14 @@ export function useWebSocketPrices(tickers = []) {
       }
 
       try {
-        const ws = new WebSocket(wsUrl)
+        const { data: { session } } = await supabase.auth.getSession()
+        const token = session?.access_token
+        if (!token) {
+          if (isMountedRef.current) setConnected(false)
+          return
+        }
+        const sep = wsUrl.includes('?') ? '&' : '?'
+        const ws = new WebSocket(`${wsUrl}${sep}token=${encodeURIComponent(token)}`)
         wsRef.current = ws
 
         ws.onopen = () => {
