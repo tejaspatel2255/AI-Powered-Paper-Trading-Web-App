@@ -77,8 +77,7 @@ def test_health_check_resilience_and_no_secret_leaks(client):
         assert data["service"] == "StockSensei API"
         assert "supabase_reachable" in data
         assert "groq_configured" in data
-        assert "allowed_origins" in data
-        assert isinstance(data["allowed_origins"], list)
+        assert "allowed_origins" not in data
 
         # Ensure no secret strings or private credentials are in the response
         resp_text = response.text.lower()
