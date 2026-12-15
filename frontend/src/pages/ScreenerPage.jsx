@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { fetchWithTimeout } from '../utils/api'
 import { API_BASE_URL as API_URL } from '../config'
+import AIDisclaimer from '../components/AIDisclaimer'
 
 export default function ScreenerPage({ onSelectTicker }) {
   const navigate = useNavigate()
@@ -246,6 +247,9 @@ export default function ScreenerPage({ onSelectTicker }) {
               Signals updated: {new Date(computedAt).toLocaleString('en-IN')}
             </span>
           )}
+        </div>
+        <div className="px-5 pt-3">
+          <AIDisclaimer compact />
         </div>
 
         {error && (

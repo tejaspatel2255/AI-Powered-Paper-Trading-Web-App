@@ -11,6 +11,7 @@ import HoldingsTable from '../components/HoldingsTable'
 import TradeHistory from '../components/TradeHistory'
 import ExitedTradesTable from '../components/ExitedTradesTable'
 import NewsSection from '../components/NewsSection'
+import AIDisclaimer from '../components/AIDisclaimer'
 import { API_BASE_URL } from '../config'
 import { fetchWithTimeout, fetchWithRetry } from '../utils/api'
 import { getCachedData, setCachedData } from '../utils/cache'
@@ -1045,27 +1046,38 @@ export default function DashboardPage({ initialTicker }) {
                       </div>
                     ) : (aiSignal && aiSignal.success !== false && !aiSignal.error) ? (
                       <div className="flex flex-col items-start gap-1">
-                        <div className={`flex items-center gap-2 cursor-default ${
-                          aiSignal.signal === 'BUY'
-                            ? 'px-4 py-1.5 text-sm font-bold rounded-full bg-[#00d4a8]/20 border border-[#00d4a8] text-[#00d4a8]'
-                            : aiSignal.signal === 'SELL'
-                            ? 'px-4 py-1.5 text-sm font-bold rounded-full bg-[#ff4757]/20 border border-[#ff4757] text-[#ff4757]'
-                            : 'px-4 py-1.5 text-sm font-bold rounded-full bg-amber-500/20 border border-amber-500 text-amber-400'
-                        }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${getSignalIndicatorColor(aiSignal.signal)}`} />
-                          <span>
-                            {aiSignal.signal}{" "}
-                            <span className="text-xs font-normal opacity-80 font-mono">
-                              ({aiSignal.confidence}%)
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <div className={`flex items-center gap-2 cursor-default ${
+                            aiSignal.signal === 'BUY'
+                              ? 'px-4 py-1.5 text-sm font-bold rounded-full bg-[#00d4a8]/20 border border-[#00d4a8] text-[#00d4a8]'
+                              : aiSignal.signal === 'SELL'
+                              ? 'px-4 py-1.5 text-sm font-bold rounded-full bg-[#ff4757]/20 border border-[#ff4757] text-[#ff4757]'
+                              : 'px-4 py-1.5 text-sm font-bold rounded-full bg-amber-500/20 border border-amber-500 text-amber-400'
+                          }`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${getSignalIndicatorColor(aiSignal.signal)}`} />
+                            <span>
+                              {aiSignal.signal}{" "}
+                              <span className="text-xs font-normal opacity-80 font-mono" title="Calibrated model probability">
+                                ({aiSignal.model_probability ?? aiSignal.confidence}%)
+                              </span>
                             </span>
-                          </span>
+                          </div>
+                          {aiSignal.low_confidence && (
+                            <span className="text-[10px] px-2 py-0.5 rounded bg-[#ffa502]/15 text-[#ffa502] border border-[#ffa502]/30 font-semibold">
+                              Low confidence
+                            </span>
+                          )}
                         </div>
-                        {aiSignal.validation_accuracy !== undefined && (
+                        {aiSignal.validation_accuracy !== undefined && aiSignal.validation_accuracy !== null && (
                           <div className="text-[10px] text-[#94a3b8] font-mono leading-tight">
                             Val Acc: {aiSignal.validation_accuracy}%
-                            <span className="block text-[9px] text-[#64748b]">Educational model, not financial advice.</span>
+                            {aiSignal.majority_baseline !== undefined && aiSignal.majority_baseline !== null && (
+                              <> · Baseline: {aiSignal.majority_baseline}%</>
+                            )}
+                            {aiSignal.validation_samples ? <> (n={aiSignal.validation_samples})</> : null}
                           </div>
                         )}
+                        <AIDisclaimer compact className="mt-1" />
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 py-1" title={aiSignal?.error || "AI prediction model temporarily unavailable"}>
@@ -1205,6 +1217,7 @@ export default function DashboardPage({ initialTicker }) {
                               )
                             })}
                           </div>
+                          <AIDisclaimer compact className="mt-3" />
                         </>
                       )}
                     </div>

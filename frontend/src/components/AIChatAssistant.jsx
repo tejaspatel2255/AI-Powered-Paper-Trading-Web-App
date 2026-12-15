@@ -3,6 +3,7 @@ import { Bot, X, Send, Sparkles, User, RefreshCw, ChevronDown } from 'lucide-rea
 import { supabase } from '../supabaseClient';
 import { API_BASE_URL } from '../config';
 import { fetchWithTimeout } from '../utils/api';
+import AIDisclaimer from './AIDisclaimer';
 
 
 export default function AIChatAssistant() {
@@ -59,7 +60,8 @@ export default function AIChatAssistant() {
       });
 
       if (!res.ok) {
-        throw new Error('Failed to reach AI assistant');
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.detail || 'AI assistant is temporarily unavailable.');
       }
 
       const data = await res.json();
@@ -74,7 +76,7 @@ export default function AIChatAssistant() {
         {
           id: Date.now() + 1,
           sender: 'bot',
-          text: '⚠️ I had trouble connecting to the live signal server. Please try asking again in a moment!'
+          text: `⚠️ ${err.message || 'AI assistant is temporarily unavailable. Please try again shortly.'}`
         }
       ]);
     } finally {
@@ -184,6 +186,11 @@ export default function AIChatAssistant() {
                 {s}
               </button>
             ))}
+          </div>
+
+          {/* Persistent Disclaimer */}
+          <div className="px-3 py-2 bg-slate-950/70 border-t border-slate-800/80">
+            <AIDisclaimer compact />
           </div>
 
           {/* Input Bar */}

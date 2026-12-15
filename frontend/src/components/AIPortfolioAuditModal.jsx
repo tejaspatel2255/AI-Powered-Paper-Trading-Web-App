@@ -1,5 +1,6 @@
 import React from 'react'
 import { Sparkles, AlertTriangle, ShieldCheck, PieChart, Lightbulb, X, Loader2 } from 'lucide-react'
+import AIDisclaimer from './AIDisclaimer'
 
 export default function AIPortfolioAuditModal({ isOpen, onClose, auditData, loading, onRunAudit }) {
   if (!isOpen) return null
@@ -179,6 +180,9 @@ export default function AIPortfolioAuditModal({ isOpen, onClose, auditData, load
                 </ul>
               </div>
             )}
+
+            {/* Persistent Disclaimer */}
+            <AIDisclaimer />
 
             {/* Modal Actions */}
             <div className="flex items-center justify-between pt-2">

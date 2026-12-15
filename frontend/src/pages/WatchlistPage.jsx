@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { Star, Trash2, ArrowUpRight, Loader2, X } from 'lucide-react';
 import TradePanel from '../components/TradePanel';
+import AIDisclaimer from '../components/AIDisclaimer';
 import { API_BASE_URL } from '../config';
 import { fetchWithTimeout } from '../utils/api';
 import { useWebSocketPrices } from '../hooks/useWebSocketPrices';
@@ -286,6 +287,9 @@ export default function WatchlistPage({ onSelectTicker }) {
                 })}
               </tbody>
             </table>
+          </div>
+          <div className="p-4 border-t border-[#1e2d45]">
+            <AIDisclaimer compact />
           </div>
         </div>
       )}
