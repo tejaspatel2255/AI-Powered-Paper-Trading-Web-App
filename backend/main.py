@@ -209,8 +209,29 @@ _ws_subscribers: Dict[WebSocket, set] = {}
 _ws_shared_prices: Dict[str, Dict[str, Any]] = {}
 _ws_price_worker_task: Optional[asyncio.Task] = None
 
+def fetch_batch_prices(tickers: List[str]) -> Dict[str, float]:
+    """Fetch latest traded prices for multiple tickers in a single yf.download batch call."""
+    if not tickers:
+        return {}
+    is_open = market_data.get_market_status()["open"]
+    period, interval = ("1d", "1m") if is_open else ("5d", "1d")
+    price_data = yf.download(tickers, period=period, interval=interval, progress=False)
+    if (price_data is None or price_data.empty) and is_open:
+        price_data = yf.download(tickers, period="5d", interval="1d", progress=False)
+    if price_data is None or price_data.empty:
+        return {}
+
+    prices: Dict[str, float] = {}
+    for ticker in tickers:
+        try:
+            prices[ticker] = extract_live_price(price_data, ticker)
+        except Exception:
+            continue
+    return prices
+
+
 async def _price_stream_worker():
-    """Background asyncio task that every 15s fetches real prices for union of all subscribed tickers."""
+    """Background asyncio task that every 15s fetches real prices in one batch call for subscribed tickers."""
     while True:
         try:
             # Collect union of tickers requested across all connected websockets
@@ -219,10 +240,10 @@ async def _price_stream_worker():
                 all_tickers.update(tickers)
 
             if all_tickers:
-                for ticker in all_tickers:
-                    try:
-                        price = await asyncio.to_thread(get_current_price, ticker, allow_fallback=False)
-                        now_ts = datetime.utcnow().isoformat()
+                try:
+                    batch_prices = await asyncio.to_thread(fetch_batch_prices, list(all_tickers))
+                    now_ts = datetime.utcnow().isoformat()
+                    for ticker, price in batch_prices.items():
                         prev_entry = _ws_shared_prices.get(ticker)
                         prev_price = prev_entry["price"] if prev_entry else price
                         _ws_shared_prices[ticker] = {
@@ -230,9 +251,8 @@ async def _price_stream_worker():
                             "prev": round(float(prev_price), 2),
                             "timestamp": now_ts
                         }
-                    except Exception:
-                        # Skip tickers that fail to fetch live market price
-                        continue
+                except Exception as batch_err:
+                    logger.warning(f"Batch price stream fetch error: {batch_err}")
 
             await asyncio.sleep(15)
         except asyncio.CancelledError:
@@ -1137,132 +1157,107 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
     }
 
 # NEW API EXIT TRADE ROUTE
+@app.post("/api/trade/exit")
 def exit_trade(req: ExitTradeRequest, request: Request, user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
-    ticker = req.ticker
+    norm_ticker = normalize_ticker(req.ticker)
+
+    # Rate limit check (same user-scoped 20 req/min limit as /api/trade)
+    client_ip = getattr(getattr(request, 'client', None), 'host', '127.0.0.1')
+    rate_key = f"{user_id}:{client_ip}"
+    endpoint = "/api/trade/exit"
+    rate_limiter.check_limit(rate_key, endpoint, limit=20)
+
+    # Step 1 — Verify portfolio and holding exist using user's RLS-enforced client
+    portfolio_res = db.table("portfolios").select("id").eq("user_id", user_id).execute()
+    if not portfolio_res.data:
+        raise HTTPException(status_code=404, detail="Portfolio not found")
+    portfolio_id = portfolio_res.data[0]["id"]
+
+    holding = db.table("holdings")\
+        .select("id, quantity, avg_buy_price")\
+        .eq("portfolio_id", portfolio_id)\
+        .eq("ticker", norm_ticker)\
+        .execute()
+
+    if not holding.data or len(holding.data) == 0:
+        raise HTTPException(status_code=404, detail="No holding found for this ticker")
+
+    # Step 2 — Fetch current live price (strict, no fallback, same rule as /api/trade)
     try:
-        norm_ticker = normalize_ticker(ticker)
-        # Step 1 — Fetch current holding using user's RLS-enforced client
-        portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
-        if not portfolio_res.data:
-            raise HTTPException(status_code=404, detail="Portfolio not found")
-        portfolio_data = portfolio_res.data[0]
-        portfolio_id = portfolio_data["id"]
-        current_cash = float(portfolio_data["cash"])
-        
-        holding = db.table("holdings")\
-          .select("*")\
-          .eq("portfolio_id", portfolio_id)\
-          .eq("ticker", norm_ticker)\
-          .execute()
-        
-        if not holding.data or len(holding.data) == 0:
-          raise HTTPException(status_code=404, 
-            detail="No holding found for this ticker")
-        
-        holding_data = holding.data[0]
-        quantity = float(holding_data["quantity"])
-        avg_buy_price = float(holding_data["avg_buy_price"])
-        
-        # Step 2 — Fetch current live price (strict, no fallback)
-        try:
-          current_price = get_current_price(norm_ticker)
-        except Exception:
-          raise HTTPException(
+        current_price = get_current_price(norm_ticker)
+    except Exception:
+        raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Live market price unavailable. Please try again shortly."
-          )
-            
-        # Step 3 — Calculate P&L
-        total_proceeds = quantity * current_price
-        total_cost = quantity * avg_buy_price
-        profit_loss = total_proceeds - total_cost
-        profit_loss_percent = ((profit_loss / total_cost) * 100) if total_cost > 0 else 0.0
-        
-        # Database WRITE section for exit_trade
-        try:
-            # Step 4 — Update portfolio cash balance
-            new_cash = current_cash + total_proceeds
-            
-            supabase.table("portfolios").update({
-              "cash": round(new_cash, 2)
-            }).eq("id", portfolio_id).execute()
-            
-            # Step 5 — Delete holding completely
-            supabase.table("holdings")\
-              .delete()\
-              .eq("id", holding_data["id"])\
-              .execute()
-              
-            # Step 6 — Log trade in trades table
-            supabase.table("trades").insert({
-              "portfolio_id": portfolio_id,
-              "ticker": norm_ticker,
-              "trade_type": "SELL",
-              "quantity": quantity,
-              "price": round(current_price, 2)
-            }).execute()
-            
-            # Step 6.5 — Log in exited_trades table (with dedup guard)
-            existing_exit = db.table("exited_trades").select("id").eq(
-                "portfolio_id", portfolio_id
-            ).eq("ticker", norm_ticker).gte(
-                "closed_at", (datetime.utcnow() - timedelta(seconds=30)).isoformat()
-            ).execute()
-            
-            if not existing_exit.data:
-                supabase.table("exited_trades").insert({
-                  "portfolio_id": portfolio_id,
-                  "ticker": norm_ticker,
-                  "quantity": quantity,
-                  "avg_buy_price": round(avg_buy_price, 2),
-                  "exit_price": round(current_price, 2),
-                  "profit_loss": round(profit_loss, 2),
-                  "profit_loss_percent": round(profit_loss_percent, 2)
-                }).execute()
+        )
 
-            
-            # Step 7 — Send in-app notification
-            pnl_text = (f"+₹{profit_loss:.2f}" if profit_loss >= 0 
-                        else f"-₹{abs(profit_loss):.2f}")
-            pnl_emoji = "🟢" if profit_loss >= 0 else "🔴"
-            
-            supabase.table("notifications").insert({
-              "user_id": user_id,
-              "title": f"{pnl_emoji} Position Closed: {norm_ticker}",
-              "message": (
-                f"Exited {quantity} shares of ${norm_ticker} at "
-                f"₹{current_price:.2f}. "
-                f"P&L: {pnl_text} "
-                f"({profit_loss_percent:.2f}%)"
-              ),
-              "type": "info",
-              "is_read": False
+    # Record rate limit hit only after validation and live price lookup succeed
+    rate_limiter.record_hit(rate_key, endpoint)
+
+    # Step 3 — Execute full exit atomically via PostgreSQL RPC
+    try:
+        try:
+            rpc_res = supabase.rpc("execute_exit_position", {
+                "p_user_id": user_id,
+                "p_ticker": norm_ticker,
+                "p_price": current_price
             }).execute()
-            
-            # Step 8 — Return
-            return {
-              "message": "Position closed successfully",
-              "ticker": norm_ticker,
-              "quantity": quantity,
-              "exit_price": round(current_price, 2),
-              "total_proceeds": round(total_proceeds, 2),
-              "profit_loss": round(profit_loss, 2),
-              "profit_loss_percent": round(profit_loss_percent, 2),
-              "avg_buy_price": round(avg_buy_price, 2)
-            }
-        except HTTPException:
-            raise
-        except Exception as write_err:
-            print(f"[TRADE_ERROR] user_id={user_id} ticker={norm_ticker} error={write_err}")
+            rpc_data = rpc_res.data or {}
+        except Exception as rpc_err:
+            err_msg = str(rpc_err)
+            if "PORTFOLIO_NOT_FOUND" in err_msg:
+                raise HTTPException(status_code=404, detail="Portfolio not found")
+            if "HOLDING_NOT_FOUND" in err_msg:
+                raise HTTPException(status_code=404, detail="No holding found for this ticker")
+            print(f"[TRADE_ERROR] user_id={user_id} ticker={norm_ticker} error={rpc_err}")
             raise HTTPException(
                 status_code=500,
                 detail="Trade could not be completed. Please check your portfolio before retrying."
             )
+
+        holding_data = holding.data[0]
+        quantity = float(rpc_data.get("quantity", holding_data["quantity"]))
+        avg_buy_price = float(rpc_data.get("avg_buy_price", holding_data["avg_buy_price"]))
+        exit_price = float(rpc_data.get("exit_price", round(current_price, 2)))
+        total_proceeds = float(rpc_data.get("total_proceeds", round(quantity * exit_price, 2)))
+        profit_loss = float(rpc_data.get("profit_loss", round(total_proceeds - (quantity * avg_buy_price), 2)))
+        profit_loss_percent = float(rpc_data.get("profit_loss_percent", (
+            ((profit_loss / (quantity * avg_buy_price)) * 100) if quantity * avg_buy_price > 0 else 0.0
+        )))
+
+        # Step 4 — Send in-app notification (best-effort)
+        try:
+            pnl_text = (f"+₹{profit_loss:.2f}" if profit_loss >= 0 else f"-₹{abs(profit_loss):.2f}")
+            pnl_emoji = "🟢" if profit_loss >= 0 else "🔴"
+            supabase.table("notifications").insert({
+                "user_id": user_id,
+                "title": f"{pnl_emoji} Position Closed: {norm_ticker}",
+                "message": (
+                    f"Exited {quantity} shares of {norm_ticker} at "
+                    f"₹{exit_price:.2f}. "
+                    f"P&L: {pnl_text} "
+                    f"({profit_loss_percent:.2f}%)"
+                ),
+                "type": "info",
+                "is_read": False
+            }).execute()
+        except Exception as notif_err:
+            logger.warning(f"Failed to send exit notification for {norm_ticker}: {notif_err}")
+
+        return {
+            "message": "Position closed successfully",
+            "ticker": norm_ticker,
+            "quantity": quantity,
+            "exit_price": round(exit_price, 2),
+            "total_proceeds": round(total_proceeds, 2),
+            "profit_loss": round(profit_loss, 2),
+            "profit_loss_percent": round(profit_loss_percent, 2),
+            "avg_buy_price": round(avg_buy_price, 2)
+        }
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, 
-          detail=f"Exit trade failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Exit trade failed: {str(e)}")
 
 # 5. TRADE HISTORY: Fetch past transactions
 @app.get("/api/trades", response_model=List[Dict[str, Any]])
@@ -1274,71 +1269,6 @@ def get_trade_history(user_id: str = Depends(get_user_id), db: Client = Depends(
     trades_res = db.table("trades").select("*").eq("portfolio_id", portfolio_id).order("timestamp", desc=True).execute()
     return trades_res.data or []
 
-def reconstruct_exited_trades(portfolio_id: str):
-    try:
-        # Fetch all trades sorted by timestamp ascending using administrative client to ensure full history reading
-        trades_res = supabase.table("trades").select("*").eq("portfolio_id", portfolio_id).order("timestamp", desc=False).execute()
-        trades = trades_res.data or []
-        
-        # Track holdings by ticker: {ticker: {"quantity": qty, "avg_price": price}}
-        holdings_state = {}
-        reconstructed = []
-        
-        for t in trades:
-            ticker = t["ticker"]
-            trade_type = t["trade_type"].upper()
-            qty = float(t["quantity"])
-            price = float(t["price"])
-            timestamp = t.get("timestamp") or t.get("created_at") or datetime.utcnow().isoformat()
-            
-            if ticker not in holdings_state:
-                holdings_state[ticker] = {"quantity": 0.0, "avg_price": 0.0}
-                
-            state = holdings_state[ticker]
-            
-            if trade_type == "BUY":
-                new_qty = state["quantity"] + qty
-                if new_qty > 0:
-                    new_avg = ((state["quantity"] * state["avg_price"]) + (qty * price)) / new_qty
-                else:
-                    new_avg = 0.0
-                holdings_state[ticker] = {"quantity": new_qty, "avg_price": new_avg}
-            elif trade_type == "SELL":
-                avg_buy = state["avg_price"]
-                if avg_buy <= 0:
-                    avg_buy = price
-                    
-                pnl = (price - avg_buy) * qty
-                pnl_percent = ((price - avg_buy) / avg_buy) * 100 if avg_buy > 0 else 0.0
-                    
-                state["quantity"] = max(0.0, state["quantity"] - qty)
-                if state["quantity"] == 0.0:
-                    state["avg_price"] = 0.0
-                    
-                reconstructed.append({
-                    "portfolio_id": portfolio_id,
-                    "ticker": ticker,
-                    "quantity": qty,
-                    "avg_buy_price": round(avg_buy, 2),
-                    "exit_price": round(price, 2),
-                    "profit_loss": round(pnl, 2),
-                    "profit_loss_percent": round(pnl_percent, 2),
-                    "closed_at": timestamp
-                })
-                
-        # Clear previous partial data and re-insert reconstructed set
-        if reconstructed:
-            try:
-                supabase.table("exited_trades").delete().eq("portfolio_id", portfolio_id).execute()
-                supabase.table("exited_trades").insert(reconstructed).execute()
-            except Exception as db_err:
-                print(f"Error persisting reconstructed exited trades: {db_err}")
-                
-        return reconstructed
-    except Exception as ex:
-        print(f"Error in reconstruct_exited_trades: {ex}")
-        return []
-
 @app.get("/api/trades/exited", response_model=List[Dict[str, Any]])
 def get_exited_trades(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
@@ -1346,24 +1276,9 @@ def get_exited_trades(user_id: str = Depends(get_user_id), db: Client = Depends(
         if not portfolio_res.data:
             return []
         portfolio_id = portfolio_res.data[0]["id"]
-        
-        # Count total SELL transactions recorded in trade history
-        sell_trades_res = db.table("trades").select("id").eq("portfolio_id", portfolio_id).eq("trade_type", "SELL").execute()
-        sell_count = len(sell_trades_res.data) if sell_trades_res.data else 0
-        
-        # Fetch current exited_trades from database
+
         res = db.table("exited_trades").select("*").eq("portfolio_id", portfolio_id).order("closed_at", desc=True).execute()
-        exited_data = res.data or []
-        
-        # If database records are missing or out of sync with SELL count, reconstruct dynamically
-        if len(exited_data) < sell_count or not exited_data:
-            reconstructed = reconstruct_exited_trades(portfolio_id)
-            if reconstructed:
-                # Return in reverse chronological order
-                reconstructed.sort(key=lambda x: x.get("closed_at", ""), reverse=True)
-                return reconstructed
-                
-        return exited_data
+        return res.data or []
     except Exception as e:
         print(f"Error fetching exited trades: {e}")
         return []
@@ -2541,10 +2456,10 @@ def delete_notification(notification_id: str, user_id: str = Depends(get_user_id
 @app.get("/api/portfolio/sharecard")
 def get_portfolio_sharecard(user_id: str = Depends(get_user_id), db: Client = Depends(get_user_db)):
     try:
-        profile_res = db.table("profiles").select("*").eq("id", user_id).execute()
+        profile_res = db.table("profiles").select("id, username").eq("id", user_id).execute()
         full_name = "Anonymous Trader"
         if profile_res.data:
-            full_name = profile_res.data[0].get("full_name") or profile_res.data[0].get("username") or "Anonymous Trader"
+            full_name = profile_res.data[0].get("username") or "Anonymous Trader"
             
         portfolio_res = db.table("portfolios").select("*").eq("user_id", user_id).execute()
         if not portfolio_res.data:
@@ -2696,8 +2611,8 @@ def get_following(user_id: str = Depends(get_user_id)):
             return []
             
         leader_ids = [r["leader_id"] for r in records]
-        profiles_res = supabase.table("profiles").select("id, full_name, username").in_("id", leader_ids).execute()
-        profiles_map = {p["id"]: (p.get("full_name") or p.get("username") or "Trader") for p in (profiles_res.data or [])}
+        profiles_res = supabase.table("profiles").select("id, username").in_("id", leader_ids).execute()
+        profiles_map = {p["id"]: (p.get("username") or "Trader") for p in (profiles_res.data or [])}
         
         portfolios_res = supabase.table("portfolios").select("user_id, cash, id").in_("user_id", leader_ids).execute()
         portfolios_map = {}
@@ -3425,8 +3340,8 @@ def get_challenge_leaderboard(challenge_id: str):
             return []
             
         user_ids = [p["user_id"] for p in participants]
-        profiles_res = supabase.table("profiles").select("id, username, full_name").in_("id", user_ids).execute()
-        profiles_map = {p["id"]: (p.get("full_name") or p.get("username") or "Trader") for p in (profiles_res.data or [])}
+        profiles_res = supabase.table("profiles").select("id, username").in_("id", user_ids).execute()
+        profiles_map = {p["id"]: (p.get("username") or "Trader") for p in (profiles_res.data or [])}
         
         portfolios_res = supabase.table("portfolios").select("id, user_id, cash").in_("user_id", user_ids).execute()
         portfolios_map = {p["user_id"]: p for p in (portfolios_res.data or [])}
