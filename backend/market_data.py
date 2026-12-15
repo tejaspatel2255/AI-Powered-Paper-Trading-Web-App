@@ -1,10 +1,24 @@
 import datetime
+import json
+from pathlib import Path
 from zoneinfo import ZoneInfo
 import pandas as pd
 import yfinance as yf
 
 # Indian Standard Timezone (Asia/Kolkata)
 IST = ZoneInfo("Asia/Kolkata")
+_HOLIDAYS_PATH = Path(__file__).resolve().parent / "nse_holidays.json"
+
+
+def load_nse_holidays() -> set[str]:
+    """Load NSE/BSE holiday dates (YYYY-MM-DD) from nse_holidays.json."""
+    try:
+        if _HOLIDAYS_PATH.exists():
+            data = json.loads(_HOLIDAYS_PATH.read_text(encoding="utf-8"))
+            return {str(d).strip() for d in data.get("holidays", []) if str(d).strip()}
+    except Exception:
+        pass
+    return set()
 
 # Note: Official NSE/BSE trading sessions run Monday to Friday from 09:15 to 15:30 IST.
 # Exchange holidays are not hardcoded; the timestamp of the last data bar from the market data provider
@@ -27,6 +41,13 @@ def get_market_status(now: datetime.datetime | None = None) -> dict:
         return {
             "open": False,
             "session": "weekend",
+            "now_ist": now.isoformat()
+        }
+
+    if now.date().isoformat() in load_nse_holidays():
+        return {
+            "open": False,
+            "session": "holiday",
             "now_ist": now.isoformat()
         }
 
