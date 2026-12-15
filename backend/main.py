@@ -25,9 +25,9 @@ logger = logging.getLogger("uvicorn.info")
 from supabase import Client
 from database import supabase, get_user_supabase
 from auth import get_current_user
-from ai_engine import train_and_predict_signal
 import market_data
 import price_service
+import worker
 from rate_limiter import RateLimiter, get_rate_limit_key
 
 
@@ -57,18 +57,23 @@ def is_challenge_active(ch_info: dict) -> bool:
         return True
 
 
-# Alert worker stop event
+# Alert worker & signal/snapshot worker stop events
 _alert_worker_stop_event = None
 _alert_worker_thread = None
+_signal_worker_stop_event = None
+_signal_worker_thread = None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _alert_worker_stop_event, _alert_worker_thread, _ws_price_worker_task
+    global _alert_worker_stop_event, _alert_worker_thread, _ws_price_worker_task, _signal_worker_stop_event, _signal_worker_thread
     # Startup: Seed current week's challenges
     seed_challenges()
     
-    # Start price stream worker task (runs every 15s)
-    _ws_price_worker_task = asyncio.create_task(_price_stream_worker())
+    # Start price stream worker task only if enabled (default true)
+    enable_price_worker = os.getenv("ENABLE_PRICE_WORKER", "true").strip().lower() != "false"
+    if enable_price_worker:
+        _ws_price_worker_task = asyncio.create_task(_price_stream_worker())
+        logger.info("Background WebSocket price worker started.")
     
     # Start alert worker only if enabled (default true)
     enable_worker = os.getenv("ENABLE_ALERT_WORKER", "true").strip().lower() != "false"
@@ -77,6 +82,14 @@ async def lifespan(app: FastAPI):
         _alert_worker_thread = Thread(target=run_alert_checker, args=(_alert_worker_stop_event,), daemon=True)
         _alert_worker_thread.start()
         logger.info("Background alert checker worker started.")
+
+    # Start background signal & leaderboard snapshot worker only if enabled (default true)
+    enable_signal_worker = os.getenv("ENABLE_SIGNAL_WORKER", "true").strip().lower() != "false"
+    if enable_signal_worker:
+        _signal_worker_stop_event = threading.Event()
+        _signal_worker_thread = Thread(target=worker.run_signal_and_snapshot_loop, args=(_signal_worker_stop_event,), daemon=True)
+        _signal_worker_thread.start()
+        logger.info("Background signal & snapshot worker started.")
     
     yield
     
@@ -86,6 +99,9 @@ async def lifespan(app: FastAPI):
     if _alert_worker_stop_event:
         _alert_worker_stop_event.set()
         print("Stopping alert checker worker...")
+    if _signal_worker_stop_event:
+        _signal_worker_stop_event.set()
+        print("Stopping signal & snapshot worker...")
 
 app = FastAPI(title="StockSensei API", version="1.0.0", lifespan=lifespan)
 
@@ -363,24 +379,32 @@ async def websocket_price_stream(websocket: WebSocket):
             pass
 
 # ========================================================
-# CACHING SYSTEM FOR HEAVY ROUTES
+# CACHING SYSTEM FOR HEAVY ROUTES (BOUNDED LRU + TTL)
 # ========================================================
-_cache = {}
-_cache_time = {}
+_cache = price_service.BoundedTTLCache(maxsize=500)
+_stale_cache = price_service.BoundedTTLCache(maxsize=200)
 
 def get_cached(key, duration_minutes=5, duration_seconds=None):
-    if key in _cache and key in _cache_time:
-        delta = timedelta(seconds=duration_seconds) if duration_seconds is not None else timedelta(minutes=duration_minutes)
-        if datetime.now() - _cache_time[key] < delta:
-            return _cache[key]
+    entry = _cache.get(key)
+    if not entry:
+        return None
+    ttl = float(duration_seconds) if duration_seconds is not None else float(duration_minutes) * 60.0
+    if (time.monotonic() - entry.get("inserted_at", 0.0)) < ttl:
+        return entry.get("value")
     return None
 
 def get_cached_raw(key):
-    return _cache.get(key)
+    entry = _cache.get(key)
+    if entry:
+        return entry.get("value")
+    stale_entry = _stale_cache.get(key)
+    if stale_entry:
+        return stale_entry.get("value")
+    return None
 
-def set_cached(key, value):
-    _cache[key] = value
-    _cache_time[key] = datetime.now()
+def set_cached(key, value, ttl_seconds=3600):
+    _cache.set(key, {"inserted_at": time.monotonic(), "value": value}, ttl=ttl_seconds)
+    _stale_cache.set(key, {"value": value}, ttl=None)
 
 # ========================================================
 # STOCK SCREENER CONFIGURATION
@@ -873,19 +897,53 @@ def get_stock_data(ticker: str, period: str = "3mo", user_id: str = Depends(get_
         )
 
 
-# 2. AI SIGNAL ENDPOINT: Train model and return Buy/Hold/Sell prediction
-def get_stock_ai_signal(ticker: str, user_id: str = Depends(get_user_id)):
-    rate_limiter.check_limit(user_id, "/api/stock/signal", limit=10)
-    rate_limiter.record_hit(user_id, "/api/stock/signal")
+# 2. AI SIGNAL ENDPOINT: Read precomputed Buy/Hold/Sell prediction from stock_signals
+def get_stock_ai_signal(ticker: str, user_id: Optional[str] = None):
+    if user_id is not None:
+        rate_limiter.check_limit(user_id, "/api/stock/signal", limit=10)
+        rate_limiter.record_hit(user_id, "/api/stock/signal")
     norm_ticker = normalize_ticker(ticker)
     cache_key = f"ai_signal_{norm_ticker}"
     cached = get_cached(cache_key, duration_minutes=15)
     if cached is not None:
         return cached
-    result = train_and_predict_signal(norm_ticker)
-    if not result.get("success", True):
-        raise HTTPException(status_code=400, detail=result.get("error", "Error calculating signal."))
-    set_cached(cache_key, result)
+
+    res = (
+        supabase.table("stock_signals")
+        .select("ticker, signal, confidence, validation_accuracy, model_note, computed_at")
+        .eq("ticker", norm_ticker)
+        .execute()
+    )
+    rows = res.data if isinstance(res.data, list) else []
+    if not rows:
+        return {
+            "signal": None,
+            "confidence": None,
+            "validation_accuracy": None,
+            "model_note": "Signal not computed yet. Worker refresh pending.",
+            "computed_at": None,
+            "signal_available": False,
+            "success": False,
+            "error": "Signal pending background worker computation.",
+            "ticker": norm_ticker,
+        }
+
+    row = rows[0]
+    result = {
+        "signal": row.get("signal") or "HOLD",
+        "confidence": float(row.get("confidence", 50.0)),
+        "validation_accuracy": (
+            float(row["validation_accuracy"])
+            if row.get("validation_accuracy") is not None
+            else None
+        ),
+        "model_note": row.get("model_note") or "",
+        "computed_at": row.get("computed_at"),
+        "signal_available": True,
+        "success": True,
+        "ticker": norm_ticker,
+    }
+    set_cached(cache_key, result, ttl_seconds=900)
     return result
 
 @app.get("/api/stock/{ticker}/signal")
@@ -903,11 +961,13 @@ def stock_ai_signal_endpoint(ticker: str, user_id: str = Depends(get_user_id)):
         degraded = {
             "signal": "HOLD",
             "confidence": 50.0,
+            "computed_at": None,
+            "signal_available": False,
             "success": False,
             "error": str(err_detail),
             "ticker": norm_ticker
         }
-        set_cached(degraded_cache_key, degraded)
+        set_cached(degraded_cache_key, degraded, ttl_seconds=120)
         return degraded
 
 # 3. GET PORTFOLIO: Retrieve current user cash, holdings, and calculate live P&L
@@ -1176,81 +1236,33 @@ def execute_trade(trade: TradeRequest, request: Request, user_id: str = Depends(
             print(f"Atomic execute_trade RPC error: {rpc_err}")
             raise HTTPException(status_code=500, detail="Failed to execute trade atomically.")
 
-        # COPY TRADING EXECUTION
-        # NOTE: We use the global admin `supabase` client (service_role) here because copy-trading 
-        # executes writes on behalf of followers' portfolios, which the leader does not own 
-        # and cannot mutate using their own RLS token.
+        # COPY TRADING EXECUTION (asynchronous background queue; never blocks leader request)
         try:
-            followers = supabase.table("copy_trading")\
-                .select("follower_id")\
-                .eq("leader_id", user_id)\
-                .eq("is_active", True)\
-                .execute().data or []
-                
-            for follower in followers:
-                try:
-                    fid = follower["follower_id"]
-                    fp = supabase.table("portfolios").select("*").eq("user_id", fid).execute().data
-                    if not fp:
-                        continue
-                    f_portfolio = fp[0]
-                    fpid = f_portfolio["id"]
-                    follower_cash = float(f_portfolio["cash"])
-                    
-                    if trade_type == "BUY":
-                        cost = qty * price
-                        if follower_cash >= cost:
-                            copy_qty = qty
-                        elif follower_cash >= price:
-                            copy_qty = int(follower_cash // price)
-                        else:
-                            continue
-                        
-                        supabase.rpc("execute_trade", {
-                            "p_user_id": fid,
-                            "p_ticker": norm_ticker,
-                            "p_trade_type": "BUY",
-                            "p_quantity": copy_qty,
-                            "p_price": price
-                        }).execute()
-                        
-                        supabase.table("notifications").insert({
-                            "user_id": fid,
-                            "title": f"🔄 Copy Trade: BUY {norm_ticker}",
-                            "message": f"Auto-copied a BUY of {copy_qty} shares of {norm_ticker} at ₹{price}",
-                            "type": "info",
-                            "is_read": False
-                        }).execute()
-                    
-                    elif trade_type == "SELL":
-                        existing = supabase.table("holdings").select("*").eq("portfolio_id", fpid).eq("ticker", norm_ticker).execute().data
-                        if not existing:
-                            continue
-                        hold_qty = float(existing[0]["quantity"])
-                        copy_qty = min(qty, hold_qty)
-                        if copy_qty <= 0:
-                            continue
-                        
-                        supabase.rpc("execute_trade", {
-                            "p_user_id": fid,
-                            "p_ticker": norm_ticker,
-                            "p_trade_type": "SELL",
-                            "p_quantity": copy_qty,
-                            "p_price": price
-                        }).execute()
-                        
-                        supabase.table("notifications").insert({
-                            "user_id": fid,
-                            "title": f"🔄 Copy Trade: SELL {norm_ticker}",
-                            "message": f"Auto-copied a SELL of {copy_qty} shares of {norm_ticker} at ₹{price}",
-                            "type": "info",
-                            "is_read": False
-                        }).execute()
-                except Exception as follower_err:
-                    print(f"Copy trade failed: {follower_err}")
-                    continue
+            all_leader_holdings = (
+                db.table("holdings")
+                .select("quantity, avg_buy_price")
+                .eq("portfolio_id", portfolio_id)
+                .execute()
+                .data
+                or []
+            )
+            invested_estimate = sum(
+                float(h.get("quantity", 0)) * float(h.get("avg_buy_price", 0))
+                for h in all_leader_holdings
+                if isinstance(h, dict)
+            )
+            leader_portfolio_value = max(cash + invested_estimate, price * qty, 1.0)
+            worker.enqueue_copy_trade(
+                leader_id=user_id,
+                ticker=norm_ticker,
+                trade_type=trade_type,
+                leader_qty=qty,
+                leader_portfolio_value=leader_portfolio_value,
+                price=price,
+                supabase_client=supabase,
+            )
         except Exception as copy_err:
-            print(f"Copy trade lookup failed: {copy_err}")
+            logger.warning(f"Copy trade enqueue failed: {copy_err}")
     except HTTPException:
         raise
     except Exception as write_err:
@@ -1393,40 +1405,68 @@ def get_exited_trades(user_id: str = Depends(get_user_id), db: Client = Depends(
         print(f"Error fetching exited trades: {e}")
         return []
 
-# 6. LEADERBOARD: Fetch global user rankings
+# 6. LEADERBOARD: Fetch global user rankings (paginated snapshots or SQL RPC, 60s cached)
 @app.get("/api/leaderboard")
-def get_leaderboard(response: Response):
+def get_leaderboard(response: Response, limit: int = 50, offset: int = 0):
+    limit = max(1, min(int(limit), 100))
+    offset = max(0, int(offset))
     response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=120"
-    cache_key = "global_leaderboard_data"
+    cache_key = f"global_leaderboard_data_{limit}_{offset}"
 
-    cached = get_cached(cache_key, duration_minutes=2)
+    cached = get_cached(cache_key, duration_seconds=60)
     if cached is not None:
         return cached
 
     try:
-        # NOTE: We use the global admin `supabase` client (service_role) here because the leaderboard 
-        # is a public ranking that aggregates portfolios and holdings across all users.
-        profiles_res = supabase.table("profiles").select("id, username, leader_allows_copy").execute()
+        # 1. Fast path: paginated precomputed leaderboard_snapshots
+        try:
+            snap_res = (
+                supabase.table("leaderboard_snapshots")
+                .select("*")
+                .order("rank", desc=False)
+                .range(offset, offset + limit - 1)
+                .execute()
+            )
+            snap_rows = snap_res.data if isinstance(snap_res.data, list) else []
+        except Exception as snap_err:
+            logger.warning(f"Leaderboard snapshots lookup warning: {snap_err}")
+            snap_rows = []
 
-        profiles = {p["id"]: p["username"] for p in profiles_res.data} if profiles_res.data else {}
-        allows_copy_map = {p["id"]: bool(p.get("leader_allows_copy", False)) for p in (profiles_res.data or [])}
-        
-        portfolios_res = supabase.table("portfolios").select("id, user_id, cash").execute()
-        portfolios = portfolios_res.data or []
-        
-        leaderboard_data = []
-        holdings_res = supabase.table("holdings").select("portfolio_id, ticker, quantity").execute()
-        all_holdings = holdings_res.data or []
-        
-        portfolio_holdings = {}
-        for h in all_holdings:
-            p_id = h["portfolio_id"]
-            if p_id not in portfolio_holdings:
-                portfolio_holdings[p_id] = []
-            portfolio_holdings[p_id].append(h)
-            
-        unique_tickers = list(set([h["ticker"] for h in all_holdings]))
-        
+        if snap_rows:
+            result = []
+            for idx, row in enumerate(snap_rows):
+                result.append({
+                    "id": row["user_id"],
+                    "username": row.get("username") or "Anonymous Trader",
+                    "portfolioValue": round(float(row["portfolio_value"]), 2) if row.get("portfolio_value") is not None else None,
+                    "totalReturnPercent": round(float(row["total_return_percent"]), 2) if row.get("total_return_percent") is not None else None,
+                    "cash": round(float(row.get("cash", 0.0)), 2),
+                    "holdingsValue": round(float(row["holdings_value"]), 2) if row.get("holdings_value") is not None else None,
+                    "followersCount": int(row.get("followers_count", 0)),
+                    "allowsCopy": bool(row.get("allows_copy", False)),
+                    "is_stale": bool(row.get("is_stale", False)),
+                    "valuation_unavailable": bool(row.get("valuation_unavailable", False)),
+                    "rank": int(row.get("rank") or (offset + idx + 1)),
+                    "computed_at": row.get("computed_at"),
+                })
+            set_cached(cache_key, result, ttl_seconds=60)
+            return result
+
+        # 2. Fallback: paginated SQL RPC (avoids unpaginated full-table selects)
+        rpc_res = supabase.rpc(
+            "get_leaderboard_traders",
+            {"p_limit": limit, "p_offset": offset},
+        ).execute()
+        traders = rpc_res.data if isinstance(rpc_res.data, list) else []
+        if not traders:
+            return []
+
+        unique_tickers = list({
+            h["ticker"]
+            for row in traders
+            for h in (row.get("holdings") or [])
+            if isinstance(h, dict) and h.get("ticker")
+        })
         quotes_map = price_service.get_quotes(unique_tickers) if unique_tickers else {}
         resolved_prices: Dict[str, dict] = {}
         for ticker in unique_tickers:
@@ -1438,29 +1478,18 @@ def get_leaderboard(response: Response):
                 if last_q is not None and last_q.get("price") is not None:
                     resolved_prices[ticker] = last_q
 
-        followers_counts = {}
-        try:
-            followers_res = supabase.table("copy_trading").select("leader_id").eq("is_active", True).execute()
-            followers_data = followers_res.data or []
-            for f in followers_data:
-                l_id = f["leader_id"]
-                followers_counts[l_id] = followers_counts.get(l_id, 0) + 1
-        except Exception as e:
-            print(f"Followers query failed: {e}")
-                        
-        for portfolio in portfolios:
-            p_id = portfolio["id"]
-            u_id = portfolio["user_id"]
-            cash = float(portfolio["cash"])
-            
+        leaderboard_data = []
+        for trader in traders:
+            u_id = trader["user_id"]
+            cash = float(trader.get("cash", 0.0))
+            holdings_list = trader.get("holdings") or []
             holdings_value = 0.0
-            holdings_list = portfolio_holdings.get(p_id, [])
             valuation_unavailable = False
             is_stale = False
 
             for h in holdings_list:
-                ticker = h["ticker"]
-                qty = float(h["quantity"])
+                ticker = h.get("ticker")
+                qty = float(h.get("quantity", 0))
                 q = resolved_prices.get(ticker)
                 if q is None or q.get("price") is None:
                     valuation_unavailable = True
@@ -1470,8 +1499,9 @@ def get_leaderboard(response: Response):
                     is_stale = True
                 holdings_value += qty * float(q["price"])
 
-            username = profiles.get(u_id) or "Anonymous Trader"
-            followers_cnt = followers_counts.get(u_id, 0)
+            username = trader.get("username") or "Anonymous Trader"
+            followers_cnt = int(trader.get("followers_count", 0))
+            allows_copy = bool(trader.get("leader_allows_copy", False))
 
             if valuation_unavailable:
                 leaderboard_data.append({
@@ -1482,7 +1512,7 @@ def get_leaderboard(response: Response):
                     "cash": round(cash, 2),
                     "holdingsValue": None,
                     "followersCount": followers_cnt,
-                    "allowsCopy": allows_copy_map.get(u_id, False),
+                    "allowsCopy": allows_copy,
                     "is_stale": True,
                     "valuation_unavailable": True,
                 })
@@ -1497,21 +1527,20 @@ def get_leaderboard(response: Response):
                     "cash": round(cash, 2),
                     "holdingsValue": round(holdings_value, 2),
                     "followersCount": followers_cnt,
-                    "allowsCopy": allows_copy_map.get(u_id, False),
+                    "allowsCopy": allows_copy,
                     "is_stale": is_stale,
                     "valuation_unavailable": False,
                 })
-            
+
         leaderboard_data.sort(
             key=lambda x: (x["totalReturnPercent"] is not None, x["totalReturnPercent"] if x["totalReturnPercent"] is not None else float("-inf")),
             reverse=True,
         )
         for idx, entry in enumerate(leaderboard_data):
-            entry["rank"] = idx + 1
-            
-        result = leaderboard_data[:50]
-        set_cached(cache_key, result)
-        return result
+            entry["rank"] = offset + idx + 1
+
+        set_cached(cache_key, leaderboard_data, ttl_seconds=60)
+        return leaderboard_data
     except Exception as e:
         raise _server_error(e, "LEADERBOARD")
 
@@ -1525,14 +1554,7 @@ class WatchlistRequest(BaseModel):
     company_name: str = Field("", max_length=120)
 
 def generate_signal(ticker: str):
-    norm_ticker = normalize_ticker(ticker)
-    cache_key = f"ai_signal_{norm_ticker}"
-    cached = get_cached(cache_key, duration_minutes=15)
-    if cached is not None:
-        return cached
-    res = train_and_predict_signal(norm_ticker)
-    set_cached(cache_key, res)
-    return res
+    return get_stock_ai_signal(ticker)
 
 # 1. STOCK NEWS: Fetch top 5 news articles using NewsAPI
 @app.get("/api/news/{ticker}")
@@ -1692,52 +1714,39 @@ def get_watchlist(user_id: str = Depends(get_user_id), db: Client = Depends(get_
 
         tickers = [item["ticker"] for item in items]
         quotes_map = price_service.get_quotes(tickers) if tickers else {}
-        change_percents = {}
 
-        import socket
-        if quotes_map and any(q is not None for q in quotes_map.values()):
-            # Optional best-effort change% via 5d batch if needed; never invent 0.0 for missing price
-            original_timeout = socket.getdefaulttimeout()
-            try:
-                socket.setdefaulttimeout(5.0)
-                price_data = yf.download(tickers, period="5d", interval="1d", progress=False)
-                if price_data is not None and not price_data.empty:
-                    for ticker in tickers:
-                        try:
-                            cp = quotes_map.get(ticker, {}).get("price") if quotes_map.get(ticker) else None
-                            if cp is not None:
-                                close_col = price_data["Close"]
-                                series = close_col.dropna() if isinstance(close_col, pd.Series) else close_col[ticker].dropna()
-                                if len(series) >= 2:
-                                    prev_close = float(series.iloc[-2])
-                                    if prev_close != 0:
-                                        change_percents[ticker] = ((cp - prev_close) / prev_close) * 100
-                        except Exception:
-                            pass
-            except Exception as ex:
-                print(f"Watchlist change% fetch warning: {ex}")
-            finally:
-                socket.setdefaulttimeout(original_timeout)
-            
+        signals_map: Dict[str, dict] = {}
+        try:
+            sig_res = (
+                supabase.table("stock_signals")
+                .select("ticker, signal, confidence, computed_at")
+                .in_("ticker", tickers)
+                .execute()
+            )
+            if isinstance(sig_res.data, list):
+                for s in sig_res.data:
+                    if isinstance(s, dict) and s.get("ticker"):
+                        signals_map[s["ticker"]] = s
+        except Exception as sig_err:
+            logger.warning(f"Watchlist signal batch lookup warning: {sig_err}")
+
         enriched = []
         for item in items:
             ticker = item["ticker"]
             quote = quotes_map.get(ticker)
             price_available = quote is not None and quote.get("price") is not None
             current_price = round(float(quote["price"]), 2) if price_available else None
-            change_pct = round(change_percents[ticker], 2) if (price_available and ticker in change_percents) else None
-            
-            signal = "HOLD"
-            original_timeout_sig = socket.getdefaulttimeout()
-            try:
-                socket.setdefaulttimeout(3.0)
-                signal_result = generate_signal(ticker)
-                signal = signal_result.get("signal", "HOLD")
-            except Exception:
-                pass
-            finally:
-                socket.setdefaulttimeout(original_timeout_sig)
-                 
+
+            change_pct = None
+            if price_available:
+                prev_close = quote.get("prev_close")
+                if prev_close is not None and float(prev_close) != 0:
+                    change_pct = round(((float(quote["price"]) - float(prev_close)) / float(prev_close)) * 100, 2)
+
+            sig_row = signals_map.get(ticker)
+            signal = sig_row.get("signal") if sig_row else None
+            computed_at = sig_row.get("computed_at") if sig_row else None
+
             enriched.append({
                 "ticker": ticker,
                 "company_name": item.get("company_name", ticker),
@@ -1747,6 +1756,8 @@ def get_watchlist(user_id: str = Depends(get_user_id), db: Client = Depends(get_
                 "as_of": quote.get("as_of") if price_available else None,
                 "change_percent": change_pct,
                 "signal": signal,
+                "signal_available": sig_row is not None,
+                "computed_at": computed_at,
                 "added_at": item.get("added_at", "")
             })
         return enriched
@@ -2895,8 +2906,20 @@ def get_screener(
         screener_results = []
         try:
             quotes_map = price_service.get_quotes(all_tickers)
-            has_any_quote = any(q is not None and q.get("price") is not None for q in quotes_map.values())
-            df = yf.download(all_tickers, period="5d", progress=False) if has_any_quote else pd.DataFrame()
+            signals_map: Dict[str, dict] = {}
+            try:
+                sig_res = (
+                    supabase.table("stock_signals")
+                    .select("ticker, signal, confidence, computed_at")
+                    .in_("ticker", all_tickers)
+                    .execute()
+                )
+                if isinstance(sig_res.data, list):
+                    for s in sig_res.data:
+                        if isinstance(s, dict) and s.get("ticker"):
+                            signals_map[s["ticker"]] = s
+            except Exception as sig_err:
+                logger.warning(f"Screener signal batch lookup warning: {sig_err}")
 
             for ticker in all_tickers:
                 try:
@@ -2904,69 +2927,71 @@ def get_screener(
                     if q is None or q.get("price") is None:
                         continue
                     current_price = float(q["price"])
-                    change_percent = 0.0
-                    if df is not None and not df.empty and "Close" in df.columns:
-                        try:
-                            close_df = df["Close"]
-                            series = close_df.dropna() if isinstance(close_df, pd.Series) else close_df[ticker].dropna()
-                            if len(series) > 1:
-                                prev_price = float(series.iloc[-2])
-                                if prev_price:
-                                    change_percent = ((current_price - prev_price) / prev_price) * 100
-                        except Exception:
-                            pass
+                    prev_close = q.get("prev_close")
+                    change_percent = (
+                        ((current_price - float(prev_close)) / float(prev_close)) * 100
+                        if (prev_close is not None and float(prev_close) != 0)
+                        else None
+                    )
 
                     sec_info = SECTOR_MAP.get(ticker, ("Unknown", ticker))
                     sector_name = sec_info[0]
                     company_name = sec_info[1]
 
-                    sig_res = generate_signal(ticker)
-                    sig = sig_res.get("signal", "HOLD")
-                    conf = sig_res.get("confidence", 50.0)
+                    sig_row = signals_map.get(ticker)
+                    sig = sig_row.get("signal") if sig_row else None
+                    conf = float(sig_row["confidence"]) if (sig_row and sig_row.get("confidence") is not None) else None
+                    computed_at = sig_row.get("computed_at") if sig_row else None
 
                     screener_results.append({
                         "ticker": ticker,
                         "company_name": company_name,
                         "sector": sector_name,
                         "current_price": round(current_price, 2),
-                        "change_percent": round(change_percent, 2),
+                        "change_percent": round(change_percent, 2) if change_percent is not None else None,
                         "signal": sig,
-                        "confidence": round(conf, 1),
+                        "confidence": round(conf, 1) if conf is not None else None,
+                        "computed_at": computed_at,
                         "is_stale": bool(q.get("is_stale", False)),
                         "as_of": q.get("as_of"),
                     })
                 except Exception as inner_e:
-                    print(f"Screener error for {ticker}: {inner_e}")
+                    logger.warning(f"Screener error for {ticker}: {inner_e}")
                     continue
 
             if screener_results:
-                set_cached("screener_data", screener_results)
+                set_cached("screener_data", screener_results, ttl_seconds=300)
         except Exception as e:
-            print(f"Global screener download error: {e}")
+            logger.warning(f"Global screener lookup error: {e}")
 
     if not screener_results:
         return {
             "available": False,
             "reason": "Live market data unavailable. Please try again shortly.",
             "results": [],
+            "computed_at": None,
         }
 
     filtered = screener_results
     if sector and sector.lower() != "all":
         filtered = [x for x in filtered if x["sector"].lower() == sector.lower()]
     if signal and signal.lower() != "all":
-        filtered = [x for x in filtered if x["signal"].lower() == signal.lower()]
+        filtered = [x for x in filtered if (x.get("signal") or "").lower() == signal.lower()]
     if min_price is not None:
         filtered = [x for x in filtered if x["current_price"] >= min_price]
     if max_price is not None:
         filtered = [x for x in filtered if x["current_price"] <= max_price]
     if min_change is not None:
-        filtered = [x for x in filtered if x["change_percent"] >= min_change]
+        filtered = [x for x in filtered if x.get("change_percent") is not None and x["change_percent"] >= min_change]
     if max_change is not None:
-        filtered = [x for x in filtered if x["change_percent"] <= max_change]
+        filtered = [x for x in filtered if x.get("change_percent") is not None and x["change_percent"] <= max_change]
+
+    computed_dates = [x["computed_at"] for x in filtered if x.get("computed_at")]
+    latest_computed_at = max(computed_dates) if computed_dates else None
 
     return {
         "available": True,
+        "computed_at": latest_computed_at,
         "results": filtered,
     }
 
@@ -3554,11 +3579,6 @@ def get_challenge_leaderboard(challenge_id: str, request: Request, user_id: str 
                         hold_val += qty * float(q["price"])
                     if not valuation_unavailable:
                         curr_val = cash + hold_val
-                        ret_pct = ((curr_val - start_val) / start_val * 100) if start_val > 0 else 0.0
-                        supabase.table("challenge_participants").update({
-                            "current_value": curr_val,
-                            "return_percent": ret_pct
-                        }).eq("challenge_id", challenge_id).eq("user_id", u_id).execute()
                 except Exception:
                     pass
                     
