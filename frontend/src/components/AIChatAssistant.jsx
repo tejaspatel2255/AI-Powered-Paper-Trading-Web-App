@@ -40,7 +40,6 @@ export default function AIChatAssistant() {
     const query = textToSend || input;
     if (!query.trim() || loading) return;
 
-    // eslint-disable-next-line react-hooks/purity
     const userMsg = { id: Date.now(), sender: 'user', text: query };
     setMessages((prev) => [...prev, userMsg]);
     if (!textToSend) setInput('');
@@ -89,8 +88,11 @@ export default function AIChatAssistant() {
       {/* Floating Toggle Button */}
       {!isOpen && (
         <button
+          type="button"
           onClick={() => setIsOpen(true)}
-          className="group relative flex items-center gap-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-semibold px-4 py-3.5 rounded-full shadow-xl hover:shadow-emerald-500/25 transition-all duration-300 transform hover:scale-105 active:scale-95"
+          aria-label="Open AI Assistant"
+          title="AI Assistant"
+          className="group relative flex items-center gap-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-semibold p-3.5 xl:px-4 xl:py-3 rounded-full shadow-xl hover:shadow-emerald-500/25 transition-all duration-300 transform hover:scale-105 active:scale-95 cursor-pointer"
         >
           <div className="relative">
             <Bot className="w-6 h-6 text-slate-950" />
@@ -99,7 +101,7 @@ export default function AIChatAssistant() {
               <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-950"></span>
             </span>
           </div>
-          <span className="hidden sm:inline font-bold tracking-wide">AI Assistant</span>
+          <span className="hidden xl:inline font-bold tracking-wide">AI Assistant</span>
         </button>
       )}
 

@@ -43,9 +43,9 @@ export default function StockSearchHeader({
   })
 
   return (
-    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-      <form onSubmit={onSearchSubmit} className="flex gap-2 w-full md:max-w-xl relative" ref={suggestionsRef}>
-        <div className="relative flex-1">
+    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 lg:gap-6">
+      <form onSubmit={onSearchSubmit} className="flex items-center gap-2 w-full lg:max-w-md xl:max-w-lg relative" ref={suggestionsRef}>
+        <div className="relative flex-1 min-w-0">
           <input
             type="text"
             placeholder="Search stock ticker (e.g. RELIANCE, TCS, INFY)"
@@ -55,9 +55,9 @@ export default function StockSearchHeader({
               setShowSuggestions(true)
             }}
             onFocus={() => setShowSuggestions(true)}
-            className="w-full bg-[#111827] border border-[#1e2d45] rounded-xl pl-12 pr-4 h-14 text-lg px-5 text-[#f1f5f9] placeholder-[#475569] focus:outline-none focus:border-[#00d4a8] focus:ring-1 focus:ring-[#00d4a8] transition-all font-semibold"
+            className="w-full bg-[#111827] border border-[#1e2d45] rounded-xl pl-11 pr-4 h-11 text-sm sm:text-base text-[#f1f5f9] placeholder-[#475569] focus:outline-none focus:border-[#00d4a8] focus:ring-1 focus:ring-[#00d4a8] transition-all font-semibold"
           />
-          <Search className="absolute left-4 top-4.5 text-[#475569]" size={20} />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#475569]" size={18} />
 
           {showSuggestions && (
             <div className="absolute left-0 right-0 mt-2 bg-[#111827] border border-[#1e2d45] rounded-xl shadow-2xl z-50 max-h-64 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-800">
@@ -96,7 +96,7 @@ export default function StockSearchHeader({
                       Fetch Live Ticker &quot;{searchQuery.trim().toUpperCase()}&quot;
                     </span>
                   </div>
-                  <span className="text-[10px] bg-[#00d4a8]/10 text-[#00d4a8] px-2 py-0.5 rounded font-mono font-bold">
+                  <span className="text-[11px] bg-[#00d4a8]/10 text-[#00d4a8] px-2 py-0.5 rounded font-mono font-bold">
                     NSE / BSE
                   </span>
                 </button>
@@ -106,30 +106,32 @@ export default function StockSearchHeader({
         </div>
         <button
           type="submit"
-          className="px-8 py-3 text-base font-semibold h-14 bg-[#00d4a8] text-[#0a0f1e] rounded-xl hover:bg-[#00c896] transition-all cursor-pointer font-heading"
+          className="px-6 text-sm sm:text-base font-semibold h-11 bg-[#00d4a8] text-[#0a0f1e] rounded-xl hover:bg-[#00c896] transition-all cursor-pointer font-heading shrink-0 inline-flex items-center justify-center"
         >
           Search
         </button>
       </form>
 
-      <div className="flex flex-col mt-4 gap-3">
+      <div className="flex flex-col gap-2 min-w-0">
         <div className="flex items-center justify-between gap-4">
-          <p className="text-xs text-[#94a3b8] uppercase tracking-wide font-semibold">Popular Stocks</p>
+          <p className="text-[11px] text-[#94a3b8] uppercase tracking-wider font-semibold leading-none">
+            Popular Stocks
+          </p>
           <button
             type="button"
             onClick={onOpenAllStocks}
-            className="text-xs text-[#00d4a8] hover:text-[#00c896] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+            className="text-xs text-[#00d4a8] hover:text-[#00c896] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors leading-none shrink-0"
           >
             <List size={14} /> View All Stocks
           </button>
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2">
           {POPULAR_TICKERS.map((shortcut) => (
             <button
               key={shortcut}
               type="button"
               onClick={() => onSelectTicker(shortcut)}
-              className="px-4 py-2 text-sm rounded-full bg-[#111827] border border-[#1e2d45] hover:border-[#00d4a8]/30 text-[#94a3b8] hover:text-[#00d4a8] font-semibold transition-all cursor-pointer"
+              className="h-8 px-2.5 text-xs rounded-full bg-[#111827] border border-[#1e2d45] hover:border-[#00d4a8]/40 text-[#94a3b8] hover:text-[#00d4a8] font-semibold transition-all cursor-pointer inline-flex items-center"
             >
               {shortcut.replace('.NS', '')}
             </button>

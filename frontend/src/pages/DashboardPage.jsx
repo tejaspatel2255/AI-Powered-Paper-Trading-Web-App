@@ -12,12 +12,12 @@ import HoldingsTable from '../components/HoldingsTable'
 import TradeHistory from '../components/TradeHistory'
 import ExitedTradesTable from '../components/ExitedTradesTable'
 import NewsSection from '../components/NewsSection'
-import AIDisclaimer from '../components/AIDisclaimer'
-import DataFreshnessBadge from '../components/DataFreshnessBadge'
 import StockSearchHeader from '../components/dashboard/StockSearchHeader'
+import StockHeaderCard from '../components/dashboard/StockHeaderCard'
 import AllStocksModal from '../components/dashboard/AllStocksModal'
 import ExitResultModal from '../components/dashboard/ExitResultModal'
 import SignalExplainerCard from '../components/dashboard/SignalExplainerCard'
+import { PAGE_CONTAINER_CLASS } from '../components/ui/Primitives'
 
 export default function DashboardPage({ initialTicker }) {
   const { getToken } = useAuth()
@@ -101,17 +101,11 @@ export default function DashboardPage({ initialTicker }) {
     }
   }
 
-  const getSignalIndicatorColor = (sig) => {
-    if (sig === 'BUY') return 'bg-emerald-500 glow-green'
-    if (sig === 'SELL') return 'bg-rose-500 glow-red'
-    return 'bg-amber-500 glow-yellow'
-  }
-
   const isWatched = watchedTickers.includes(currentTicker)
   const activeHolding = portfolio?.holdings?.find((h) => h.ticker === currentTicker)
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-8 space-y-8 relative">
+    <div className={`${PAGE_CONTAINER_CLASS} pt-6 pb-24 xl:pb-16 space-y-6 relative`}>
       {showJournalToast && (
         <div className="fixed bottom-24 right-6 bg-slate-900 border border-emerald-500/30 text-white px-5 py-4 rounded-xl shadow-2xl z-50 flex flex-col gap-3 min-w-[300px] animate-fade-in">
           <p className="text-sm font-semibold flex items-center gap-1.5 text-white">
@@ -168,152 +162,28 @@ export default function DashboardPage({ initialTicker }) {
           ⚠️ {stockError}
         </div>
       ) : stockData ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full min-w-0">
-          <div className="lg:col-span-2 space-y-4 min-w-0 w-full">
-            <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-4 sm:p-5 flex flex-col justify-between h-full hover:border-[#00d4a8]/30 transition-all duration-300 w-full min-w-0 overflow-hidden">
-              <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-lg sm:text-xl font-bold text-[#f1f5f9] leading-tight break-words max-w-[200px] min-[375px]:max-w-[240px] sm:max-w-xs">
-                      {stockData.name}
-                    </h1>
-                    <span className="px-2 py-0.5 text-xs font-medium bg-[#1a2234] text-[#94a3b8] rounded-md inline-flex items-center shrink-0">
-                      {stockData.ticker}
-                    </span>
-                    {stockData.market_status && (
-                      <span
-                        className={`px-2 py-0.5 text-[11px] font-semibold rounded-md uppercase tracking-wider inline-flex items-center gap-1.5 shrink-0 ${
-                          stockData.market_status === 'open'
-                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                            : 'bg-slate-800 text-slate-400 border border-slate-700'
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            stockData.market_status === 'open' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
-                          }`}
-                        />
-                        {stockData.market_status === 'open'
-                          ? 'Market Open'
-                          : stockData.market_status === 'weekend'
-                            ? 'Weekend'
-                            : 'Market Closed'}
-                      </span>
-                    )}
-                    <DataFreshnessBadge asOf={stockData.as_of} isStale={Boolean(stockData.is_stale)} />
-                  </div>
-
-                  <div className="flex items-center gap-2 mt-2">
-                    <button
-                      type="button"
-                      onClick={handleWatchToggle}
-                      className={`cursor-pointer transition-colors flex items-center gap-1.5 ${
-                        isWatched
-                          ? 'px-3 py-1.5 text-xs font-medium rounded-lg border border-[#00d4a8] text-[#00d4a8] bg-[#00d4a8]/10'
-                          : 'px-3 py-1.5 text-xs font-medium rounded-lg border border-[#1e2d45] text-[#94a3b8] bg-transparent hover:border-[#00d4a8] hover:text-[#00d4a8]'
-                      }`}
-                    >
-                      {isWatched ? '★ WATCHING' : '☆ WATCH'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowAlertPanel(!showAlertPanel)}
-                      className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#1e2d45] text-[#94a3b8] bg-transparent hover:border-[#00d4a8] hover:text-[#00d4a8] transition-colors flex items-center gap-1.5 cursor-pointer"
-                    >
-                      🔔 Alert
-                    </button>
-                  </div>
-
-                  <p className="text-xs text-[#94a3b8] mt-1">
-                    {stockData.sector} • {stockData.industry}
-                  </p>
-                </div>
-
-                <div className="flex items-end gap-3 flex-wrap">
-                  <div className="text-right">
-                    <div className="text-3xl font-bold text-[#f1f5f9] price">₹{stockData.price.toFixed(2)}</div>
-                    <div
-                      className={`text-sm font-medium mt-0.5 flex items-center gap-1 ${
-                        stockData.change >= 0 ? 'text-[#00d4a8]' : 'text-[#ff4757]'
-                      }`}
-                    >
-                      <span>{stockData.change >= 0 ? '▲' : '▼'}</span>
-                      <span className="price">
-                        {Math.abs(stockData.change).toFixed(2)} ({stockData.changePercent.toFixed(2)}%)
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="border-l border-[#1e2d45] pl-3">
-                    <div className="text-xs text-[#94a3b8] uppercase tracking-wide mb-1">AI Predictor</div>
-                    {loadingSignal ? (
-                      <div className="flex items-center gap-1 text-xs text-[#94a3b8] font-medium py-1">
-                        <Loader2 size={12} className="animate-spin text-[#00d4a8]" /> Loading...
-                      </div>
-                    ) : aiSignal && aiSignal.success !== false && !aiSignal.error ? (
-                      <div className="flex flex-col items-start gap-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <div
-                            className={`flex items-center gap-2 cursor-default ${
-                              aiSignal.signal === 'BUY'
-                                ? 'px-4 py-1.5 text-sm font-bold rounded-full bg-[#00d4a8]/20 border border-[#00d4a8] text-[#00d4a8]'
-                                : aiSignal.signal === 'SELL'
-                                  ? 'px-4 py-1.5 text-sm font-bold rounded-full bg-[#ff4757]/20 border border-[#ff4757] text-[#ff4757]'
-                                  : 'px-4 py-1.5 text-sm font-bold rounded-full bg-amber-500/20 border border-amber-500 text-amber-400'
-                            }`}
-                          >
-                            <span className={`w-1.5 h-1.5 rounded-full ${getSignalIndicatorColor(aiSignal.signal)}`} />
-                            <span>
-                              {aiSignal.signal}{' '}
-                              <span className="text-xs font-normal opacity-80 font-mono" title="Calibrated model probability">
-                                ({aiSignal.model_probability ?? aiSignal.confidence}%)
-                              </span>
-                            </span>
-                          </div>
-                          {aiSignal.low_confidence && (
-                            <span className="text-[10px] px-2 py-0.5 rounded bg-[#ffa502]/15 text-[#ffa502] border border-[#ffa502]/30 font-semibold">
-                              Low confidence
-                            </span>
-                          )}
-                        </div>
-                        {aiSignal.validation_accuracy !== undefined && aiSignal.validation_accuracy !== null && (
-                          <div className="text-[10px] text-[#94a3b8] font-mono leading-tight">
-                            Val Acc: {aiSignal.validation_accuracy}%
-                            {aiSignal.majority_baseline !== undefined && aiSignal.majority_baseline !== null && (
-                              <> · Baseline: {aiSignal.majority_baseline}%</>
-                            )}
-                            {aiSignal.validation_samples ? <> (n={aiSignal.validation_samples})</> : null}
-                          </div>
-                        )}
-                        <AIDisclaimer compact className="mt-1" />
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 py-1" title={aiSignal?.error || 'AI prediction unavailable'}>
-                        <span className="text-xs text-[#94a3b8] font-medium flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#64748b]" /> Unavailable
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => fetchAiSignal(currentTicker, true)}
-                          className="text-[10px] px-1.5 py-0.5 rounded bg-[#1e2d45] hover:bg-[#2a3c5a] text-[#00d4a8] transition-colors cursor-pointer"
-                        >
-                          Retry
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full min-w-0 items-start">
+          <div className="lg:col-span-2 min-w-0 w-full">
+            <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-4 sm:p-6 flex flex-col gap-4 hover:border-[#00d4a8]/30 transition-all duration-300 w-full min-w-0 overflow-hidden">
+              <StockHeaderCard
+                stockData={stockData}
+                aiSignal={aiSignal}
+                loadingSignal={loadingSignal}
+                isWatched={isWatched}
+                showAlertPanel={showAlertPanel}
+                onToggleWatch={handleWatchToggle}
+                onToggleAlertPanel={() => setShowAlertPanel(!showAlertPanel)}
+                onRetrySignal={() => fetchAiSignal(currentTicker, true)}
+              />
 
               {stockData.is_stale && (
-                <div className="mb-4 px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs">
+                <div className="px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs">
                   ⚠️ {stockData.stale_reason || 'Data delayed / stale: prices will update when live exchange trading resumes.'}
                 </div>
               )}
 
               {showAlertPanel && (
-                <div className="mb-4 bg-[#111827] border border-[#1e2d45] rounded-xl p-4 flex flex-col gap-3 max-w-sm animate-fade-in">
+                <div className="bg-[#0d1424]/70 border border-[#1e2d45] rounded-xl p-4 flex flex-col gap-3 max-w-sm animate-fade-in">
                   <span className="text-xs font-bold text-[#94a3b8]">Set Price Alert for {currentTicker}</span>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-[#94a3b8]">Target:</span>
@@ -377,7 +247,7 @@ export default function DashboardPage({ initialTicker }) {
                 onToggleExpand={() => setIsExplainExpanded(!isExplainExpanded)}
               />
 
-              <div className="flex gap-2 mb-3 flex-wrap">
+              <div className="flex gap-2 flex-wrap">
                 {['Current Day', '1D', '1W', '1M', '3M', '6M'].map((period) => (
                   <button
                     key={period}
@@ -386,7 +256,7 @@ export default function DashboardPage({ initialTicker }) {
                       setChartPeriod(period)
                       fetchStockData(currentTicker, period)
                     }}
-                    className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                    className={`h-8 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center ${
                       chartPeriod === period
                         ? 'bg-[#00d4a8] text-[#0a0f1e] font-bold'
                         : 'bg-[#1a2234] border border-[#1e2d45] text-[#94a3b8] hover:text-[#f1f5f9]'
@@ -397,13 +267,13 @@ export default function DashboardPage({ initialTicker }) {
                 ))}
               </div>
 
-              <div className="min-h-96 p-4 sm:p-6 rounded-2xl bg-[#111827] border border-[#1e2d45] shadow-xl w-full min-w-0 overflow-hidden">
+              <div className="w-full min-w-0">
                 <StockChart chartData={stockData.chartData} isUp={stockData.change >= 0} />
               </div>
             </div>
           </div>
 
-          <div className="lg:col-span-1 mb-8 self-start space-y-4 min-w-0 w-full">
+          <div className="lg:col-span-1 self-start space-y-4 min-w-0 w-full">
             <TradePanel
               stock={{ ...stockData, signal: aiSignal?.signal }}
               portfolio={portfolio}

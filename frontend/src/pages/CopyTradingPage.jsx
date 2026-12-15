@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { API_BASE_URL } from '../config'
 import { fetchWithTimeout } from '../utils/api'
 import { useFeedback } from '../context/FeedbackContext'
+import { PAGE_CONTAINER_CLASS } from '../components/ui/Primitives'
 
 export default function CopyTradingPage() {
   const { showToast, confirmAction } = useFeedback()
@@ -144,7 +145,7 @@ export default function CopyTradingPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 pb-12 space-y-8 text-white">
+    <div className={`${PAGE_CONTAINER_CLASS} pt-6 pb-16 space-y-8 text-white`}>
       {/* Title Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">

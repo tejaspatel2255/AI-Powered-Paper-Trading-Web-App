@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { API_BASE_URL as API_URL } from '../config'
 import { fetchWithTimeout } from '../utils/api'
+import { PAGE_CONTAINER_CLASS } from '../components/ui/Primitives'
 
 export default function EarningsPage() {
   const navigate = useNavigate()
@@ -42,7 +43,7 @@ export default function EarningsPage() {
   }, [])
 
   return (
-    <div className="max-w-6xl mx-auto px-4 pb-12 space-y-8 text-white">
+    <div className={`${PAGE_CONTAINER_CLASS} pt-6 pb-16 space-y-8 text-white`}>
       {/* Header */}
       <div className="flex items-center gap-3">
         <div className="p-2.5 bg-[#ffa502]/10 rounded-xl text-[#ffa502] border border-[#ffa502]/20">

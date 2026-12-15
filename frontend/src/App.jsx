@@ -190,7 +190,7 @@ function AppContent() {
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/privacy" element={<PrivacyPage />} />
               <Route path="/terms" element={<TermsPage />} />
-              <Route path="/guide" element={<div className="container mx-auto px-4 py-8"><GuidePage /></div>} />
+              <Route path="/guide" element={<GuidePage />} />
               <Route path="/dashboard" element={<Navigate to="/login" replace />} />
               <Route path="/watchlist" element={<Navigate to="/login" replace />} />
               <Route path="/alerts" element={<Navigate to="/login" replace />} />
@@ -221,7 +221,7 @@ function AppContent() {
       <div>
         <Navbar activeTab={activeTab} setActiveTab={handleTabChange} />
 
-        <main className="container mx-auto">
+        <main className="w-full">
           <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />

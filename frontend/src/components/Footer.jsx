@@ -1,10 +1,11 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
+import { PAGE_CONTAINER_CLASS } from './ui/Primitives'
 
 export default function Footer({ onOpenConsent }) {
   return (
-    <footer className="border-t border-[#1e2d45] bg-[#0a0f1e]/90 mt-12 py-6 px-4 text-xs text-[#64748b]">
-      <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+    <footer className="border-t border-[#1e2d45] bg-[#0a0f1e]/90 mt-8 pt-6 pb-24 xl:pb-20 text-xs text-[#64748b]">
+      <div className={`${PAGE_CONTAINER_CLASS} flex flex-col sm:flex-row items-center justify-between gap-3`}>
         <span>
           StockSensei · Educational NSE/BSE Paper Trading Simulator · Not SEBI-registered investment advice
         </span>
