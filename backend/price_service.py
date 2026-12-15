@@ -206,10 +206,19 @@ class YFinancePriceProvider(PriceProvider):
                     if extracted is None:
                         continue
                     price_val, last_idx = extracted
+                    prev_close_val: Optional[float] = None
+                    try:
+                        col_df = df["Close"]
+                        series = col_df.dropna() if isinstance(col_df, pd.Series) else col_df[ticker].dropna()
+                        if len(series) >= 2 and not pd.isna(series.iloc[-2]):
+                            prev_close_val = float(series.iloc[-2])
+                    except Exception:
+                        prev_close_val = None
                     single_df = pd.DataFrame({"Close": [price_val]}, index=[last_idx])
                     fresh_info = market_data.freshness(single_df, interval, market_open)
                     results[ticker] = {
                         "price": float(price_val),
+                        "prev_close": prev_close_val,
                         "as_of": _format_as_of(last_idx),
                         "source": self.name,
                         "is_stale": bool(fresh_info["is_stale"]),
