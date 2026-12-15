@@ -2,19 +2,24 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
-import posthog from 'posthog-js'
+import { initAnalyticsIfConsented } from './utils/analytics'
 
 async function bootstrap() {
   const rootElement = document.getElementById('root')
 
-  // Phase 7A: Config safety in production
+  // Never allow mock API interceptor in production builds
+  if (import.meta.env.PROD && import.meta.env.VITE_USE_MOCK === 'true') {
+    throw new Error('VITE_USE_MOCK cannot be enabled in production builds.')
+  }
+
+  // Config safety in production
   if (import.meta.env.PROD) {
     const requiredEnvs = [
       { name: 'VITE_API_URL', value: import.meta.env.VITE_API_URL },
       { name: 'VITE_SUPABASE_URL', value: import.meta.env.VITE_SUPABASE_URL },
-      { name: 'VITE_SUPABASE_ANON_KEY', value: import.meta.env.VITE_SUPABASE_ANON_KEY }
+      { name: 'VITE_SUPABASE_ANON_KEY', value: import.meta.env.VITE_SUPABASE_ANON_KEY },
     ]
-    const missing = requiredEnvs.filter(env => !env.value).map(env => env.name)
+    const missing = requiredEnvs.filter((env) => !env.value).map((env) => env.name)
 
     if (missing.length > 0) {
       if (rootElement) {
@@ -31,12 +36,12 @@ async function bootstrap() {
     }
   }
 
-  // Phase 7B: Conditional mock API interceptor dynamic import
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
+  // Conditional mock API interceptor dynamic import (development only)
+  if (!import.meta.env.PROD && import.meta.env.VITE_USE_MOCK === 'true') {
     await import('./apiMockInterceptor')
   }
 
-  // Phase 7D: Register service worker in production
+  // Register service worker in production
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/sw.js').catch((err) => {
@@ -45,19 +50,8 @@ async function bootstrap() {
     })
   }
 
-  // Analytics initialization
-  posthog.init(
-    import.meta.env.VITE_POSTHOG_KEY || 'phc_placeholder',
-    {
-      api_host: 'https://app.posthog.com',
-      autocapture: true,
-      capture_pageview: true,
-      disable_session_recording: true,
-      loaded: (posthogInstance) => {
-        if (import.meta.env.DEV) posthogInstance.opt_out_capturing()
-      }
-    }
-  )
+  // Analytics initialization only runs if consent was granted and VITE_POSTHOG_KEY is set
+  initAnalyticsIfConsented()
 
   createRoot(rootElement).render(
     <StrictMode>

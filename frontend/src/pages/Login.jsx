@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { KeyRound, Mail, AlertTriangle, TrendingUp } from 'lucide-react'
+import { KeyRound, Mail, AlertTriangle } from 'lucide-react'
 
 export default function Login({ onNavigateToSignup }) {
   const { signIn } = useAuth()
@@ -88,6 +89,11 @@ export default function Login({ onNavigateToSignup }) {
                 required
               />
               <KeyRound className="absolute left-3.5 top-3.5 text-[#475569]" size={16} />
+            </div>
+            <div className="flex justify-end mt-1.5">
+              <Link to="/forgot-password" className="text-xs text-[#00d4a8] hover:text-[#00c896] font-semibold">
+                Forgot password?
+              </Link>
             </div>
           </div>
 

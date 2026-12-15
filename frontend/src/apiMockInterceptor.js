@@ -1377,8 +1377,11 @@ IT and Automobile shares witnessed massive accumulation. Private banking heavywe
   return jsonResponse({ detail: "Endpoint Not Found" }, 404);
 };
 
-// Enable interceptor conditionally based on environment variable (default: OFF in production unless VITE_USE_MOCK=true)
-const ENABLE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
+// Enable interceptor strictly in non-production builds when VITE_USE_MOCK=true
+if (import.meta.env.PROD && import.meta.env.VITE_USE_MOCK === 'true') {
+  throw new Error('VITE_USE_MOCK cannot be enabled in production builds.');
+}
+const ENABLE_MOCK = !import.meta.env.PROD && import.meta.env.VITE_USE_MOCK === 'true';
 
 if (ENABLE_MOCK) {
   

@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
+import { clearAllUserSessionState, setCacheUserId } from '../utils/cache'
+import { resetAnalytics } from '../utils/analytics'
 
 const AuthContext = createContext({
   user: null,
@@ -8,6 +10,8 @@ const AuthContext = createContext({
   signUp: async () => {},
   signIn: async () => {},
   signOut: async () => {},
+  resetPasswordForEmail: async () => {},
+  updatePassword: async () => {},
   getToken: async () => null,
 })
 
@@ -17,30 +21,30 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // Check active session on mount
     supabase.auth.getSession()
-      .then(({ data: { session } }) => {
-        setSession(session)
-        setUser(session?.user ?? null)
+      .then(({ data: { session: activeSession } }) => {
+        setSession(activeSession)
+        setUser(activeSession?.user ?? null)
+        setCacheUserId(activeSession?.user?.id ?? null)
       })
       .catch((err) => {
-        console.error("Error getting session on mount:", err)
+        console.error('Error getting session on mount:', err)
       })
       .finally(() => {
         setLoading(false)
       })
 
-    // Listen for auth state changes
     let subscription = null
     try {
-      const authListener = supabase.auth.onAuthStateChange((_event, session) => {
-        setSession(session)
-        setUser(session?.user ?? null)
+      const authListener = supabase.auth.onAuthStateChange((_event, nextSession) => {
+        setSession(nextSession)
+        setUser(nextSession?.user ?? null)
+        setCacheUserId(nextSession?.user?.id ?? null)
         setLoading(false)
       })
       subscription = authListener.data?.subscription
     } catch (err) {
-      console.error("Error setting up auth state listener:", err)
+      console.error('Error setting up auth state listener:', err)
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(false)
     }
@@ -52,7 +56,6 @@ export const AuthProvider = ({ children }) => {
     }
   }, [])
 
-  // SignUp function
   const signUp = async (email, password, username) => {
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -67,39 +70,82 @@ export const AuthProvider = ({ children }) => {
     return data
   }
 
-  // SignIn function
   const signIn = async (email, password) => {
     const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     })
     if (error) throw error
+    setCacheUserId(data?.user?.id ?? null)
     return data
   }
 
-  // SignOut function
   const signOut = async () => {
-    const { error } = await supabase.auth.signOut()
-    if (error) throw error
+    try {
+      const { error } = await supabase.auth.signOut()
+      if (error) throw error
+    } finally {
+      clearAllUserSessionState()
+      resetAnalytics()
+      setSession(null)
+      setUser(null)
+    }
   }
 
-  // Get active session JWT token to authorize backend requests
+  const resetPasswordForEmail = async (email) => {
+    const redirectTo = `${window.location.origin}/reset-password`
+    const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo,
+    })
+    if (error) throw error
+    return data
+  }
+
+  const updatePassword = async (newPassword) => {
+    if (!newPassword || newPassword.length < 8) {
+      throw new Error('Password must be at least 8 characters long.')
+    }
+    const { data, error } = await supabase.auth.updateUser({
+      password: newPassword,
+    })
+    if (error) throw error
+    return data
+  }
+
   const getToken = async () => {
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      return session?.access_token ?? null
+      const { data: { session: activeSession } } = await supabase.auth.getSession()
+      return activeSession?.access_token ?? null
     } catch (err) {
-      console.error("Error in getToken:", err)
+      console.error('Error in getToken:', err)
       return null
     }
   }
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, signUp, signIn, signOut, getToken }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        session,
+        loading,
+        signUp,
+        signIn,
+        signOut,
+        resetPasswordForEmail,
+        updatePassword,
+        getToken,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
-export const useAuth = () => useContext(AuthContext)
+export const useAuth = () => {
+  const context = useContext(AuthContext)
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider')
+  }
+  return context
+}

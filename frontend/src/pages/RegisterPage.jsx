@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useAnalytics } from '../hooks/useAnalytics'
-import { KeyRound, Mail, User, AlertTriangle, CheckCircle, TrendingUp } from 'lucide-react'
+import { KeyRound, Mail, User, AlertTriangle, CheckCircle } from 'lucide-react'
 
 export default function RegisterPage({ onNavigateToLogin }) {
   const { signUp } = useAuth()
@@ -33,8 +33,8 @@ export default function RegisterPage({ onNavigateToLogin }) {
       return
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long.')
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters long.')
       return
     }
 
@@ -46,11 +46,11 @@ export default function RegisterPage({ onNavigateToLogin }) {
       const data = await signUp(email, password, cleanUsername)
       setSuccess(true)
 
-      // Track user registration
+      // Track user registration (never send email in identify)
       const registeredUser = data?.user
       if (registeredUser) {
         track('user_registered')
-        identify(registeredUser.id, { email: registeredUser.email })
+        identify(registeredUser.id)
       } else {
         track('user_registered')
       }
@@ -158,7 +158,8 @@ export default function RegisterPage({ onNavigateToLogin }) {
                 <div className="relative">
                   <input
                     type="password"
-                    placeholder="Min. 6 characters"
+                    minLength={8}
+                    placeholder="Min. 8 characters"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full bg-[#1a2234] border border-[#1e2d45] text-[#f1f5f9] placeholder-[#475569] focus:border-[#00d4a8] focus:ring-1 focus:ring-[#00d4a8] rounded-xl h-12 pl-10 pr-4 text-sm font-semibold focus:outline-none transition-all"
