@@ -18,6 +18,7 @@ export default function LeaderboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [page, setPage] = useState(0)
+  const [period, setPeriod] = useState('all_time')
 
   const fetchFollowing = async () => {
     try {
@@ -37,9 +38,9 @@ export default function LeaderboardPage() {
     return []
   }
 
-  const fetchLeaderboard = async (pageIndex = page) => {
+  const fetchLeaderboard = async (pageIndex = page, activePeriod = period) => {
     const offset = pageIndex * PAGE_SIZE
-    const cacheKey = `leaderboard_data_${pageIndex}`
+    const cacheKey = `leaderboard_data_${activePeriod}_${pageIndex}`
     const cached = getCachedData(cacheKey, 1);
     if (cached) {
       setData(cached);
@@ -49,7 +50,7 @@ export default function LeaderboardPage() {
     }
     setError(null);
     try {
-      const leaderboardPromise = fetchWithTimeout(`${API_BASE_URL}/api/leaderboard?limit=${PAGE_SIZE}&offset=${offset}`);
+      const leaderboardPromise = fetchWithTimeout(`${API_BASE_URL}/api/leaderboard?period=${activePeriod}&limit=${PAGE_SIZE}&offset=${offset}`);
       const followingPromise = fetchFollowing();
 
       const [leaderboardRes, followingIds] = await Promise.all([
@@ -89,7 +90,7 @@ export default function LeaderboardPage() {
         if (res.ok) {
           setFollowing(prev => prev.filter(id => id !== leaderId))
           // Refresh leaderboard data to update follower counts
-          const updatedLeaderboard = await fetchWithTimeout(`${API_BASE_URL}/api/leaderboard?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`)
+          const updatedLeaderboard = await fetchWithTimeout(`${API_BASE_URL}/api/leaderboard?period=${period}&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`)
           if (updatedLeaderboard.ok) {
             setData(await updatedLeaderboard.json())
           }
@@ -102,7 +103,7 @@ export default function LeaderboardPage() {
         if (res.ok) {
           setFollowing(prev => [...prev, leaderId])
           // Refresh leaderboard data to update follower counts
-          const updatedLeaderboard = await fetchWithTimeout(`${API_BASE_URL}/api/leaderboard?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`)
+          const updatedLeaderboard = await fetchWithTimeout(`${API_BASE_URL}/api/leaderboard?period=${period}&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`)
           if (updatedLeaderboard.ok) {
             setData(await updatedLeaderboard.json())
           }
@@ -118,8 +119,8 @@ export default function LeaderboardPage() {
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchLeaderboard(page)
-  }, [page])
+    fetchLeaderboard(page, period)
+  }, [page, period])
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-IN', {
@@ -150,19 +151,46 @@ export default function LeaderboardPage() {
               Global Leaderboard
             </h1>
             <p className="text-xs text-[#94a3b8] mt-1">
-              Top performing traders ranked by percentage return on virtual assets
+              {period === 'this_week'
+                ? 'This week (Mon 00:00 – Sun 23:59:59 IST) · Min 3 trades or 24h account age'
+                : 'All-time percentage return on virtual assets · Min 3 trades or 24h account age'}
             </p>
           </div>
         </div>
 
-        <button
-          onClick={() => fetchLeaderboard(page)}
-          disabled={loading}
-          className="p-2 bg-[#1a2234] hover:bg-[#1e2d45] rounded-lg text-[#94a3b8] hover:text-[#f1f5f9] border border-[#1e2d45] transition-colors cursor-pointer flex items-center justify-center"
-          title="Refresh rankings"
-        >
-          <RefreshCw size={16} className={loading ? 'animate-spin text-[#00d4a8]' : ''} />
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="flex bg-[#1a2234] p-1 rounded-xl border border-[#1e2d45]">
+            <button
+              onClick={() => { setPage(0); setPeriod('all_time'); }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                period === 'all_time'
+                  ? 'bg-[#00d4a8] text-[#0a0f1e]'
+                  : 'text-[#94a3b8] hover:text-[#f1f5f9]'
+              }`}
+            >
+              All Time
+            </button>
+            <button
+              onClick={() => { setPage(0); setPeriod('this_week'); }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                period === 'this_week'
+                  ? 'bg-[#00d4a8] text-[#0a0f1e]'
+                  : 'text-[#94a3b8] hover:text-[#f1f5f9]'
+              }`}
+            >
+              This Week (IST)
+            </button>
+          </div>
+
+          <button
+            onClick={() => fetchLeaderboard(page, period)}
+            disabled={loading}
+            className="p-2 bg-[#1a2234] hover:bg-[#1e2d45] rounded-lg text-[#94a3b8] hover:text-[#f1f5f9] border border-[#1e2d45] transition-colors cursor-pointer flex items-center justify-center"
+            title="Refresh rankings"
+          >
+            <RefreshCw size={16} className={loading ? 'animate-spin text-[#00d4a8]' : ''} />
+          </button>
+        </div>
       </div>
 
       {/* Badges Grid Showcase */}

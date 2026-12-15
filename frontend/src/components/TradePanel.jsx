@@ -146,8 +146,8 @@ export default function TradePanel({ stock, portfolio, onTradeSuccess, initialTy
               <span className="text-xs font-bold text-[#f1f5f9] flex items-center gap-1.5 uppercase tracking-wide">
                 🏆 Active Challenge{activeChallenges.length > 1 ? 's' : ''} ({activeChallenges.length})
               </span>
-              <span className="text-[10px] px-2 py-0.5 rounded bg-[#00d4a8]/10 text-[#00d4a8] font-mono font-semibold">
-                Rules Enforced
+              <span className="text-[10px] px-2 py-0.5 rounded bg-[#00d4a8]/10 text-[#00d4a8] font-mono font-semibold" title="Weekly challenges run Monday 00:00 to Sunday 23:59:59 IST; pre-existing holdings are excluded">
+                Rules Enforced · Mon–Sun IST
               </span>
             </div>
             
