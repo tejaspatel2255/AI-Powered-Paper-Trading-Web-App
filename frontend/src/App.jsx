@@ -231,7 +231,7 @@ function AppContent() {
               <Route path="/privacy" element={<PrivacyPage />} />
               <Route path="/terms" element={<TermsPage />} />
 
-              <Route path="/dashboard" element={<DashboardPage initialTicker={selectedTicker} />} />
+              <Route path="/dashboard" element={<DashboardPage initialTicker={selectedTicker} onTickerChange={setSelectedTicker} />} />
               <Route
                 path="/watchlist"
                 element={
@@ -295,7 +295,7 @@ function AppContent() {
 
       <Footer onOpenConsent={reopenConsent} />
       <ConsentBanner visible={showConsentBanner} onResolve={() => setShowConsentBanner(false)} />
-      <AIChatAssistant />
+      <AIChatAssistant tickerContext={activeTab === 'dashboard' ? selectedTicker : ''} />
       <PWAInstallBanner />
     </div>
   )

@@ -8,6 +8,7 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import ai_client
 import ai_engine
 import main
 from main import app, get_user_db, get_user_id, rate_limiter
@@ -84,7 +85,7 @@ def test_signal_explain_macd_no_false_crossover_claim():
         client = TestClient(app)
         with patch("market_data.fetch_history", return_value=df), \
              patch("main.generate_signal", return_value={"signal": "BUY", "confidence": 65.0, "model_probability": 65.0}), \
-             patch("main.get_groq_client", return_value=None):
+             patch("ai_client.get_client", side_effect=ai_client.AINotConfigured()):
             resp = client.get("/api/signal/explain/RELIANCE.NS", headers={"Authorization": "Bearer f"})
         assert resp.status_code == 200
         body = resp.json()
@@ -124,18 +125,18 @@ def test_groq_failures_return_honest_errors_not_canned_advice():
     app.dependency_overrides[get_user_db] = lambda: mock_db
     try:
         client = TestClient(app)
-        # 1. Chat assistant must fail explicitly (503) when Groq errors, never return canned crossover advice
-        with patch("main.get_groq_client", return_value=failing_groq):
+        # 1. Chat assistant must fail explicitly (504 on timeout) when Groq errors, never return canned crossover advice
+        with patch("ai_client.get_client", return_value=failing_groq):
             chat_resp = client.post(
                 "/api/chat/assistant",
                 json={"message": "Analyze RELIANCE.NS", "ticker_context": "RELIANCE.NS"},
                 headers={"Authorization": "Bearer f"},
             )
-        assert chat_resp.status_code == 503
-        assert "unavailable" in chat_resp.json()["detail"].lower()
+        assert chat_resp.status_code == 504
+        assert chat_resp.json()["error_code"] == "ai_timeout"
 
         # 2. Portfolio audit must mark ai_available=False and not return canned Diversify advice
-        with patch("main.get_groq_client", return_value=failing_groq), \
+        with patch("ai_client.get_client", return_value=failing_groq), \
              patch("main.price_service.get_quotes", return_value={"RELIANCE.NS": {"price": 2600.0, "is_stale": False}}):
             audit_resp = client.post("/api/portfolio/audit", headers={"Authorization": "Bearer f"})
         assert audit_resp.status_code == 200
@@ -148,7 +149,7 @@ def test_groq_failures_return_honest_errors_not_canned_advice():
         df = _make_ohlcv(100, mode="linear_up")
         with patch("market_data.fetch_history", return_value=df), \
              patch("main.generate_signal", return_value={"signal": "HOLD", "confidence": 50.0}), \
-             patch("main.get_groq_client", return_value=failing_groq):
+             patch("ai_client.get_client", return_value=failing_groq):
             exp_resp = client.get("/api/signal/explain/RELIANCE.NS", headers={"Authorization": "Bearer f"})
         assert exp_resp.status_code == 200
         exp_body = exp_resp.json()
@@ -197,7 +198,7 @@ def test_disclaimer_present_in_signal_and_chat_success():
         assert "Not investment advice" in sig_body["disclaimer"]
         assert sig_body["model_probability"] == 68.0
 
-        with patch("main.get_groq_client", return_value=ok_groq):
+        with patch("ai_client.get_client", return_value=ok_groq):
             chat_resp = client.post(
                 "/api/chat/assistant",
                 json={"message": "What is RSI?"},

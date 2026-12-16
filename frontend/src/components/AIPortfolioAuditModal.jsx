@@ -25,8 +25,8 @@ export default function AIPortfolioAuditModal({ isOpen, onClose, auditData, load
           <div>
             <h2 className="text-xl font-bold font-heading text-[#f1f5f9] tracking-tight m-0 flex items-center gap-2">
               AI Portfolio Diagnostic Coach
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 font-semibold uppercase tracking-wider">
-                Groq LLaMA 3.3
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#00d4a8]/10 text-[#00d4a8] border border-[#00d4a8]/30 font-semibold uppercase tracking-wider">
+                AI Risk Coach
               </span>
             </h2>
             <p className="text-xs text-[#94a3b8] mt-1">
@@ -58,6 +58,19 @@ export default function AIPortfolioAuditModal({ isOpen, onClose, auditData, load
           </div>
         ) : (
           <div className="space-y-6">
+            {auditData.ai_available === false && (
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-start gap-2.5">
+                <AlertTriangle size={16} className="text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold text-amber-300 uppercase tracking-wider text-[11px] block">
+                    AI Commentary Unavailable
+                  </span>
+                  <span className="mt-0.5 block">
+                    {auditData.ai_error || auditData.summary || 'Showing computed diversification score and sector allocation only.'}
+                  </span>
+                </div>
+              </div>
+            )}
             
             {/* Top Score Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

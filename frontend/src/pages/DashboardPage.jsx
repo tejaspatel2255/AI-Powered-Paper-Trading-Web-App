@@ -19,7 +19,7 @@ import ExitResultModal from '../components/dashboard/ExitResultModal'
 import SignalExplainerCard from '../components/dashboard/SignalExplainerCard'
 import { PAGE_CONTAINER_CLASS } from '../components/ui/Primitives'
 
-export default function DashboardPage({ initialTicker }) {
+export default function DashboardPage({ initialTicker, onTickerChange }) {
   const { getToken } = useAuth()
   const { track } = useAnalytics()
   const { showToast, confirmAction } = useFeedback()
@@ -103,6 +103,12 @@ export default function DashboardPage({ initialTicker }) {
 
   const isWatched = watchedTickers.includes(currentTicker)
   const activeHolding = portfolio?.holdings?.find((h) => h.ticker === currentTicker)
+
+  useEffect(() => {
+    if (currentTicker && onTickerChange) {
+      onTickerChange(currentTicker)
+    }
+  }, [currentTicker, onTickerChange])
 
   return (
     <div className={`${PAGE_CONTAINER_CLASS} pt-6 pb-24 xl:pb-16 space-y-6 relative`}>

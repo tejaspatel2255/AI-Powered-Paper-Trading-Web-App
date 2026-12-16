@@ -38,9 +38,18 @@ export default function SignalExplainerCard({
             </div>
           ) : (
             <>
-              <p className="text-xs text-[#f1f5f9] italic mb-3 leading-relaxed">
-                &quot;{explainData?.summary || 'Indicator breakdown unavailable.'}&quot;
-              </p>
+              {explainData?.ai_summary_available === false ? (
+                <div className="mb-3 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 flex items-center justify-between gap-2">
+                  <span>{explainData?.ai_error || explainData?.summary || 'AI narrative explanation unavailable right now.'}</span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-300 shrink-0">
+                    AI Unavailable
+                  </span>
+                </div>
+              ) : (
+                <p className="text-xs text-[#f1f5f9] italic mb-3 leading-relaxed">
+                  &quot;{explainData?.summary || 'Indicator breakdown unavailable.'}&quot;
+                </p>
+              )}
               <div className="space-y-1">
                 {explainData?.indicators?.map((ind, idx) => {
                   let dotColor = 'bg-amber-500 rounded-full w-2 h-2 mt-1.5 flex-shrink-0'
