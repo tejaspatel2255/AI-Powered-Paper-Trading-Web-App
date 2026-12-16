@@ -16,6 +16,7 @@ An Indian-market (NSE/BSE) paper-trading web application built with **FastAPI**,
 ### Backend (`backend/.env`)
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `SUPABASE_JWT_SECRET`
 - `GROQ_API_KEY` (optional; AI narrative unavailable when unset)
+- `GROQ_MODEL` (default `openai/gpt-oss-120b`), `GROQ_FALLBACK_MODELS` (default `openai/gpt-oss-20b`), `GROQ_TIMEOUT_SECONDS` (default `20`) — verify active models on [Groq Deprecations](https://console.groq.com/docs/deprecations)
 - `NEWS_API_KEY` (optional; passed via header)
 - `ALLOWED_ORIGINS`, `ALLOWED_ORIGIN_REGEX`
 - `ENABLE_ALERT_WORKER`, `ENABLE_PRICE_WORKER`, `ENABLE_SIGNAL_WORKER`

@@ -151,7 +151,7 @@ export default function MarketSummaryPage() {
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#00d4a8]/10 border border-[#00d4a8]/30 rounded-full text-[#00d4a8] text-xs font-semibold">
               <Sparkles size={14} className="animate-spin" />
-              <span>Real-Time Llama 3 Intelligence</span>
+              <span>Real-Time AI Market Intelligence</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold font-heading text-[#f1f5f9] tracking-tight">
               AI Market Summary & Macro Pulse
@@ -272,13 +272,17 @@ export default function MarketSummaryPage() {
                   <span className="text-xs font-bold text-[#94a3b8] tracking-wider uppercase font-mono flex items-center gap-1.5">
                     <Zap size={14} className="text-[#00d4a8]" /> Model Status
                   </span>
-                  <span className="text-[10px] bg-[#1a2234] text-[#00d4a8] border border-[#00d4a8]/30 px-2 py-0.5 rounded-full font-mono font-bold">
-                    Llama 3.3 70B
+                  <span className={`text-[11px] px-2 py-0.5 rounded-full font-mono font-bold border ${
+                    data.ai_summary_available === false
+                      ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                      : 'bg-[#1a2234] text-[#00d4a8] border-[#00d4a8]/30'
+                  }`}>
+                    {data.ai_summary_available === false ? 'AI Unavailable' : 'AI Brief'}
                   </span>
                 </div>
                 <div className="mt-4">
-                  <h2 className="text-lg font-bold font-mono text-[#00d4a8]">
-                    Live Synced
+                  <h2 className={`text-lg font-bold font-mono ${data.ai_summary_available === false ? 'text-amber-300' : 'text-[#00d4a8]'}`}>
+                    {data.ai_summary_available === false ? 'Unavailable' : 'Live Synced'}
                   </h2>
                   <p className="text-[11px] text-[#64748b] font-medium mt-1">
                     Generated at: {data.generated_at || "Recent"}
@@ -315,7 +319,7 @@ export default function MarketSummaryPage() {
                       </div>
                       <div>
                         <h2 className="text-lg font-extrabold text-[#f1f5f9] font-heading m-0 flex items-center gap-2">
-                          Llama 3 Institutional Market Synthesis
+                          AI Institutional Market Synthesis
                         </h2>
                         <p className="text-xs text-[#64748b] mt-0.5">Automated narrative generated from price, volume, and sector breadth</p>
                       </div>
@@ -329,7 +333,16 @@ export default function MarketSummaryPage() {
                   </div>
 
                   <div className="pt-2">
-                    {renderAISummary(data.ai_summary)}
+                    {data.ai_summary_available === false ? (
+                      <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs">
+                        <strong className="block text-amber-300 uppercase tracking-wider text-[11px] mb-1">
+                          AI Market Commentary Unavailable
+                        </strong>
+                        {data.ai_error || data.ai_summary}
+                      </div>
+                    ) : (
+                      renderAISummary(data.ai_summary)
+                    )}
                   </div>
                 </div>
 

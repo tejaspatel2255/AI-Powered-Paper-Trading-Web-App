@@ -20,6 +20,8 @@ backend/__pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
 .ipynb_checkpoints/
 venv/
 backend/venv/
@@ -111,6 +113,8 @@ backend/test_supabase.py
 backend/test_ai_engine.py
 scratch/
 verify_shots/
+chat_shots/
+*.bak
 coverage/
 frontend/coverage/
 test-results/

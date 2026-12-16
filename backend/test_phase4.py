@@ -92,7 +92,7 @@ def test_chat_and_audit_rate_limits_trigger():
         mock_groq.chat.completions.create.return_value.choices = [
             MagicMock(message=MagicMock(content="Educational note."))
         ]
-        with patch("main.get_groq_client", return_value=mock_groq):
+        with patch("ai_client.get_client", return_value=mock_groq):
             statuses = []
             for _ in range(12):
                 r = client.post(
